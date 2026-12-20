@@ -1,27 +1,25 @@
-//! 本物のトークンで Gateway に繋いで確かめる。
+//! 本物のトークンで Gateway だけに繋いで確かめる。
 //!
 //!     DISCORD_TOKEN=... cargo run -p discord-gateway --example connect
 //!
-//! Ready と、最初のいくつかのイベントを表示し、ハートビートの往復時間を測ってから閉じる。
+//! 既定の接続先 (DEFAULT_URL) に繋ぎ、Ready と最初のいくつかのイベントを表示し、
+//! ハートビートの往復時間を測ってから閉じる。
+//! REST で接続先を聞いてから起動する本来の段取りは、discord crate の example で確かめる。
 
 use std::time::Duration;
 
 use discord_gateway::{Event, Gateway, GatewayConfig, Intents};
-use discord_rest::Rest;
-use discord_rest::endpoints::GetGatewayBot;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let token = std::env::var("DISCORD_TOKEN")?;
-    // 接続先は REST で聞く (Gateway は REST に依存しないので、ここで繋ぐ)
-    let url = Rest::new(&token)?.send(&GetGatewayBot).await?.url;
 
     let intents = Intents::GUILDS | Intents::GUILD_VOICE_STATES | Intents::GUILD_MESSAGES;
     let Gateway {
         handle,
         mut events,
         task,
-    } = Gateway::spawn(GatewayConfig::new(&token, intents).url(url));
+    } = Gateway::spawn(GatewayConfig::new(token, intents));
 
     let watch = async {
         while let Some(event) = events.recv().await {
