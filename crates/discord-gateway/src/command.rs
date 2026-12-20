@@ -166,7 +166,8 @@ pub enum HandleError {
 #[derive(Debug, Clone)]
 pub struct GatewayHandle {
     commands: mpsc::Sender<Command>,
-    // 終了指示はコマンドと別の経路にして、接続中や送信制限中でもすぐ届くようにする
+    // 終了指示はコマンドと別の経路にして、接続中や送信制限中でもすぐ届くようにする。
+    // すべてのハンドルが drop されたことも、この送り手がなくなることで Gateway に伝わる
     shutdown: Arc<watch::Sender<bool>>,
     latency: watch::Receiver<Option<Duration>>,
 }
@@ -220,11 +221,6 @@ impl GatewayHandle {
     pub fn shutdown(&self) {
         self.shutdown.send_replace(true);
     }
-}
-
-/// 終了指示を待つ。ハンドルがすべて drop された場合も終了とみなす。
-pub(crate) async fn shutdown_requested(rx: &mut watch::Receiver<bool>) {
-    let _ = rx.wait_for(|&requested| requested).await;
 }
 
 #[cfg(test)]

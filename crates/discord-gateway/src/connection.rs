@@ -19,15 +19,15 @@ use serde_json::value::RawValue;
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
 use tokio::time::{Instant, sleep, sleep_until, timeout};
-use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+use tokio_tungstenite::tungstenite::{self, Message as WsMessage};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 use crate::Error;
 use crate::channel::EventSender;
 use crate::close_code::{CloseAction, classify};
-use crate::command::{Command, shutdown_requested};
+use crate::command::Command;
 use crate::config::GatewayConfig;
 use crate::event::{Disconnected, Dispatch, Event};
 use crate::heartbeat::{Heartbeat, jitter};
@@ -98,12 +98,39 @@ struct Connected {
     authenticated_at: Option<Instant>,
 }
 
+/// 受信ループで待っていたもののうち、先に来たもの。
+enum Wake {
+    Message(Option<Result<WsMessage, tungstenite::Error>>),
+    HeartbeatDue,
+    Command(Option<Command>),
+    RateLimitFreed,
+}
+
+/// 終了指示の受け口。
+///
+/// [`GatewayHandle::shutdown`](crate::GatewayHandle::shutdown) で true になる。
+/// ハンドルがすべて drop されると送り手がいなくなるので、それも終了とみなす。
+/// 「ハンドルがすべて drop された」はここでだけ検知する。
+struct Shutdown(watch::Receiver<bool>);
+
+impl Shutdown {
+    /// `f` を終了指示と競わせる。終了指示が先なら None (`f` は途中で drop される)。
+    async fn or_shutdown<F: Future>(&self, f: F) -> Option<F::Output> {
+        let mut rx = self.0.clone();
+        tokio::select! {
+            output = f => Some(output),
+            // Err は送り手 (ハンドル) がすべて drop されたとき
+            _ = rx.wait_for(|&requested| requested) => None,
+        }
+    }
+}
+
 pub(crate) struct Runner {
     config: GatewayConfig,
     session: Session,
     events: EventSender,
     commands: mpsc::Receiver<Command>,
-    shutdown: watch::Receiver<bool>,
+    shutdown: Shutdown,
     latency: watch::Sender<Option<Duration>>,
     limiter: RateLimiter,
     backoff: Backoff,
@@ -124,7 +151,7 @@ impl Runner {
             session: Session::default(),
             events,
             commands,
-            shutdown,
+            shutdown: Shutdown(shutdown),
             latency,
             limiter: RateLimiter::new(),
             backoff,
@@ -148,10 +175,8 @@ impl Runner {
             let delay = self.delay_before_connecting(min_delay);
             if !delay.is_zero() {
                 tracing::debug!(?delay, "waiting before connecting");
-                let mut shutdown = self.shutdown.clone();
-                tokio::select! {
-                    _ = sleep(delay) => {}
-                    _ = shutdown_requested(&mut shutdown) => return Ok(()),
+                if self.shutdown.or_shutdown(sleep(delay)).await.is_none() {
+                    return Ok(());
                 }
             }
 
@@ -261,15 +286,14 @@ impl Runner {
         let url = format!("{}/?v=10&encoding=json", base.trim_end_matches('/'));
         tracing::debug!(%url, "connecting");
 
+        // 応答のない相手だと OS の既定では数分待たされるので、自分で区切る。
         // 接続中も終了指示を受け付ける
-        let mut shutdown = self.shutdown.clone();
-        // 応答のない相手だと OS の既定では数分待たされるので、自分で区切る
-        tokio::select! {
-            result = timeout(self.config.timings.connect_timeout, connect_async(&url)) => {
-                Ok(Some(result.map_err(|_| Error::Timeout("connecting"))??.0))
-            }
-            _ = shutdown_requested(&mut shutdown) => Ok(None),
-        }
+        let connecting = timeout(self.config.timings.connect_timeout, connect_async(&url));
+        let Some(result) = self.shutdown.or_shutdown(connecting).await else {
+            return Ok(None);
+        };
+        let (ws, _) = result.map_err(|_| Error::Timeout("connecting"))??;
+        Ok(Some(ws))
     }
 
     /// Hello を待ってハートビートを始め、Identify / Resume を送る。終了指示を受けたら None。
@@ -278,13 +302,11 @@ impl Runner {
         sink: &mut Sink,
         stream: &mut Stream,
     ) -> Result<Option<Heartbeat>, Error> {
-        let mut shutdown = self.shutdown.clone();
-        let hello = tokio::select! {
-            result = timeout(self.config.timings.hello_timeout, read_hello(stream)) => {
-                result.map_err(|_| Error::Timeout("waiting for Hello"))??
-            }
-            _ = shutdown_requested(&mut shutdown) => return Ok(None),
+        let waiting = timeout(self.config.timings.hello_timeout, read_hello(stream));
+        let Some(result) = self.shutdown.or_shutdown(waiting).await else {
+            return Ok(None);
         };
+        let hello = result.map_err(|_| Error::Timeout("waiting for Hello"))??;
         if hello.heartbeat_interval == 0 {
             return Err(Error::Protocol("heartbeat interval is zero"));
         }
@@ -302,54 +324,63 @@ impl Runner {
         stream: &mut Stream,
         connected: &mut Connected,
     ) -> Result<Outcome, Error> {
-        let mut shutdown = self.shutdown.clone();
+        // ハンドルがすべて drop されると None が返り続けるので、それ以降は待たない。
+        // 終了そのものは Shutdown の側で検知する (送り手は同じハンドルが持っている)
+        let mut commands_open = true;
         loop {
             // Ready / Resumed を受け取るまではコマンドを送らない
             let authenticated = connected.authenticated_at.is_some();
-            let command_ready = authenticated && self.limiter.has_command_capacity();
-            let rate_limited = authenticated && !command_ready;
+            let has_capacity = self.limiter.has_command_capacity();
+            let command_ready = commands_open && authenticated && has_capacity;
+            let rate_limited = authenticated && !has_capacity;
             let next_free = self.limiter.next_free();
+            let heartbeat_due = connected.heartbeat.deadline();
 
-            tokio::select! {
-                message = stream.next() => {
-                    let Some(message) = message else {
-                        tracing::warn!("gateway stream ended");
-                        return Ok(Outcome::closed_by_peer(None));
-                    };
-                    match message? {
-                        WsMessage::Text(text) => {
-                            if let Some(outcome) = self.handle_payload(&text, sink, connected).await? {
-                                return Ok(outcome);
-                            }
-                        }
-                        WsMessage::Close(frame) => return self.on_close(frame),
-                        WsMessage::Binary(_) => {
-                            tracing::warn!("unexpected binary frame (compression is not requested)");
-                        }
-                        _ => {}
-                    }
+            // 待つところだけを終了指示と競わせる。受け取ったものの処理 (送信を含む) は
+            // 途中で止めない
+            let commands = &mut self.commands;
+            let waiting = async {
+                tokio::select! {
+                    message = stream.next() => Wake::Message(message),
+                    _ = sleep_until(heartbeat_due) => Wake::HeartbeatDue,
+                    command = commands.recv(), if command_ready => Wake::Command(command),
+                    _ = sleep_until(next_free), if rate_limited => Wake::RateLimitFreed,
                 }
+            };
+            let Some(wake) = self.shutdown.or_shutdown(waiting).await else {
+                return Ok(Outcome::Shutdown);
+            };
 
-                _ = sleep_until(connected.heartbeat.deadline()) => {
+            match wake {
+                Wake::Message(None) => {
+                    tracing::warn!("gateway stream ended");
+                    return Ok(Outcome::closed_by_peer(None));
+                }
+                Wake::Message(Some(message)) => match message? {
+                    WsMessage::Text(text) => {
+                        if let Some(outcome) = self.handle_payload(&text, sink, connected).await? {
+                            return Ok(outcome);
+                        }
+                    }
+                    WsMessage::Close(frame) => return self.on_close(frame),
+                    WsMessage::Binary(_) => {
+                        tracing::warn!("unexpected binary frame (compression is not requested)");
+                    }
+                    _ => {}
+                },
+                Wake::HeartbeatDue => {
                     if !connected.heartbeat.acked() {
                         tracing::warn!("no heartbeat ACK; connection is a zombie");
                         return Ok(Outcome::reconnect());
                     }
                     self.send_heartbeat(sink, &mut connected.heartbeat).await?;
                 }
-
-                command = self.commands.recv(), if command_ready => match command {
-                    // ハンドルがすべて drop された
-                    None => return Ok(Outcome::Shutdown),
-                    Some(command) => {
-                        tracing::debug!(op = command.opcode(), "sending command");
-                        self.send(sink, command.opcode(), &command).await?;
-                    }
-                },
-
-                _ = sleep_until(next_free), if rate_limited => {}
-
-                _ = shutdown_requested(&mut shutdown) => return Ok(Outcome::Shutdown),
+                Wake::Command(None) => commands_open = false,
+                Wake::Command(Some(command)) => {
+                    tracing::debug!(op = command.opcode(), "sending command");
+                    self.send(sink, command.opcode(), &command).await?;
+                }
+                Wake::RateLimitFreed => {}
             }
         }
     }
