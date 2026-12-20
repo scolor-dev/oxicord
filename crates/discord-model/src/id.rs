@@ -22,6 +22,8 @@ use std::str::FromStr;
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::Timestamp;
+
 /// ID の種類を表す目印。値は持たない。
 pub mod marker {
     /// 目印の型が持つ名前 (Debug に出す)。
@@ -43,18 +45,82 @@ pub mod marker {
 
     markers! {
         Application => "ApplicationId",
+        Attachment => "AttachmentId",
+        AuditLogEntry => "AuditLogEntryId",
+        AutoModerationRule => "AutoModerationRuleId",
         Channel => "ChannelId",
+        Command => "CommandId",
+        CommandPermission => "CommandPermissionId",
+        Emoji => "EmojiId",
+        Entitlement => "EntitlementId",
+        ForumTag => "ForumTagId",
+        Generic => "GenericId",
         Guild => "GuildId",
+        Integration => "IntegrationId",
+        Interaction => "InteractionId",
+        JoinRequest => "JoinRequestId",
+        Lobby => "LobbyId",
         Message => "MessageId",
+        OAuth2Application => "OAuth2ApplicationId",
+        OnboardingPrompt => "OnboardingPromptId",
+        OnboardingPromptOption => "OnboardingPromptOptionId",
+        Role => "RoleId",
+        ScheduledEvent => "ScheduledEventId",
+        ScheduledEventException => "ScheduledEventExceptionId",
+        Sku => "SkuId",
+        SoundboardSound => "SoundboardSoundId",
+        StageInstance => "StageInstanceId",
+        Sticker => "StickerId",
+        StickerPack => "StickerPackId",
+        Subscription => "SubscriptionId",
+        Team => "TeamId",
         User => "UserId",
+        Webhook => "WebhookId",
     }
 }
 
 pub type ApplicationId = Id<marker::Application>;
+pub type AttachmentId = Id<marker::Attachment>;
+pub type AuditLogEntryId = Id<marker::AuditLogEntry>;
+pub type AutoModerationRuleId = Id<marker::AutoModerationRule>;
 pub type ChannelId = Id<marker::Channel>;
+pub type CommandId = Id<marker::Command>;
+/// コマンドの権限の対象 (ロール・ユーザー・チャンネルのどれか、またはサーバー全体)。
+pub type CommandPermissionId = Id<marker::CommandPermission>;
+pub type EmojiId = Id<marker::Emoji>;
+pub type EntitlementId = Id<marker::Entitlement>;
+/// フォーラム・メディアチャンネルのタグ。
+pub type ForumTagId = Id<marker::ForumTag>;
+/// 何の ID かが文脈で変わるもの (権限の上書きの対象、監査ログの対象など)。
+/// 使うときに [`Id::cast`] で決まった種類にする。
+pub type GenericId = Id<marker::Generic>;
 pub type GuildId = Id<marker::Guild>;
+pub type IntegrationId = Id<marker::Integration>;
+pub type InteractionId = Id<marker::Interaction>;
+/// サーバーへの参加申請。
+pub type JoinRequestId = Id<marker::JoinRequest>;
+pub type LobbyId = Id<marker::Lobby>;
 pub type MessageId = Id<marker::Message>;
+pub type OAuth2ApplicationId = Id<marker::OAuth2Application>;
+/// オンボーディングの質問。
+pub type OnboardingPromptId = Id<marker::OnboardingPrompt>;
+/// オンボーディングの質問の選択肢。
+pub type OnboardingPromptOptionId = Id<marker::OnboardingPromptOption>;
+pub type RoleId = Id<marker::Role>;
+pub type ScheduledEventId = Id<marker::ScheduledEvent>;
+pub type ScheduledEventExceptionId = Id<marker::ScheduledEventException>;
+pub type SkuId = Id<marker::Sku>;
+pub type SoundboardSoundId = Id<marker::SoundboardSound>;
+pub type StageInstanceId = Id<marker::StageInstance>;
+pub type StickerId = Id<marker::Sticker>;
+pub type StickerPackId = Id<marker::StickerPack>;
+pub type SubscriptionId = Id<marker::Subscription>;
+pub type TeamId = Id<marker::Team>;
 pub type UserId = Id<marker::User>;
+pub type WebhookId = Id<marker::Webhook>;
+
+/// Discord の紀元 (2015-01-01T00:00:00Z) の Unix 時刻 (ミリ秒)。
+pub const DISCORD_EPOCH_MILLIS: u64 = 1_420_070_400_000;
 
 /// Snowflake ID。`T` は何の ID かを表す目印 ([`marker`])。
 ///
@@ -77,6 +143,20 @@ impl<T> Id<T> {
     #[must_use]
     pub const fn get(self) -> u64 {
         self.value
+    }
+
+    /// 作られた時刻 (Unix 時刻のミリ秒)。Snowflake の上位 42 ビットは Discord の紀元 (2015 年) からのミリ秒。
+    #[must_use]
+    pub const fn created_at_millis(self) -> u64 {
+        (self.value >> 22) + DISCORD_EPOCH_MILLIS
+    }
+
+    /// 作られた時刻。
+    #[must_use]
+    pub fn created_at(self) -> Timestamp {
+        // 上位 42 ビット + 紀元なので i64 に必ず収まり、時刻の範囲にも収まる
+        let millis = i64::try_from(self.created_at_millis()).unwrap_or(i64::MAX);
+        Timestamp::from_unix_millis(millis).expect("snowflake time is always in range")
     }
 
     /// 別の種類の ID として扱う。
@@ -197,6 +277,14 @@ mod tests {
     fn shows_its_kind_in_debug_only() {
         assert_eq!(format!("{:?}", ChannelId::new(7)), "ChannelId(7)");
         assert_eq!(ChannelId::new(7).to_string(), "7");
+    }
+
+    #[test]
+    fn knows_when_it_was_made() {
+        // 公式ドキュメントの例 (175928847299117063 は 2016-04-30T11:18:25.796Z)
+        let id = UserId::new(175928847299117063);
+        assert_eq!(id.created_at_millis(), 1_462_015_105_796);
+        assert_eq!(id.created_at().unix_millis(), 1_462_015_105_796);
     }
 
     #[test]

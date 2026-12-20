@@ -16,21 +16,31 @@
 //!   null のときも None にする。
 //! - bool や数値で Discord が項目ごと省くことがあるものには `#[serde(default)]` を
 //!   付ける (false / 0 になる)。付けないと、省かれたときにデコードが失敗する。
+//!   省かれたら true とみなすもの (絵文字の `available` など) は
+//!   `#[serde(default = "crate::default_true")]` にする。
+//! - 配列で Discord が省くことがあるものは `#[serde(default)]` で空にする。
+//! - 送るときにも使う型 (リクエストの本文) は、`Option` に
+//!   `skip_serializing_if = "Option::is_none"` を付けて、入れなかった項目を送らない。
+//!   「触らない (送らない)」と「消す (null)」を区別する項目は [`Nullable`] にする。
 
 #[macro_use]
 mod macros;
 
 mod gateway;
 mod id;
+mod nullable;
 mod presence;
 mod ready;
+mod timestamp;
 mod token;
 mod user;
 
 pub use gateway::{GatewayBot, SessionStartLimit};
-pub use id::{ApplicationId, ChannelId, GuildId, Id, MessageId, UserId, marker};
+pub use id::*;
 pub use macros::Known;
+pub use nullable::Nullable;
 pub use presence::{Activity, ActivityKind, Status};
 pub use ready::{PartialApplication, Ready, UnavailableGuild};
+pub use timestamp::Timestamp;
 pub use token::Token;
 pub use user::User;
