@@ -3,6 +3,7 @@
 //! # 責務
 //! - Gateway と REST で共通に使う型 (Snowflake, User, Guild, Channel, Message,
 //!   Interaction, ApplicationCommand, VoiceState など) と、その (デ)シリアライズ。
+//! - 両方で同じ扱いが要る値 (bot のトークンの整え方と伏せ字)。
 //!
 //! # 責務でないもの
 //! - 通信。この crate は I/O を一切しない。
@@ -13,9 +14,11 @@
 mod gateway;
 mod id;
 mod ready;
+mod token;
 mod user;
 
 pub use gateway::{GatewayBot, SessionStartLimit};
 pub use id::Id;
 pub use ready::{PartialApplication, Ready, UnavailableGuild};
+pub use token::Token;
 pub use user::User;
