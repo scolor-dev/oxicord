@@ -15,6 +15,7 @@ use std::time::Duration;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
+use serde_json::value::RawValue;
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
 use tokio::time::{Instant, sleep, sleep_until, timeout};
@@ -46,11 +47,55 @@ const CLOSE_NORMAL: u16 = 1000;
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {
     /// 終了指示を受けた、ハンドルがすべて drop された、またはイベントの受け取り手がいない。
+    /// こちらから 1000 で閉じる。
     Shutdown,
-    /// 再接続する。Resume するかどうかは `Session` で決まる。
-    Reconnect { code: Option<u16> },
-    /// 少なくとも指定時間待ってから再接続する (op 9 Invalid Session)。
-    ReconnectAfter(Duration),
+    /// 繋ぎ直す。Resume するかどうかは `Session` で決まる。
+    Reconnect {
+        closer: Closer,
+        /// 少なくともこれだけ待ってから繋ぎ直す (op 9 Invalid Session のとき)。
+        min_delay: Duration,
+    },
+}
+
+/// 繋ぎ直すとき、接続を閉じるのはどちらか。
+#[derive(Debug, PartialEq, Eq)]
+enum Closer {
+    /// こちらから閉じる (op 7 / op 9、ACK が来ない)。Resume できるよう 4000 で閉じる。
+    Us,
+    /// 相手から閉じられた、または通信が途切れた。こちらからは何も送らない。
+    Peer { code: Option<u16> },
+}
+
+impl Outcome {
+    /// こちらから閉じて繋ぎ直す。
+    fn reconnect() -> Self {
+        Outcome::Reconnect {
+            closer: Closer::Us,
+            min_delay: Duration::ZERO,
+        }
+    }
+
+    /// 相手から閉じられたので繋ぎ直す。
+    fn closed_by_peer(code: Option<u16>) -> Self {
+        Outcome::Reconnect {
+            closer: Closer::Peer { code },
+            min_delay: Duration::ZERO,
+        }
+    }
+}
+
+/// 1 回の接続の結果。
+struct Attempt {
+    result: Result<Outcome, Error>,
+    /// Ready / Resumed を受け取った時刻。受け取る前に終わったら None。
+    authenticated_at: Option<Instant>,
+}
+
+/// Hello を受け取ってから、接続が終わるまでの状態。
+struct Connected {
+    heartbeat: Heartbeat,
+    /// Ready / Resumed を受け取った時刻。
+    authenticated_at: Option<Instant>,
 }
 
 pub(crate) struct Runner {
@@ -63,8 +108,6 @@ pub(crate) struct Runner {
     limiter: RateLimiter,
     backoff: Backoff,
     last_identify: Option<Instant>,
-    /// 今の接続で Ready / Resumed を受け取った時刻。
-    authenticated_at: Option<Instant>,
 }
 
 impl Runner {
@@ -86,37 +129,37 @@ impl Runner {
             limiter: RateLimiter::new(),
             backoff,
             last_identify: None,
-            authenticated_at: None,
         }
     }
 
     pub async fn run(mut self) -> Result<(), Error> {
+        let result = self.reconnect_loop().await;
+        match &result {
+            Ok(()) => tracing::info!("gateway shut down"),
+            Err(e) => tracing::error!(error = %e, "gateway stopped"),
+        }
+        result
+    }
+
+    /// 終了するか、回復できない切断があるまで繋ぎ直し続ける。
+    async fn reconnect_loop(&mut self) -> Result<(), Error> {
         let mut min_delay = Duration::ZERO;
         loop {
-            // 再接続の待ち時間と op 9 の待ち時間の長い方 (二重には待たない)。
-            // Identify するなら、前回の Identify から決まった間隔も空ける
-            let mut delay = self.backoff.next_delay().max(min_delay);
-            min_delay = Duration::ZERO;
-            if !self.session.can_resume()
-                && let Some(last) = self.last_identify
-            {
-                let ready_at = last + self.config.timings.identify_interval;
-                delay = delay.max(ready_at.saturating_duration_since(Instant::now()));
-            }
+            let delay = self.delay_before_connecting(min_delay);
             if !delay.is_zero() {
                 tracing::debug!(?delay, "waiting before connecting");
                 let mut shutdown = self.shutdown.clone();
                 tokio::select! {
                     _ = sleep(delay) => {}
-                    _ = shutdown_requested(&mut shutdown) => return self.finish(Ok(())),
+                    _ = shutdown_requested(&mut shutdown) => return Ok(()),
                 }
             }
 
-            self.authenticated_at = None;
             self.limiter.reset();
-            let result = self.connect_once().await;
-            let authenticated_at = self.authenticated_at.take();
-            let was_authenticated = authenticated_at.is_some();
+            let Attempt {
+                result,
+                authenticated_at,
+            } = self.connect_once().await;
             self.latency.send_replace(None);
             // しばらく続いた接続のあとだけ待ち時間を戻す。Ready / Resumed の直後に
             // 切られるのを繰り返すとき (4008 など) に、間を空けずに繋ぎ続けないため
@@ -124,42 +167,93 @@ impl Runner {
                 self.backoff.reset();
             }
 
-            let code = match &result {
-                Ok(Outcome::Shutdown) => return self.finish(Ok(())),
-                Ok(Outcome::Reconnect { code }) => *code,
-                Ok(Outcome::ReconnectAfter(delay)) => {
-                    min_delay = *delay;
-                    None
-                }
-                Err(e @ Error::Fatal { .. }) => {
-                    tracing::error!(error = %e, "gateway stopped");
-                    return self.finish(result.map(drop));
-                }
+            let code;
+            (code, min_delay) = match result {
+                Ok(Outcome::Shutdown) => return Ok(()),
+                Ok(Outcome::Reconnect { closer, min_delay }) => match closer {
+                    Closer::Us => (None, min_delay),
+                    Closer::Peer { code } => (code, min_delay),
+                },
+                Err(e @ Error::Fatal { .. }) => return Err(e),
                 Err(e) => {
                     tracing::warn!(error = %e, "gateway connection failed");
-                    None
+                    (None, Duration::ZERO)
                 }
             };
             let resume = self.session.can_resume();
             tracing::info!(?code, resume, "reconnecting");
-            if was_authenticated
+            if authenticated_at.is_some()
                 && !self
                     .events
                     .send(Event::Disconnected(Disconnected { code, resume }))
             {
-                return self.finish(Ok(()));
+                return Ok(());
             }
         }
     }
 
-    fn finish(&self, result: Result<(), Error>) -> Result<(), Error> {
-        if result.is_ok() {
-            tracing::info!("gateway shut down");
+    /// 次に接続するまで待つ時間。
+    ///
+    /// 再接続の待ち時間と `min_delay` (op 9 の待ち時間) の長い方 (二重には待たない)。
+    /// Identify するなら、前回の Identify から決まった間隔も空ける。
+    fn delay_before_connecting(&mut self, min_delay: Duration) -> Duration {
+        let delay = self.backoff.next_delay().max(min_delay);
+        match self.last_identify {
+            Some(last) if !self.session.can_resume() => {
+                let ready_at = last + self.config.timings.identify_interval;
+                delay.max(ready_at.saturating_duration_since(Instant::now()))
+            }
+            _ => delay,
         }
-        result
     }
 
-    async fn connect_once(&mut self) -> Result<Outcome, Error> {
+    /// 1 回接続し、切れるまで受信する。閉じるのはここだけ。
+    async fn connect_once(&mut self) -> Attempt {
+        let ws = match self.connect().await {
+            Ok(Some(ws)) => ws,
+            // 終了指示 (Ok(None)) か接続の失敗。閉じるものはまだない
+            other => {
+                return Attempt {
+                    result: other.map(|_| Outcome::Shutdown),
+                    authenticated_at: None,
+                };
+            }
+        };
+        let (mut sink, mut stream) = ws.split();
+
+        let mut connected = None;
+        let result = match self.handshake(&mut sink, &mut stream).await {
+            Ok(Some(heartbeat)) => {
+                let connected = connected.insert(Connected {
+                    heartbeat,
+                    authenticated_at: None,
+                });
+                self.receive(&mut sink, &mut stream, connected).await
+            }
+            Ok(None) => Ok(Outcome::Shutdown),
+            Err(e) => Err(e),
+        };
+
+        let close_code = match &result {
+            Ok(Outcome::Shutdown) => Some(CLOSE_NORMAL),
+            Ok(Outcome::Reconnect {
+                closer: Closer::Us, ..
+            }) => Some(CLOSE_RESUMABLE),
+            // 相手から閉じられた・切れた・エラーのときは送らない
+            _ => None,
+        };
+        if let Some(code) = close_code {
+            self.close(&mut sink, code).await;
+        }
+
+        Attempt {
+            result,
+            authenticated_at: connected.and_then(|c| c.authenticated_at),
+        }
+    }
+
+    /// WebSocket で接続する。終了指示を受けたら None。
+    async fn connect(&self) -> Result<Option<Ws>, Error> {
         let base = match (&self.session.resume_url, self.session.can_resume()) {
             (Some(url), true) => url.as_str(),
             _ => self.config.url.as_str(),
@@ -170,34 +264,48 @@ impl Runner {
         // 接続中も終了指示を受け付ける
         let mut shutdown = self.shutdown.clone();
         // 応答のない相手だと OS の既定では数分待たされるので、自分で区切る
-        let ws = tokio::select! {
+        tokio::select! {
             result = timeout(self.config.timings.connect_timeout, connect_async(&url)) => {
-                result.map_err(|_| Error::Timeout("connecting"))??.0
+                Ok(Some(result.map_err(|_| Error::Timeout("connecting"))??.0))
             }
-            _ = shutdown_requested(&mut shutdown) => return Ok(Outcome::Shutdown),
-        };
-        let (mut sink, mut stream) = ws.split();
+            _ = shutdown_requested(&mut shutdown) => Ok(None),
+        }
+    }
 
+    /// Hello を待ってハートビートを始め、Identify / Resume を送る。終了指示を受けたら None。
+    async fn handshake(
+        &mut self,
+        sink: &mut Sink,
+        stream: &mut Stream,
+    ) -> Result<Option<Heartbeat>, Error> {
+        let mut shutdown = self.shutdown.clone();
         let hello = tokio::select! {
-            result = timeout(self.config.timings.hello_timeout, read_hello(&mut stream)) => {
+            result = timeout(self.config.timings.hello_timeout, read_hello(stream)) => {
                 result.map_err(|_| Error::Timeout("waiting for Hello"))??
             }
-            _ = shutdown_requested(&mut shutdown) => {
-                self.close(&mut sink, CLOSE_NORMAL).await;
-                return Ok(Outcome::Shutdown);
-            }
+            _ = shutdown_requested(&mut shutdown) => return Ok(None),
         };
         if hello.heartbeat_interval == 0 {
             return Err(Error::Protocol("heartbeat interval is zero"));
         }
-        let mut heartbeat = Heartbeat::new(Duration::from_millis(hello.heartbeat_interval));
+        let heartbeat = Heartbeat::new(Duration::from_millis(hello.heartbeat_interval));
         tracing::debug!(interval_ms = hello.heartbeat_interval, "received Hello");
 
-        self.authenticate(&mut sink).await?;
+        self.authenticate(sink).await?;
+        Ok(Some(heartbeat))
+    }
 
+    /// 接続が終わるまで受信する。閉じるのは呼び出し側。
+    async fn receive(
+        &mut self,
+        sink: &mut Sink,
+        stream: &mut Stream,
+        connected: &mut Connected,
+    ) -> Result<Outcome, Error> {
+        let mut shutdown = self.shutdown.clone();
         loop {
             // Ready / Resumed を受け取るまではコマンドを送らない
-            let authenticated = self.authenticated_at.is_some();
+            let authenticated = connected.authenticated_at.is_some();
             let command_ready = authenticated && self.limiter.has_command_capacity();
             let rate_limited = authenticated && !command_ready;
             let next_free = self.limiter.next_free();
@@ -206,13 +314,11 @@ impl Runner {
                 message = stream.next() => {
                     let Some(message) = message else {
                         tracing::warn!("gateway stream ended");
-                        return Ok(Outcome::Reconnect { code: None });
+                        return Ok(Outcome::closed_by_peer(None));
                     };
                     match message? {
                         WsMessage::Text(text) => {
-                            if let Some(outcome) =
-                                self.handle_payload(&text, &mut sink, &mut heartbeat).await?
-                            {
+                            if let Some(outcome) = self.handle_payload(&text, sink, connected).await? {
                                 return Ok(outcome);
                             }
                         }
@@ -224,63 +330,52 @@ impl Runner {
                     }
                 }
 
-                _ = sleep_until(heartbeat.deadline()) => {
-                    if !heartbeat.acked() {
+                _ = sleep_until(connected.heartbeat.deadline()) => {
+                    if !connected.heartbeat.acked() {
                         tracing::warn!("no heartbeat ACK; connection is a zombie");
-                        self.close(&mut sink, CLOSE_RESUMABLE).await;
-                        return Ok(Outcome::Reconnect { code: None });
+                        return Ok(Outcome::reconnect());
                     }
-                    self.send_heartbeat(&mut sink, &mut heartbeat).await?;
+                    self.send_heartbeat(sink, &mut connected.heartbeat).await?;
                 }
 
                 command = self.commands.recv(), if command_ready => match command {
                     // ハンドルがすべて drop された
-                    None => {
-                        self.close(&mut sink, CLOSE_NORMAL).await;
-                        return Ok(Outcome::Shutdown);
-                    }
+                    None => return Ok(Outcome::Shutdown),
                     Some(command) => {
                         tracing::debug!(op = command.opcode(), "sending command");
-                        self.send(&mut sink, command.opcode(), &command).await?;
+                        self.send(sink, command.opcode(), &command).await?;
                     }
                 },
 
                 _ = sleep_until(next_free), if rate_limited => {}
 
-                _ = shutdown_requested(&mut shutdown) => {
-                    self.close(&mut sink, CLOSE_NORMAL).await;
-                    return Ok(Outcome::Shutdown);
-                }
+                _ = shutdown_requested(&mut shutdown) => return Ok(Outcome::Shutdown),
             }
         }
     }
 
     async fn authenticate(&mut self, sink: &mut Sink) -> Result<(), Error> {
-        if let (true, Some(session_id), Some(seq)) = (
-            self.session.can_resume(),
-            self.session.id.clone(),
-            self.session.seq,
-        ) {
-            tracing::info!("resuming session");
-            let resume = Resume {
-                token: self.config.token.expose(),
-                session_id: &session_id,
-                seq,
-            };
-            let text = payload::encode(opcode::RESUME, &resume)?;
-            self.send_raw(sink, text).await
-        } else {
-            tracing::info!(intents = ?self.config.intents, "identifying");
-            self.session.clear();
-            self.last_identify = Some(Instant::now());
-            let identify = Identify::new(
-                self.config.token.expose(),
-                self.config.intents,
-                self.config.presence.as_ref(),
-            );
-            let text = payload::encode(opcode::IDENTIFY, &identify)?;
-            self.send_raw(sink, text).await
-        }
+        let token = self.config.token.expose();
+        let text = match (&self.session.id, self.session.seq) {
+            (Some(session_id), Some(seq)) => {
+                tracing::info!("resuming session");
+                let resume = Resume {
+                    token,
+                    session_id,
+                    seq,
+                };
+                payload::encode(opcode::RESUME, &resume)?
+            }
+            _ => {
+                tracing::info!(intents = ?self.config.intents, "identifying");
+                self.session.clear();
+                self.last_identify = Some(Instant::now());
+                let identify =
+                    Identify::new(token, self.config.intents, self.config.presence.as_ref());
+                payload::encode(opcode::IDENTIFY, &identify)?
+            }
+        };
+        self.send_raw(sink, text).await
     }
 
     /// 受信したペイロードを処理する。接続を終えるべきときは `Some` を返す。
@@ -288,11 +383,11 @@ impl Runner {
         &mut self,
         text: &str,
         sink: &mut Sink,
-        heartbeat: &mut Heartbeat,
+        connected: &mut Connected,
     ) -> Result<Option<Outcome>, Error> {
         // 1 つ読めないだけで切ると、Resume で同じものが再送されて繰り返しになりうる。
         // 読めないものは捨てて接続は保つ (中身は大きく、個人の発言も含むのでログに出さない)
-        let payload: Incoming = match serde_json::from_str(text) {
+        let mut payload: Incoming = match serde_json::from_str(text) {
             Ok(payload) => payload,
             Err(e) => {
                 tracing::warn!(error = %e, len = text.len(), "ignoring unreadable payload");
@@ -302,31 +397,32 @@ impl Runner {
 
         match payload.op {
             opcode::DISPATCH => {
-                let (Some(name), Some(seq)) = (payload.t.clone(), payload.s) else {
+                let (Some(name), Some(seq)) = (payload.t.take(), payload.s) else {
                     tracing::warn!("dispatch without name or seq");
                     return Ok(None);
                 };
                 self.session.seq = Some(seq);
+                if matches!(name.as_str(), "READY" | "RESUMED") {
+                    connected.authenticated_at = Some(Instant::now());
+                }
                 let event = self.on_dispatch(name, seq, payload);
                 if !self.events.send(event) {
                     tracing::info!("event receiver dropped");
-                    self.close(sink, CLOSE_NORMAL).await;
                     return Ok(Some(Outcome::Shutdown));
                 }
             }
             opcode::HEARTBEAT => {
                 // Discord から求められたら、すぐに送る
-                self.send_heartbeat(sink, heartbeat).await?;
+                self.send_heartbeat(sink, &mut connected.heartbeat).await?;
             }
             opcode::HEARTBEAT_ACK => {
-                if let Some(latency) = heartbeat.on_ack() {
+                if let Some(latency) = connected.heartbeat.on_ack() {
                     self.latency.send_replace(Some(latency));
                 }
             }
             opcode::RECONNECT => {
                 tracing::info!("server requested reconnect");
-                self.close(sink, CLOSE_RESUMABLE).await;
-                return Ok(Some(Outcome::Reconnect { code: None }));
+                return Ok(Some(Outcome::reconnect()));
             }
             opcode::INVALID_SESSION => {
                 let resumable = payload.data::<bool>().unwrap_or(false);
@@ -334,11 +430,13 @@ impl Runner {
                 if !resumable {
                     self.session.clear();
                 }
-                self.close(sink, CLOSE_RESUMABLE).await;
                 // Discord の推奨どおり少し待ってからやり直す (待つのは run 側)
                 let (min, max) = self.config.timings.invalid_session_delay;
-                let delay = min + (max.saturating_sub(min)).mul_f64(jitter());
-                return Ok(Some(Outcome::ReconnectAfter(delay)));
+                let min_delay = min + (max.saturating_sub(min)).mul_f64(jitter());
+                return Ok(Some(Outcome::Reconnect {
+                    closer: Closer::Us,
+                    min_delay,
+                }));
             }
             opcode::HELLO => tracing::debug!("ignoring extra Hello"),
             op => tracing::debug!(op, "unhandled opcode"),
@@ -359,7 +457,6 @@ impl Runner {
                     }
                 }
                 tracing::info!("ready");
-                self.authenticated_at = Some(Instant::now());
                 match payload.data() {
                     Ok(ready) => return Event::Ready(Box::new(ready)),
                     Err(e) => {
@@ -369,29 +466,28 @@ impl Runner {
             }
             "RESUMED" => {
                 tracing::info!("resumed");
-                self.authenticated_at = Some(Instant::now());
                 return Event::Resumed;
             }
             _ => {}
         }
-        let data = payload.d.unwrap_or_else(null);
+        let data = payload.d.unwrap_or_else(|| RawValue::NULL.to_owned());
         Event::Dispatch(Dispatch::new(name, seq, data))
     }
 
     fn on_close(&mut self, frame: Option<CloseFrame>) -> Result<Outcome, Error> {
         let Some(frame) = frame else {
             tracing::warn!("gateway closed the connection without a code");
-            return Ok(Outcome::Reconnect { code: None });
+            return Ok(Outcome::closed_by_peer(None));
         };
         let code = u16::from(frame.code);
         let reason = frame.reason.to_string();
         tracing::warn!(code, %reason, "gateway closed the connection");
 
         match classify(code) {
-            CloseAction::Resume => Ok(Outcome::Reconnect { code: Some(code) }),
+            CloseAction::Resume => Ok(Outcome::closed_by_peer(Some(code))),
             CloseAction::Reidentify => {
                 self.session.clear();
-                Ok(Outcome::Reconnect { code: Some(code) })
+                Ok(Outcome::closed_by_peer(Some(code)))
             }
             CloseAction::Fatal => Err(Error::Fatal { code, reason }),
         }
@@ -443,10 +539,6 @@ impl Runner {
             tracing::debug!("timed out sending close frame");
         }
     }
-}
-
-fn null() -> Box<serde_json::value::RawValue> {
-    serde_json::value::RawValue::from_string("null".into()).expect("valid JSON")
 }
 
 async fn read_hello(stream: &mut Stream) -> Result<Hello, Error> {
