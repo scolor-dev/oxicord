@@ -481,6 +481,50 @@ fn serializes_create_poll() {
 }
 
 #[test]
+fn decodes_forwarded_message_and_interaction_metadata() {
+    let message: Message = serde_json::from_value(json!({
+      "id": "10", "channel_id": "20",
+      "author": {"id": "30", "username": "u", "discriminator": "0", "avatar": null, "global_name": null},
+      "content": "", "timestamp": "2026-01-01T00:00:00+00:00", "edited_timestamp": null,
+      "tts": false, "mention_everyone": false, "mentions": [], "mention_roles": [],
+      "attachments": [], "embeds": [], "pinned": false, "type": 0, "flags": 16384,
+      "components": [],
+      "message_reference": {"type": 1, "channel_id": "21", "message_id": "11", "guild_id": "40"},
+      "message_snapshots": [{"message": {
+        "type": 0, "content": "original", "mentions": [], "mention_roles": [],
+        "attachments": [], "embeds": [], "timestamp": "2025-12-31T00:00:00+00:00",
+        "edited_timestamp": null, "flags": 0, "components": []
+      }}],
+      "interaction_metadata": {
+        "id": "50", "type": 5,
+        "user": {"id": "30", "username": "u", "discriminator": "0", "avatar": null, "global_name": null},
+        "authorizing_integration_owners": {"0": "40", "1": "30"},
+        "triggering_interaction_metadata": {
+          "id": "49", "type": 3, "authorizing_integration_owners": {"0": "40"},
+          "interacted_message_id": "9"
+        }
+      }
+    }))
+    .unwrap();
+    assert!(message.flags.contains(MessageFlags::HAS_SNAPSHOT));
+    assert_eq!(
+        message.message_reference.as_ref().unwrap().kind,
+        MessageReferenceType::Forward
+    );
+    assert_eq!(message.message_snapshots[0].message.content, "original");
+    assert_eq!(message.referenced_message, Nullable::Absent);
+    let metadata = message.interaction_metadata.unwrap();
+    assert_eq!(metadata.kind, InteractionType::ModalSubmit);
+    assert_eq!(
+        metadata.authorizing_integration_owners.user_install,
+        Some(UserId::new(30))
+    );
+    let trigger = metadata.triggering_interaction_metadata.unwrap();
+    assert_eq!(trigger.kind, InteractionType::MessageComponent);
+    assert_eq!(trigger.interacted_message_id, Some(MessageId::new(9)));
+}
+
+#[test]
 fn decodes_null_resolved_maps() {
     let resolved: Resolved = serde_json::from_value(json!({"users": null, "roles": {}})).unwrap();
     assert!(resolved.users.is_empty());

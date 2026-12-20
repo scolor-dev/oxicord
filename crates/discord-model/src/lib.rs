@@ -31,6 +31,7 @@ mod emoji;
 mod gateway;
 mod guild;
 mod id;
+mod interaction;
 mod locale;
 mod member;
 mod message;
@@ -61,6 +62,7 @@ pub use guild::{
     SystemChannelFlags, UpdateGuild, VerificationLevel,
 };
 pub use id::*;
+pub use interaction::*;
 pub use locale::Locale;
 pub use macros::Known;
 pub use member::{Member, MemberFlags};

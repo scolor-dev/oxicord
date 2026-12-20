@@ -38,9 +38,9 @@ pub use search::{
 };
 
 use crate::{
-    ApplicationId, AttachmentId, Channel, ChannelId, ChannelType, GenericId, GuildId, Member,
-    MessageId, Nullable, Role, RoleId, SkuId, Sticker, StickerFormatType, StickerId, Timestamp,
-    User, UserId, WebhookId,
+    ApplicationId, AttachmentId, AuthorizingIntegrationOwners, Channel, ChannelId, ChannelType,
+    GenericId, GuildId, InteractionId, InteractionType, Member, MessageId, Nullable, Role, RoleId,
+    SkuId, Sticker, StickerFormatType, StickerId, Timestamp, User, UserId, WebhookId,
 };
 
 /// メッセージ。
@@ -113,6 +113,12 @@ pub struct Message {
     /// 項目がなければ取りに行っていない (分からない)。null なら消されたか見られない。
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub referenced_message: Nullable<Box<Message>>,
+    /// interaction の結果として送られたとき、その interaction。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interaction_metadata: Option<Box<MessageInteractionMetadata>>,
+    /// interaction の応答のとき (古い形。`interaction_metadata` を使う)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interaction: Option<MessageInteraction>,
     /// このメッセージから作られたスレッド。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread: Option<Channel>,
@@ -521,6 +527,56 @@ int_enum! {
 pub struct MessageLobbyMember {
     /// ロビーでの追加の表示名 (ゲームのキャラクターの名前など)。
     pub additional_name: String,
+}
+
+/// メッセージが応答した interaction (古い形。[`MessageInteractionMetadata`] を使う)。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessageInteraction {
+    pub id: InteractionId,
+    #[serde(rename = "type")]
+    pub kind: InteractionType,
+    /// コマンドの名前 (サブコマンドを含む)。
+    pub name: String,
+    /// 使った人。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user: Option<User>,
+    /// 使った人のサーバーでのメンバー情報 (`user` はない)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub member: Option<Member>,
+    /// 使った人の言語でのコマンドの名前 (公式ドキュメントにない)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_localized: Option<String>,
+}
+
+/// メッセージのきっかけになった interaction。
+///
+/// コマンド・部品・モーダルの 3 つの形を 1 つにまとめた。種類によって入る項目が違う。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessageInteractionMetadata {
+    pub id: InteractionId,
+    #[serde(rename = "type")]
+    pub kind: InteractionType,
+    /// 使った人。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user: Option<User>,
+    /// interaction を認めたインストール先ごとの ID。
+    #[serde(default)]
+    pub authorizing_integration_owners: AuthorizingIntegrationOwners,
+    /// 最初の応答のメッセージ (フォローアップのメッセージのときだけ)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_response_message_id: Option<MessageId>,
+    /// ユーザーコマンドの対象のユーザー。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_user: Option<User>,
+    /// メッセージコマンドの対象のメッセージ。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_message_id: Option<MessageId>,
+    /// 部品のとき、その部品を持っていたメッセージ。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interacted_message_id: Option<MessageId>,
+    /// モーダルのとき、モーダルを開いた interaction (コマンドか部品)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub triggering_interaction_metadata: Option<Box<MessageInteractionMetadata>>,
 }
 
 /// メッセージや interaction の中で参照しているもの (ID から引く)。

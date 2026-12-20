@@ -37,7 +37,11 @@ pub fn register(r: &mut Registry) {
     r.object::<SharedClientTheme>("CustomClientThemeShareRequest");
     r.enumeration::<BaseTheme>("MessageShareCustomUserThemeBaseTheme");
     r.object::<MessageLobbyMember>("MessageLobbyMemberResponse");
+    r.object::<MessageInteraction>("MessageInteractionResponse");
     // コマンド・部品・モーダルの interaction の情報を 1 つの型で
+    r.object::<MessageInteractionMetadata>("ApplicationCommandInteractionMetadataResponse");
+    r.object::<MessageInteractionMetadata>("MessageComponentInteractionMetadataResponse");
+    r.object::<MessageInteractionMetadata>("ModalSubmitInteractionMetadataResponse");
     r.object::<Resolved>("ResolvedObjectsResponse");
     r.object::<PinnedMessages>("PinnedMessagesResponse");
     r.exclude(
