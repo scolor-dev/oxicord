@@ -263,7 +263,7 @@ impl Runner {
         ) {
             tracing::info!("resuming session");
             let resume = Resume {
-                token: &self.config.token,
+                token: self.config.token.expose(),
                 session_id: &session_id,
                 seq,
             };
@@ -274,7 +274,7 @@ impl Runner {
             self.session.clear();
             self.last_identify = Some(Instant::now());
             let identify = Identify::new(
-                &self.config.token,
+                self.config.token.expose(),
                 self.config.intents,
                 self.config.presence.as_ref(),
             );

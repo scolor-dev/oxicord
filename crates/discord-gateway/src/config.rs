@@ -2,6 +2,8 @@ use std::fmt;
 use std::ops::{BitOr, BitOrAssign};
 use std::time::Duration;
 
+use discord_model::Token;
+
 use crate::command::UpdatePresence;
 
 /// 最初に接続する URL。`GET /gateway/bot` の結果を使うのが正式だが、これで繋がる。
@@ -10,7 +12,7 @@ pub const DEFAULT_URL: &str = "wss://gateway.discord.gg";
 /// Gateway の接続設定。
 #[derive(Clone)]
 pub struct GatewayConfig {
-    pub(crate) token: String,
+    pub(crate) token: Token,
     pub(crate) intents: Intents,
     pub(crate) url: String,
     pub(crate) presence: Option<UpdatePresence>,
@@ -18,10 +20,9 @@ pub struct GatewayConfig {
 }
 
 impl GatewayConfig {
-    pub fn new(token: &str, intents: Intents) -> Self {
-        let token = token.strip_prefix("Bot ").unwrap_or(token).trim();
+    pub fn new(token: impl Into<Token>, intents: Intents) -> Self {
         Self {
-            token: token.to_owned(),
+            token: token.into(),
             intents,
             url: DEFAULT_URL.to_owned(),
             presence: None,
@@ -50,7 +51,7 @@ impl GatewayConfig {
 impl fmt::Debug for GatewayConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("GatewayConfig")
-            .field("token", &"<redacted>")
+            .field("token", &self.token)
             .field("intents", &self.intents)
             .field("url", &self.url)
             .field("presence", &self.presence)
@@ -228,7 +229,7 @@ mod tests {
     #[test]
     fn debug_hides_token() {
         let c = GatewayConfig::new("Bot secret-token", Intents::GUILDS);
-        assert_eq!(c.token, "secret-token");
+        assert_eq!(c.token.expose(), "secret-token");
         assert!(!format!("{c:?}").contains("secret-token"));
     }
 }
