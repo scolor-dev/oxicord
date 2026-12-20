@@ -33,10 +33,13 @@ pub(crate) struct EventSender {
 impl EventSender {
     /// 受け取り手がいなくなっていたら `false`。
     pub fn send(&self, event: Event) -> bool {
+        // 先に数えてから入れる。入れたあとに数えると、その間に受け取る側が読んで
+        // 引いてしまい、数が 0 を下回ることがある
+        let pending = self.backlog.fetch_add(1, Ordering::Relaxed) + 1;
         if self.tx.send(event).is_err() {
+            self.backlog.fetch_sub(1, Ordering::Relaxed);
             return false;
         }
-        let pending = self.backlog.fetch_add(1, Ordering::Relaxed) + 1;
         if pending.is_multiple_of(BACKLOG_WARN_STEP) {
             tracing::warn!(
                 pending,
@@ -58,7 +61,10 @@ impl Events {
     /// 次のイベントを待つ。Gateway タスクが終了すると `None`。
     pub async fn recv(&mut self) -> Option<Event> {
         let event = self.rx.recv().await?;
-        self.backlog.fetch_sub(1, Ordering::Relaxed);
+        // 念のため 0 より下には引かない
+        let _ = self
+            .backlog
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
         Some(event)
     }
 
@@ -82,5 +88,19 @@ mod tests {
         assert_eq!(rx.pending(), 1);
         drop(rx);
         assert!(!tx.send(Event::Resumed));
+    }
+
+    /// 送る側が「チャネルに入れた」直後で止まり、受け取る側が先に読んでも、
+    /// 数が 0 を下回らない (以前はここで usize が回り込み、debug ビルドでは panic した)。
+    #[tokio::test]
+    async fn backlog_does_not_underflow_when_receiver_wins_the_race() {
+        let (tx, mut rx) = channel();
+        // EventSender::send の途中 (数える前) を再現する
+        tx.tx.send(Event::Resumed).unwrap();
+        rx.recv().await.unwrap();
+        assert_eq!(rx.pending(), 0);
+        // そのあとも普通に数えられる
+        assert!(tx.send(Event::Resumed));
+        assert_eq!(rx.pending(), 1);
     }
 }
