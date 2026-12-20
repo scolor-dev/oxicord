@@ -24,11 +24,11 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::{self, Message as WsMessage};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
-use crate::Error;
 use crate::channel::EventSender;
 use crate::close_code::{CloseAction, classify};
 use crate::command::Command;
 use crate::config::GatewayConfig;
+use crate::error::{ConnectionError, Error};
 use crate::event::{Disconnected, Dispatch, Event};
 use crate::heartbeat::{Heartbeat, jitter};
 use crate::payload::{self, Hello, Identify, Incoming, ReadySession, Resume, opcode};
@@ -86,7 +86,7 @@ impl Outcome {
 
 /// 1 回の接続の結果。
 struct Attempt {
-    result: Result<Outcome, Error>,
+    result: Result<Outcome, ConnectionError>,
     /// Ready / Resumed を受け取った時刻。受け取る前に終わったら None。
     authenticated_at: Option<Instant>,
 }
@@ -199,7 +199,7 @@ impl Runner {
                     Closer::Us => (None, min_delay),
                     Closer::Peer { code } => (code, min_delay),
                 },
-                Err(e @ Error::Fatal { .. }) => return Err(e),
+                Err(ConnectionError::Fatal(e)) => return Err(e),
                 Err(e) => {
                     tracing::warn!(error = %e, "gateway connection failed");
                     (None, Duration::ZERO)
@@ -278,7 +278,7 @@ impl Runner {
     }
 
     /// WebSocket で接続する。終了指示を受けたら None。
-    async fn connect(&self) -> Result<Option<Ws>, Error> {
+    async fn connect(&self) -> Result<Option<Ws>, ConnectionError> {
         let base = match (&self.session.resume_url, self.session.can_resume()) {
             (Some(url), true) => url.as_str(),
             _ => self.config.url.as_str(),
@@ -292,7 +292,7 @@ impl Runner {
         let Some(result) = self.shutdown.or_shutdown(connecting).await else {
             return Ok(None);
         };
-        let (ws, _) = result.map_err(|_| Error::Timeout("connecting"))??;
+        let (ws, _) = result.map_err(|_| ConnectionError::Timeout("connecting"))??;
         Ok(Some(ws))
     }
 
@@ -301,14 +301,14 @@ impl Runner {
         &mut self,
         sink: &mut Sink,
         stream: &mut Stream,
-    ) -> Result<Option<Heartbeat>, Error> {
+    ) -> Result<Option<Heartbeat>, ConnectionError> {
         let waiting = timeout(self.config.timings.hello_timeout, read_hello(stream));
         let Some(result) = self.shutdown.or_shutdown(waiting).await else {
             return Ok(None);
         };
-        let hello = result.map_err(|_| Error::Timeout("waiting for Hello"))??;
+        let hello = result.map_err(|_| ConnectionError::Timeout("waiting for Hello"))??;
         if hello.heartbeat_interval == 0 {
-            return Err(Error::Protocol("heartbeat interval is zero"));
+            return Err(ConnectionError::Protocol("heartbeat interval is zero"));
         }
         let heartbeat = Heartbeat::new(Duration::from_millis(hello.heartbeat_interval));
         tracing::debug!(interval_ms = hello.heartbeat_interval, "received Hello");
@@ -323,7 +323,7 @@ impl Runner {
         sink: &mut Sink,
         stream: &mut Stream,
         connected: &mut Connected,
-    ) -> Result<Outcome, Error> {
+    ) -> Result<Outcome, ConnectionError> {
         // ハンドルがすべて drop されると None が返り続けるので、それ以降は待たない。
         // 終了そのものは Shutdown の側で検知する (送り手は同じハンドルが持っている)
         let mut commands_open = true;
@@ -385,7 +385,7 @@ impl Runner {
         }
     }
 
-    async fn authenticate(&mut self, sink: &mut Sink) -> Result<(), Error> {
+    async fn authenticate(&mut self, sink: &mut Sink) -> Result<(), ConnectionError> {
         let token = self.config.token.expose();
         let text = match (&self.session.id, self.session.seq) {
             (Some(session_id), Some(seq)) => {
@@ -415,7 +415,7 @@ impl Runner {
         text: &str,
         sink: &mut Sink,
         connected: &mut Connected,
-    ) -> Result<Option<Outcome>, Error> {
+    ) -> Result<Option<Outcome>, ConnectionError> {
         // 1 つ読めないだけで切ると、Resume で同じものが再送されて繰り返しになりうる。
         // 読めないものは捨てて接続は保つ (中身は大きく、個人の発言も含むのでログに出さない)
         let mut payload: Incoming = match serde_json::from_str(text) {
@@ -505,7 +505,7 @@ impl Runner {
         Event::Dispatch(Dispatch::new(name, seq, data))
     }
 
-    fn on_close(&mut self, frame: Option<CloseFrame>) -> Result<Outcome, Error> {
+    fn on_close(&mut self, frame: Option<CloseFrame>) -> Result<Outcome, ConnectionError> {
         let Some(frame) = frame else {
             tracing::warn!("gateway closed the connection without a code");
             return Ok(Outcome::closed_by_peer(None));
@@ -520,7 +520,7 @@ impl Runner {
                 self.session.clear();
                 Ok(Outcome::closed_by_peer(Some(code)))
             }
-            CloseAction::Fatal => Err(Error::Fatal { code, reason }),
+            CloseAction::Fatal => Err(Error::fatal(code, reason).into()),
         }
     }
 
@@ -528,14 +528,19 @@ impl Runner {
         &mut self,
         sink: &mut Sink,
         heartbeat: &mut Heartbeat,
-    ) -> Result<(), Error> {
+    ) -> Result<(), ConnectionError> {
         let seq = self.session.seq;
         self.send(sink, opcode::HEARTBEAT, &seq).await?;
         heartbeat.on_sent();
         Ok(())
     }
 
-    async fn send<T: Serialize>(&mut self, sink: &mut Sink, op: u8, d: &T) -> Result<(), Error> {
+    async fn send<T: Serialize>(
+        &mut self,
+        sink: &mut Sink,
+        op: u8,
+        d: &T,
+    ) -> Result<(), ConnectionError> {
         let text = payload::encode(op, d)?;
         self.send_raw(sink, text).await
     }
@@ -544,14 +549,14 @@ impl Runner {
     ///
     /// 相手が受け取らず送信が詰まると、その間はハートビートの見張りも止まるので、
     /// 時間を区切って失敗にする (接続を捨てて繋ぎ直す)。
-    async fn send_raw(&mut self, sink: &mut Sink, text: String) -> Result<(), Error> {
+    async fn send_raw(&mut self, sink: &mut Sink, text: String) -> Result<(), ConnectionError> {
         self.limiter.record();
         timeout(
             self.config.timings.send_timeout,
             sink.send(WsMessage::text(text)),
         )
         .await
-        .map_err(|_| Error::Timeout("sending"))??;
+        .map_err(|_| ConnectionError::Timeout("sending"))??;
         Ok(())
     }
 
@@ -572,7 +577,7 @@ impl Runner {
     }
 }
 
-async fn read_hello(stream: &mut Stream) -> Result<Hello, Error> {
+async fn read_hello(stream: &mut Stream) -> Result<Hello, ConnectionError> {
     while let Some(message) = stream.next().await {
         match message? {
             WsMessage::Text(text) => {
@@ -587,18 +592,15 @@ async fn read_hello(stream: &mut Stream) -> Result<Hello, Error> {
                 if let Some(frame) = frame {
                     let code = u16::from(frame.code);
                     if classify(code) == CloseAction::Fatal {
-                        return Err(Error::Fatal {
-                            code,
-                            reason: frame.reason.to_string(),
-                        });
+                        return Err(Error::fatal(code, frame.reason.to_string()).into());
                     }
                 }
-                return Err(Error::Protocol("closed before Hello"));
+                return Err(ConnectionError::Protocol("closed before Hello"));
             }
             _ => {}
         }
     }
-    Err(Error::Protocol("stream ended before Hello"))
+    Err(ConnectionError::Protocol("stream ended before Hello"))
 }
 
 /// 再接続の待ち時間。0 → 1 → 2 → 4 … 単位 × 2^n、上限あり。

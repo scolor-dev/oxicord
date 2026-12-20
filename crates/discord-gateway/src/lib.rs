@@ -84,7 +84,7 @@ pub struct Gateway {
     /// 受信イベント。
     pub events: Events,
     /// Gateway タスク本体。回復できない切断 (トークン不正など) で終わると
-    /// [`Error::Fatal`] を返す。正常に止めたときは `Ok(())`。
+    /// [`Error`] (close code と理由) を返す。正常に止めたときは `Ok(())`。
     pub task: JoinHandle<Result<(), Error>>,
 }
 

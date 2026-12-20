@@ -501,7 +501,8 @@ async fn stops_on_fatal_close() {
     conn.close(4004).await;
 
     let err = join(task).await.unwrap_err();
-    assert_eq!(err.close_code(), Some(4004));
+    assert_eq!(err.close_code(), 4004);
+    assert_eq!(err.reason(), "bye");
     assert!(err.to_string().contains("authentication failed"));
     assert!(!err.to_string().contains(TOKEN));
     // Ready の前に止まったので Disconnected は来ない
