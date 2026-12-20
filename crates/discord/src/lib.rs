@@ -59,8 +59,11 @@ pub use discord_gateway::{
     UpdateVoiceState,
 };
 pub use discord_model as model;
+// エンドポイントは discord-rest にだけ置く (Discord への操作は必ずそこを通す)。
+// そのため Route / Body / Auth は出さない。Request は、エンドポイントを受け取る
+// 関数の型の境界に書けるように出している
 pub use discord_rest::{
-    BuildError as RestBuildError, Error as RestError, Request, Rest, endpoints,
+    BuildError as RestBuildError, Error as RestError, Request, Rest, StatusCode, endpoints,
 };
 
 /// bot を起動する準備を始める。
@@ -120,7 +123,7 @@ impl Builder {
         })?;
 
         let info = rest.send(&GetGatewayBot).await.map_err(|e| {
-            if e.status().is_some_and(|s| s.as_u16() == 401) {
+            if e.is_unauthorized() {
                 StartError::InvalidToken
             } else {
                 StartError::Rest(e)
