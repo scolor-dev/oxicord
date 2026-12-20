@@ -639,6 +639,16 @@ impl Backoff {
 mod tests {
     use super::*;
 
+    /// ほかの crate (reqwest など) に頼らず、TLS の暗号の実装が選ばれている。
+    /// 選ばれていないと、接続しようとした時点で panic する。
+    #[test]
+    // 非推奨だが、tokio-tungstenite が TLS の設定を作るときに通るのがこの道なので、
+    // わざとこれで確かめる
+    #[allow(deprecated)]
+    fn tls_crypto_provider_is_available() {
+        let _ = rustls::ClientConfig::builder();
+    }
+
     #[test]
     fn backoff_grows_and_caps() {
         let mut b = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));

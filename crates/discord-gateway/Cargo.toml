@@ -7,6 +7,9 @@ publish.workspace = true
 [dependencies]
 discord-model.workspace = true
 futures-util.workspace = true
+# tokio-tungstenite の TLS が使う暗号の実装を、この crate 自身で選ぶ
+# (選ばないと、ほかの crate が選んでいない限り接続時に panic する)
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
