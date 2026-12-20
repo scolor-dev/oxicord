@@ -10,3 +10,25 @@
 //! - Gateway (discord-gateway の役目)。
 //! - いつ何を呼ぶかの判断 (app の役目)。
 //! - 結果のキャッシュ。
+//!
+//! # 使い方
+//! ```no_run
+//! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
+//! use discord_rest::{Rest, endpoints::GetCurrentUser};
+//!
+//! let rest = Rest::new("token")?;
+//! let me = rest.send(&GetCurrentUser).await?;
+//! # Ok(()) }
+//! ```
+
+mod client;
+pub mod endpoints;
+mod error;
+mod ratelimit;
+mod request;
+mod route;
+
+pub use client::{BuildError, Rest};
+pub use error::Error;
+pub use request::{Auth, Body, Request};
+pub use route::Route;

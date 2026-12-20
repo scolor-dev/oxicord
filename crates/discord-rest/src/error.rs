@@ -1,0 +1,112 @@
+use std::time::Duration;
+
+use reqwest::StatusCode;
+use serde::Deserialize;
+
+/// discord-rest のエラー。
+///
+/// どのエラーにも URL やトークンは含めない (`route` は ID を含まない形)。
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Discord がエラーを返した。
+    #[error("{route}: discord returned {status} (code {code:?}): {message}")]
+    Discord {
+        route: &'static str,
+        status: StatusCode,
+        /// Discord のエラーコード (例: 50013 = 権限不足)。JSON でなければ None。
+        code: Option<u64>,
+        message: String,
+        /// 入力の検証エラーの詳細 (どのフィールドが悪いか)。
+        errors: Option<serde_json::Value>,
+    },
+
+    /// 429 が続き、決めた回数の再試行で通らなかった。
+    #[error("{route}: still rate limited after retries (retry after {retry_after:?})")]
+    RateLimited {
+        route: &'static str,
+        retry_after: Duration,
+    },
+
+    /// 401 / 403 / 429 が多すぎるので、IP ごと遮断される前に自分で止めている。
+    #[error("too many invalid requests; refusing to send until {resets_in:?} from now")]
+    InvalidRequestLimit { resets_in: Duration },
+
+    /// 通信のエラー (接続できない、タイムアウトなど)。
+    #[error("{route}: http error: {source}")]
+    Http {
+        route: &'static str,
+        #[source]
+        source: reqwest::Error,
+    },
+
+    /// 本文を JSON にできなかった。
+    #[error("{route}: failed to encode body: {source}")]
+    Encode {
+        route: &'static str,
+        #[source]
+        source: serde_json::Error,
+    },
+
+    /// 成功したが、返ってきた本文を期待した型にできなかった。
+    #[error("{route}: failed to decode response: {source}")]
+    Decode {
+        route: &'static str,
+        #[source]
+        source: serde_json::Error,
+    },
+}
+
+impl Error {
+    /// Discord のエラーコード。
+    pub fn code(&self) -> Option<u64> {
+        match self {
+            Error::Discord { code, .. } => *code,
+            _ => None,
+        }
+    }
+
+    pub fn status(&self) -> Option<StatusCode> {
+        match self {
+            Error::Discord { status, .. } => Some(*status),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn http(route: &'static str, source: reqwest::Error) -> Self {
+        // reqwest のエラーは URL を含み、URL には interaction token が入ることがある
+        Error::Http {
+            route,
+            source: source.without_url(),
+        }
+    }
+
+    pub(crate) fn from_response(route: &'static str, status: StatusCode, body: &[u8]) -> Self {
+        #[derive(Deserialize)]
+        struct DiscordError {
+            #[serde(default)]
+            code: Option<u64>,
+            #[serde(default)]
+            message: String,
+            #[serde(default)]
+            errors: Option<serde_json::Value>,
+        }
+
+        match serde_json::from_slice::<DiscordError>(body) {
+            Ok(e) => Error::Discord {
+                route,
+                status,
+                code: e.code,
+                message: e.message,
+                errors: e.errors,
+            },
+            // Cloudflare の HTML などは中身を出さない
+            Err(_) => Error::Discord {
+                route,
+                status,
+                code: None,
+                message: format!("non-JSON body ({} bytes)", body.len()),
+                errors: None,
+            },
+        }
+    }
+}
