@@ -30,30 +30,37 @@ const INVALID_LIMIT: u32 = 8_000;
 const PRUNE_THRESHOLD: usize = 1024;
 /// 残り 0 なのにリセットまでの時間が来なかったときに待つ時間。
 const MISSING_RESET_AFTER: Duration = Duration::from_secs(1);
+/// 429 で待つ時間が分からなかったときに待つ時間。
+const MISSING_RETRY_AFTER: Duration = Duration::from_secs(1);
+
+/// レート制限に使うレスポンスヘッダ。
+mod header {
+    pub(super) const BUCKET: &str = "x-ratelimit-bucket";
+    pub(super) const REMAINING: &str = "x-ratelimit-remaining";
+    pub(super) const RESET_AFTER: &str = "x-ratelimit-reset-after";
+    pub(super) const SCOPE: &str = "x-ratelimit-scope";
+    pub(super) const GLOBAL: &str = "x-ratelimit-global";
+    pub(super) const RETRY_AFTER: &str = "retry-after";
+}
 
 #[derive(Default)]
 pub(crate) struct RateLimiter {
+    /// 状態はまとめて 1 つの Mutex で守る (どれも短い間しか触らない)。
     state: Mutex<State>,
 }
 
 #[derive(Default)]
 struct State {
-    /// ルートの区分 → bucket の区分 (`Discord が教えてくれた bucket ID + 主要パラメータ`)。
-    hashes: HashMap<String, String>,
-    /// bucket の区分 → 状態。区分は bucket ID が分かるまではルートの区分、分かったら
-    /// `bucket ID + 主要パラメータ`。
-    buckets: HashMap<String, Arc<AsyncMutex<Bucket>>>,
-    /// bucket の数がこれ以上になったら次の掃除をする (0 なら [`PRUNE_THRESHOLD`])。
-    prune_at: usize,
-    /// 直近 1 秒に送った (送ってよいとした) 時刻。古い順。
-    global_sent: VecDeque<Instant>,
-    global_blocked_until: Option<Instant>,
-    invalid_window_start: Option<Instant>,
-    invalid_count: u32,
+    buckets: Buckets,
+    global: GlobalWindow,
+    invalid: InvalidCounter,
 }
 
+type SharedBucket = Arc<AsyncMutex<Bucket>>;
+
+/// bucket ごとの状態。
 #[derive(Default)]
-pub(crate) struct Bucket {
+struct Bucket {
     remaining: Option<u32>,
     reset_at: Option<Instant>,
 }
@@ -72,6 +79,160 @@ impl Bucket {
             self.reset_at = Some(reset_at);
         }
     }
+
+    /// 使い切っていたらリセットまで待つ。リセットを過ぎていたら、覚えていた値を忘れる。
+    async fn wait_reset(&mut self, route: &Route) {
+        let Some(reset_at) = self.reset_at else {
+            return;
+        };
+        let now = Instant::now();
+        if self.remaining == Some(0) && reset_at > now {
+            tracing::debug!(route = ?route, wait = ?(reset_at - now), "bucket exhausted, waiting");
+            sleep_until(reset_at).await;
+        }
+        if reset_at <= Instant::now() {
+            *self = Bucket::default();
+        }
+    }
+}
+
+/// ルートと bucket の対応と、bucket の状態の置き場。
+#[derive(Default)]
+struct Buckets {
+    /// ルートの区分 → bucket の区分 (`Discord が教えてくれた bucket ID + 主要パラメータ`)。
+    hashes: HashMap<String, String>,
+    /// bucket の区分 → 状態。区分は bucket ID が分かるまではルートの区分、分かったら
+    /// `bucket ID + 主要パラメータ`。
+    by_key: HashMap<String, SharedBucket>,
+    /// bucket の数がこれ以上になったら次の掃除をする。ただし [`PRUNE_THRESHOLD`] より
+    /// 小さければ [`PRUNE_THRESHOLD`] を使う (掃除する前は 0)。
+    prune_at: usize,
+}
+
+impl Buckets {
+    /// ルートの bucket を返す。なければ作る。数が増えすぎていたら先に掃除する。
+    fn get(&mut self, route_key: &str, now: Instant) -> SharedBucket {
+        if self.by_key.len() >= self.prune_at.max(PRUNE_THRESHOLD) {
+            self.prune(now);
+        }
+        let key = self.hashes.get(route_key).map_or(route_key, String::as_str);
+        if let Some(bucket) = self.by_key.get(key) {
+            return bucket.clone();
+        }
+        let bucket = SharedBucket::default();
+        self.by_key.insert(key.to_owned(), bucket.clone());
+        bucket
+    }
+
+    /// ルートの bucket の区分が `key` だと分かった。
+    ///
+    /// 別のルートが先に同じ bucket の状態を作っていたら、それ (`own` とは別の状態) を返す。
+    fn link(&mut self, route_key: &str, key: String, own: &SharedBucket) -> Option<SharedBucket> {
+        let shared = self
+            .by_key
+            .entry(key.clone())
+            .or_insert_with(|| own.clone());
+        let alias = (!Arc::ptr_eq(shared, own)).then(|| shared.clone());
+        if self.hashes.get(route_key) != Some(&key) {
+            self.hashes.insert(route_key.to_owned(), key);
+        }
+        // bucket ID が分かったので、ルートの区分での状態はもう使わない
+        // (残すと同じ状態が 2 か所から指され、掃除で使用中かどうかを見分けられない)
+        self.by_key.remove(route_key);
+        alias
+    }
+
+    /// 使われておらず、リセット待ちでもない bucket を捨てる。
+    fn prune(&mut self, now: Instant) {
+        let before = self.by_key.len();
+        // bucket ID が変わると、同じ状態が map の 2 か所から指されることがある
+        let mut in_map: HashMap<*const AsyncMutex<Bucket>, usize> = HashMap::new();
+        for bucket in self.by_key.values() {
+            *in_map.entry(Arc::as_ptr(bucket)).or_default() += 1;
+        }
+        self.by_key.retain(|_, bucket| {
+            // map のほかに持ち主がいる = 送信中か、acquire で待っている
+            Arc::strong_count(bucket) > in_map[&Arc::as_ptr(bucket)]
+                || bucket.try_lock().map_or(true, |b| !b.is_idle(now))
+        });
+        // 捨てた bucket を指すルートは、また bucket ID を知るところからやり直す
+        let by_key = &self.by_key;
+        self.hashes.retain(|_, key| by_key.contains_key(key));
+        // 捨てられないものばかりのときに毎回掃除しないよう、次の掃除までの間を空ける
+        self.prune_at = self.by_key.len().saturating_mul(2);
+        tracing::debug!(
+            before,
+            after = self.by_key.len(),
+            "pruned idle rate limit buckets"
+        );
+    }
+}
+
+/// グローバルの制限 (1 秒 50 回と、グローバルの 429)。
+#[derive(Default)]
+struct GlobalWindow {
+    /// 直近 1 秒に送った (送ってよいとした) 時刻。古い順。
+    ///
+    /// 区切りの固定された窓だと、境目をまたいで 1 秒に 100 回送れてしまうので、
+    /// 直近 1 秒の送信時刻を覚えておく (スライディングウィンドウ)。
+    sent: VecDeque<Instant>,
+    blocked_until: Option<Instant>,
+}
+
+impl GlobalWindow {
+    /// 今送ってよければ 1 回分を数えて None を返す。だめならいつまで待つかを返す。
+    fn try_take(&mut self, now: Instant) -> Option<Instant> {
+        if let Some(until) = self.blocked_until.filter(|&t| t > now) {
+            return Some(until);
+        }
+        self.blocked_until = None;
+        while self.sent.front().is_some_and(|&t| t + GLOBAL_WINDOW <= now) {
+            self.sent.pop_front();
+        }
+        if self.sent.len() >= GLOBAL_PER_SECOND {
+            return self.sent.front().map(|&t| t + GLOBAL_WINDOW);
+        }
+        self.sent.push_back(now);
+        None
+    }
+}
+
+/// 不正リクエスト (401 / 403 / 429) の数。
+#[derive(Default)]
+struct InvalidCounter {
+    window_start: Option<Instant>,
+    count: u32,
+}
+
+impl InvalidCounter {
+    /// 今の窓が終わる時刻。窓がない (終わった) なら None。
+    fn window_end(&self, now: Instant) -> Option<Instant> {
+        self.window_start
+            .map(|start| start + INVALID_WINDOW)
+            .filter(|&end| now < end)
+    }
+
+    /// 上限に達していたら、窓が終わるまでの時間を返す。
+    fn check(&self, now: Instant) -> Result<(), Duration> {
+        match self.window_end(now) {
+            Some(end) if self.count >= INVALID_LIMIT => Err(end - now),
+            _ => Ok(()),
+        }
+    }
+
+    fn record(&mut self, now: Instant) {
+        if self.window_end(now).is_none() {
+            self.window_start = Some(now);
+            self.count = 0;
+        }
+        self.count += 1;
+        if self.count.is_multiple_of(1000) {
+            tracing::warn!(
+                count = self.count,
+                "many invalid requests (401/403/429) in the last 10 minutes"
+            );
+        }
+    }
 }
 
 /// 1 件のリクエストを送ってよいという許可。レスポンスを受け取るまで持っておく。
@@ -82,37 +243,20 @@ pub(crate) struct Permit<'a> {
     bucket: OwnedMutexGuard<Bucket>,
     /// 同じ Discord の bucket を指す、`bucket` とは別の状態 (ほかのルートが先に
     /// bucket ID を知って作ったもの)。こちらにも同じ値を書く。
-    alias: Option<Arc<AsyncMutex<Bucket>>>,
+    alias: Option<SharedBucket>,
 }
 
 impl RateLimiter {
     pub(crate) async fn acquire(&self, route: &Route, auth: Auth) -> Result<Permit<'_>, Error> {
-        self.check_invalid()?;
+        self.state()
+            .invalid
+            .check(Instant::now())
+            .map_err(|resets_in| Error::InvalidRequestLimit { resets_in })?;
 
         let route_key = route.key();
-        let bucket = {
-            let mut state = self.state.lock().unwrap();
-            if state.buckets.len() >= state.prune_at.max(PRUNE_THRESHOLD) {
-                state.prune(Instant::now());
-            }
-            let key = match state.hashes.get(&route_key) {
-                Some(key) => key.clone(),
-                None => route_key.clone(),
-            };
-            state.buckets.entry(key).or_default().clone()
-        };
+        let bucket = self.state().buckets.get(&route_key, Instant::now());
         let mut bucket = bucket.lock_owned().await;
-
-        if let Some(reset_at) = bucket.reset_at {
-            if bucket.remaining == Some(0) && reset_at > Instant::now() {
-                tracing::debug!(route = ?route, wait = ?(reset_at - Instant::now()), "bucket exhausted, waiting");
-                sleep_until(reset_at).await;
-            }
-            if reset_at <= Instant::now() {
-                bucket.remaining = None;
-                bucket.reset_at = None;
-            }
-        }
+        bucket.wait_reset(route).await;
 
         if auth == Auth::Bot {
             self.wait_global().await;
@@ -129,31 +273,8 @@ impl RateLimiter {
 
     async fn wait_global(&self) {
         loop {
-            let wait_until = {
-                let mut s = self.state.lock().unwrap();
-                let now = Instant::now();
-                match s.global_blocked_until {
-                    Some(until) if until > now => Some(until),
-                    _ => {
-                        s.global_blocked_until = None;
-                        // 区切りの固定された窓だと、境目をまたいで 1 秒に 100 回送れてしまう。
-                        // 直近 1 秒の送信時刻を覚えておく (スライディングウィンドウ)。
-                        while s
-                            .global_sent
-                            .front()
-                            .is_some_and(|&t| t + GLOBAL_WINDOW <= now)
-                        {
-                            s.global_sent.pop_front();
-                        }
-                        if s.global_sent.len() < GLOBAL_PER_SECOND {
-                            s.global_sent.push_back(now);
-                            None
-                        } else {
-                            s.global_sent.front().map(|&t| t + GLOBAL_WINDOW)
-                        }
-                    }
-                }
-            };
+            // ロックは文の終わりで外れる (待つ間は持たない)
+            let wait_until = self.state().global.try_take(Instant::now());
             match wait_until {
                 Some(t) => sleep_until(t).await,
                 None => return,
@@ -161,64 +282,12 @@ impl RateLimiter {
         }
     }
 
-    fn check_invalid(&self) -> Result<(), Error> {
-        let s = self.state.lock().unwrap();
-        let now = Instant::now();
-        if let Some(start) = s.invalid_window_start
-            && now < start + INVALID_WINDOW
-            && s.invalid_count >= INVALID_LIMIT
-        {
-            return Err(Error::InvalidRequestLimit {
-                resets_in: start + INVALID_WINDOW - now,
-            });
-        }
-        Ok(())
-    }
-
     fn count_invalid(&self) {
-        let mut s = self.state.lock().unwrap();
-        let now = Instant::now();
-        if !s
-            .invalid_window_start
-            .is_some_and(|start| now < start + INVALID_WINDOW)
-        {
-            s.invalid_window_start = Some(now);
-            s.invalid_count = 0;
-        }
-        s.invalid_count += 1;
-        if s.invalid_count.is_multiple_of(1000) {
-            tracing::warn!(
-                count = s.invalid_count,
-                "many invalid requests (401/403/429) in the last 10 minutes"
-            );
-        }
+        self.state().invalid.record(Instant::now());
     }
-}
 
-impl State {
-    /// 使われておらず、リセット待ちでもない bucket を捨てる。
-    fn prune(&mut self, now: Instant) {
-        let before = self.buckets.len();
-        // bucket ID が変わると、同じ状態が map の 2 か所から指されることがある
-        let mut in_map: HashMap<*const AsyncMutex<Bucket>, usize> = HashMap::new();
-        for bucket in self.buckets.values() {
-            *in_map.entry(Arc::as_ptr(bucket)).or_default() += 1;
-        }
-        self.buckets.retain(|_, bucket| {
-            // map のほかに持ち主がいる = 送信中か、acquire で待っている
-            Arc::strong_count(bucket) > in_map[&Arc::as_ptr(bucket)]
-                || bucket.try_lock().map_or(true, |b| !b.is_idle(now))
-        });
-        // 捨てた bucket を指すルートは、また bucket ID を知るところからやり直す
-        let buckets = &self.buckets;
-        self.hashes.retain(|_, key| buckets.contains_key(key));
-        // 捨てられないものばかりのときに毎回掃除しないよう、次の掃除までの間を空ける
-        self.prune_at = self.buckets.len().saturating_mul(2);
-        tracing::debug!(
-            before,
-            after = self.buckets.len(),
-            "pruned idle rate limit buckets"
-        );
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap()
     }
 }
 
@@ -249,18 +318,10 @@ impl Permit<'_> {
         let info = BucketHeaders::parse(headers);
         if let Some(hash) = &info.bucket {
             let key = format!("{hash} {}", self.major);
-            let mut s = self.limiter.state.lock().unwrap();
             let own = OwnedMutexGuard::mutex(&self.bucket);
-            let shared = s.buckets.entry(key.clone()).or_insert_with(|| own.clone());
             // 別のルートが先に同じ bucket を作っていたら、そちらにも今回の値を書く
             // (以降の acquire はそちらを使うため)
-            self.alias = (!Arc::ptr_eq(shared, own)).then(|| shared.clone());
-            if s.hashes.get(&self.route_key) != Some(&key) {
-                s.hashes.insert(self.route_key.clone(), key);
-            }
-            // bucket ID が分かったので、ルートの区分での状態はもう使わない
-            // (残すと同じ状態が 2 か所から指され、掃除で使用中かどうかを見分けられない)
-            s.buckets.remove(&self.route_key);
+            self.alias = self.limiter.state().buckets.link(&self.route_key, key, own);
         }
 
         let now = Instant::now();
@@ -288,45 +349,32 @@ impl Permit<'_> {
 
     /// 429 を受けたときの処理。待つべき時間を返す。
     fn rate_limited(&mut self, headers: &HeaderMap, body: &[u8]) -> Duration {
-        #[derive(Deserialize)]
-        struct Body {
-            retry_after: f64,
-            #[serde(default)]
-            global: bool,
-        }
-
-        let parsed = serde_json::from_slice::<Body>(body).ok();
-        let retry_after = parsed
-            .as_ref()
-            .and_then(|b| Duration::try_from_secs_f64(b.retry_after).ok())
-            .or_else(|| {
-                header_f64(headers, "retry-after").and_then(|s| Duration::try_from_secs_f64(s).ok())
-            })
-            .unwrap_or(Duration::from_secs(1));
-        let scope = headers
-            .get("x-ratelimit-scope")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("");
-        let global = parsed.is_some_and(|b| b.global)
-            || headers.contains_key("x-ratelimit-global")
-            || scope == "global";
-
-        let until = Instant::now() + retry_after;
-        if global {
-            self.limiter.state.lock().unwrap().global_blocked_until = Some(until);
+        let info = RateLimited::parse(headers, body);
+        let until = Instant::now() + info.retry_after;
+        {
+            let mut state = self.limiter.state();
+            if info.global {
+                state.global.blocked_until = Some(until);
+            }
+            // shared (リソース側の共有制限) は不正リクエストに数えられない
+            if info.scope != "shared" {
+                state.invalid.record(Instant::now());
+            }
         }
         // グローバルでも bucket を止める。Auth::None のルートはグローバルの待ちを見ないので、
         // そうしないと待たずに再試行してしまう
         self.set(Some(0), Some(until));
-        // shared (リソース側の共有制限) は不正リクエストに数えられない
-        if scope != "shared" {
-            self.limiter.count_invalid();
-        }
-        tracing::warn!(global, scope, ?retry_after, "rate limited (429)");
-        retry_after
+        tracing::warn!(
+            global = info.global,
+            scope = info.scope,
+            retry_after = ?info.retry_after,
+            "rate limited (429)"
+        );
+        info.retry_after
     }
 }
 
+/// 毎回のレスポンスについてくる bucket の情報。
 struct BucketHeaders {
     bucket: Option<String>,
     remaining: Option<u32>,
@@ -336,22 +384,54 @@ struct BucketHeaders {
 impl BucketHeaders {
     fn parse(headers: &HeaderMap) -> Self {
         Self {
-            bucket: headers
-                .get("x-ratelimit-bucket")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_owned),
-            remaining: headers
-                .get("x-ratelimit-remaining")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.parse().ok()),
-            reset_after: header_f64(headers, "x-ratelimit-reset-after")
-                .and_then(|s| Duration::try_from_secs_f64(s).ok()),
+            bucket: header_str(headers, header::BUCKET).map(str::to_owned),
+            remaining: header_str(headers, header::REMAINING).and_then(|s| s.parse().ok()),
+            reset_after: header_secs(headers, header::RESET_AFTER),
         }
     }
 }
 
-fn header_f64(headers: &HeaderMap, name: &str) -> Option<f64> {
-    headers.get(name)?.to_str().ok()?.parse().ok()
+/// 429 の中身。
+struct RateLimited<'a> {
+    retry_after: Duration,
+    global: bool,
+    /// `user` / `global` / `shared`。分からなければ空。
+    scope: &'a str,
+}
+
+impl<'a> RateLimited<'a> {
+    fn parse(headers: &'a HeaderMap, body: &[u8]) -> Self {
+        #[derive(Deserialize)]
+        struct Body {
+            retry_after: f64,
+            #[serde(default)]
+            global: bool,
+        }
+
+        let body = serde_json::from_slice::<Body>(body).ok();
+        let scope = header_str(headers, header::SCOPE).unwrap_or("");
+        Self {
+            retry_after: body
+                .as_ref()
+                .and_then(|b| Duration::try_from_secs_f64(b.retry_after).ok())
+                .or_else(|| header_secs(headers, header::RETRY_AFTER))
+                .unwrap_or(MISSING_RETRY_AFTER),
+            global: body.is_some_and(|b| b.global)
+                || headers.contains_key(header::GLOBAL)
+                || scope == "global",
+            scope,
+        }
+    }
+}
+
+fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get(name)?.to_str().ok()
+}
+
+/// 秒数 (小数あり) のヘッダ。
+fn header_secs(headers: &HeaderMap, name: &str) -> Option<Duration> {
+    let secs = header_str(headers, name)?.parse().ok()?;
+    Duration::try_from_secs_f64(secs).ok()
 }
 
 #[cfg(test)]
@@ -559,14 +639,10 @@ mod tests {
         }
 
         {
-            let s = limiter.state.lock().unwrap();
-            assert!(
-                s.buckets.len() <= PRUNE_THRESHOLD * 2,
-                "{}",
-                s.buckets.len()
-            );
-            assert!(s.hashes.values().all(|key| s.buckets.contains_key(key)));
-            assert!(s.buckets.contains_key("abc 1"));
+            let s = &limiter.state().buckets;
+            assert!(s.by_key.len() <= PRUNE_THRESHOLD * 2, "{}", s.by_key.len());
+            assert!(s.hashes.values().all(|key| s.by_key.contains_key(key)));
+            assert!(s.by_key.contains_key("abc 1"));
             assert_eq!(
                 s.hashes.get(&route().key()).map(String::as_str),
                 Some("abc 1")
@@ -588,8 +664,8 @@ mod tests {
             let r = Route::new(Method::GET, "/x", format!("/x/{i}")).major(i);
             drop(limiter.acquire(&r, Auth::None).await.unwrap());
         }
-        let s = limiter.state.lock().unwrap();
-        assert!(s.buckets.contains_key(&route().key()));
+        let s = limiter.state();
+        assert!(s.buckets.by_key.contains_key(&route().key()));
         drop(s);
         drop(held);
     }
@@ -602,5 +678,140 @@ mod tests {
         }
         let err = limiter.acquire(&route(), Auth::Bot).await.err().unwrap();
         assert!(matches!(err, Error::InvalidRequestLimit { .. }));
+    }
+
+    #[test]
+    fn invalid_counter_stops_at_the_limit_until_the_window_ends() {
+        let start = Instant::now();
+        let mut counter = InvalidCounter::default();
+        assert_eq!(counter.check(start), Ok(()));
+        for _ in 0..INVALID_LIMIT - 1 {
+            counter.record(start);
+        }
+        assert_eq!(counter.check(start), Ok(()));
+        counter.record(start);
+        let later = start + Duration::from_secs(100);
+        assert_eq!(
+            counter.check(later),
+            Err(INVALID_WINDOW - Duration::from_secs(100))
+        );
+
+        // 窓が終わったら、数え直す
+        let next = start + INVALID_WINDOW;
+        assert_eq!(counter.check(next), Ok(()));
+        counter.record(next);
+        assert_eq!(counter.count, 1);
+        assert_eq!(counter.window_start, Some(next));
+    }
+
+    #[test]
+    fn global_window_allows_50_in_any_second() {
+        let start = Instant::now();
+        let mut global = GlobalWindow::default();
+        for _ in 0..GLOBAL_PER_SECOND {
+            assert_eq!(global.try_take(start), None);
+        }
+        // 51 回目は、最初の 1 回が窓から出るまで待つ
+        assert_eq!(global.try_take(start), Some(start + GLOBAL_WINDOW));
+        // 待たされた分は数えない
+        assert_eq!(global.sent.len(), GLOBAL_PER_SECOND);
+        // 1 秒たつと、古い 50 回は窓から出る
+        assert_eq!(global.try_take(start + GLOBAL_WINDOW), None);
+        assert_eq!(global.sent.len(), 1);
+    }
+
+    #[test]
+    fn global_window_waits_while_blocked() {
+        let start = Instant::now();
+        let mut global = GlobalWindow {
+            blocked_until: Some(start + Duration::from_secs(2)),
+            ..Default::default()
+        };
+        assert_eq!(global.try_take(start), Some(start + Duration::from_secs(2)));
+        // 止められている間は数えない
+        assert!(global.sent.is_empty());
+        assert_eq!(global.try_take(start + Duration::from_secs(2)), None);
+        assert_eq!(global.blocked_until, None);
+    }
+
+    #[test]
+    fn buckets_follow_the_bucket_id() {
+        let now = Instant::now();
+        let mut buckets = Buckets::default();
+        let a = buckets.get("route a", now);
+        assert!(Arc::ptr_eq(&a, &buckets.get("route a", now)));
+
+        // 最初に知ったルートの状態が、bucket ID の区分になる
+        assert!(buckets.link("route a", "hash 1".into(), &a).is_none());
+        assert!(!buckets.by_key.contains_key("route a"));
+        assert!(Arc::ptr_eq(&a, &buckets.get("route a", now)));
+
+        // 後から同じ bucket だと分かったルートは、先にあった状態を別名として受け取る
+        let b = buckets.get("route b", now);
+        let alias = buckets.link("route b", "hash 1".into(), &b).unwrap();
+        assert!(Arc::ptr_eq(&alias, &a));
+        assert!(Arc::ptr_eq(&a, &buckets.get("route b", now)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn bucket_forgets_state_after_reset() {
+        let reset_at = Instant::now() + Duration::from_secs(1);
+        let mut bucket = Bucket {
+            remaining: Some(3),
+            reset_at: Some(reset_at),
+        };
+        // 余裕があるうちは待たずに、値も残す
+        bucket.wait_reset(&route()).await;
+        assert_eq!(Instant::now() + Duration::from_secs(1), reset_at);
+        assert_eq!(bucket.remaining, Some(3));
+
+        bucket.remaining = Some(0);
+        bucket.wait_reset(&route()).await;
+        assert_eq!(Instant::now(), reset_at);
+        assert_eq!(bucket.remaining, None);
+        assert_eq!(bucket.reset_at, None);
+    }
+
+    #[test]
+    fn parses_headers() {
+        let h = headers(&[
+            ("x-ratelimit-bucket", "abc"),
+            ("x-ratelimit-remaining", "4"),
+            ("x-ratelimit-reset-after", "1.25"),
+        ]);
+        let info = BucketHeaders::parse(&h);
+        assert_eq!(info.bucket.as_deref(), Some("abc"));
+        assert_eq!(info.remaining, Some(4));
+        assert_eq!(info.reset_after, Some(Duration::from_millis(1250)));
+
+        let info = BucketHeaders::parse(&headers(&[
+            ("x-ratelimit-remaining", "x"),
+            ("x-ratelimit-reset-after", "-1"),
+        ]));
+        assert_eq!(info.bucket, None);
+        assert_eq!(info.remaining, None);
+        assert_eq!(info.reset_after, None);
+    }
+
+    #[test]
+    fn parses_429() {
+        // 本文の retry_after と global を優先する
+        let h = headers(&[("retry-after", "9"), ("x-ratelimit-scope", "user")]);
+        let info = RateLimited::parse(&h, br#"{"retry_after":0.5,"global":false}"#);
+        assert_eq!(info.retry_after, Duration::from_millis(500));
+        assert!(!info.global);
+        assert_eq!(info.scope, "user");
+
+        // 本文が読めなければヘッダから
+        let h = headers(&[("retry-after", "2"), ("x-ratelimit-scope", "global")]);
+        let info = RateLimited::parse(&h, b"<html>");
+        assert_eq!(info.retry_after, Duration::from_secs(2));
+        assert!(info.global);
+
+        let h = headers(&[("x-ratelimit-global", "true")]);
+        let info = RateLimited::parse(&h, b"");
+        assert_eq!(info.retry_after, MISSING_RETRY_AFTER);
+        assert!(info.global);
+        assert_eq!(info.scope, "");
     }
 }
