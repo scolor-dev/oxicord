@@ -26,6 +26,7 @@
 #[macro_use]
 mod macros;
 
+mod application;
 mod channel;
 mod emoji;
 mod gateway;
@@ -48,6 +49,7 @@ mod token;
 mod user;
 mod voice;
 
+pub use application::*;
 pub use channel::{
     AutoArchiveDuration, Channel, ChannelFlags, ChannelType, CreateGuildChannel,
     CreatePrivateChannel, CreateThread, DefaultReaction, ForumLayout, ForumSortOrder, ForumTag,
@@ -65,7 +67,7 @@ pub use id::*;
 pub use interaction::*;
 pub use locale::Locale;
 pub use macros::Known;
-pub use member::{Member, MemberFlags};
+pub use member::{AddGuildMember, Member, MemberFlags};
 pub use message::*;
 pub use nullable::Nullable;
 pub use permissions::{ComputedPermissions, Permissions};
@@ -79,7 +81,7 @@ pub use timestamp::Timestamp;
 pub use token::Token;
 pub use user::{
     AvatarDecorationData, Collectibles, Nameplate, NameplatePalette, PremiumType, PrimaryGuild,
-    User, UserFlags,
+    UpdateCurrentUser, User, UserFlags,
 };
 pub use voice::{UpdateVoiceState, VoiceState};
 

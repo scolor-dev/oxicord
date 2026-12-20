@@ -19,6 +19,10 @@ struct WithType<T> {
 
 pub fn register(r: &mut Registry) {
     // メッセージ (検索の結果・返信先・転送の写しのものも)
+    r.object::<Message>("MessageResponse");
+    r.object::<Message>("BasicMessageResponse");
+    r.object::<Message>("SearchMessageResponse");
+    r.object::<SnapshotMessage>("MinimalContentMessageResponse");
     r.object::<MessageSnapshot>("MessageSnapshotResponse");
     r.enumeration::<MessageType>("MessageType");
     r.object::<MessageActivity>("MessageActivityResponse");
@@ -43,6 +47,7 @@ pub fn register(r: &mut Registry) {
     r.object::<MessageInteractionMetadata>("MessageComponentInteractionMetadataResponse");
     r.object::<MessageInteractionMetadata>("ModalSubmitInteractionMetadataResponse");
     r.object::<Resolved>("ResolvedObjectsResponse");
+    r.object::<PinnedMessage>("PinnedMessageResponse");
     r.object::<PinnedMessages>("PinnedMessagesResponse");
     r.exclude(
         "TypingIndicatorResponse",
@@ -59,7 +64,10 @@ pub fn register(r: &mut Registry) {
     r.enumeration::<AllowedMentionType>("AllowedMentionTypes");
 
     // 添付
+    r.object::<Attachment>("MessageAttachmentResponse");
+    r.object::<Attachment>("AttachmentResponse");
     r.object::<AttachmentRequest>("MessageAttachmentRequest");
+    r.object::<ActivitiesAttachment>("ActivitiesAttachmentResponse");
 
     // 埋め込み (受け取るものと送るものを同じ型で。画像・サムネイル・動画も同じ型)
     r.object::<Embed>("MessageEmbedResponse");
@@ -104,6 +112,8 @@ pub fn register(r: &mut Registry) {
     // 検索・一覧
     r.object::<MessageSearchResults>("GuildSearchResponse");
     r.object::<SearchIndexNotReady>("SearchIndexNotReadyResponse");
+    r.object::<ThreadList>("ThreadsResponse");
+    r.object::<ThreadList>("ThreadSearchResponse");
     r.enumeration::<AuthorType>("AuthorType");
     r.enumeration::<SearchHas>("HasOption");
     r.enumeration::<SearchEmbedType>("SearchableEmbedType");

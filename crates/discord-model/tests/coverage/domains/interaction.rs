@@ -13,6 +13,10 @@ pub fn register(r: &mut Registry) {
     r.enumeration::<InteractionContextType>("InteractionContextType");
 
     // コマンド (作る・変える・まとめて上書きする本文を 1 つの型で)
+    r.object::<ApplicationCommand>("ApplicationCommandResponse");
+    r.object::<EditCommand>("ApplicationCommandCreateRequest");
+    r.object::<EditCommand>("ApplicationCommandPatchRequestPartial");
+    r.object::<EditCommand>("ApplicationCommandUpdateRequest");
     r.enumeration::<CommandType>("ApplicationCommandType");
     r.enumeration::<CommandHandler>("ApplicationCommandHandler");
 
@@ -91,6 +95,8 @@ pub fn register(r: &mut Registry) {
     r.object::<InteractionCallbackResponse>("InteractionCallbackResponse");
     // 仕様の InteractionResponse は、公式ドキュメントの Interaction Callback Object
     r.object::<InteractionCallback>("InteractionResponse");
+    r.object::<InteractionCallbackResource>("CreateMessageInteractionCallbackResponse");
+    r.object::<InteractionCallbackResource>("UpdateMessageInteractionCallbackResponse");
     r.object::<InteractionCallbackResource>("LaunchActivityInteractionCallbackResponse");
     r.object::<CallbackActivityInstance>("ActivityInstanceCallbackResponse");
 }

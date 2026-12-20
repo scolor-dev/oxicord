@@ -1,5 +1,7 @@
 //! サーバーのメンバー。
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{AvatarDecorationData, Collectibles, Permissions, RoleId, Timestamp, User};
@@ -71,6 +73,45 @@ flags! {
         const DM_SETTINGS_UPSELL_ACKNOWLEDGED = 1 << 9;
         /// サーバータグが `AutoMod` に止められている。
         const AUTOMOD_QUARANTINED_GUILD_TAG = 1 << 10;
+    }
+}
+
+/// `OAuth2` のアクセストークンでユーザーをサーバーに入れる
+/// (`PUT /guilds/{id}/members/{user_id}`)。
+///
+/// トークンには `guilds.join` のスコープが要る。認証は、同じアプリの bot のトークンで行う。
+/// `access_token` 以外は省ける (それぞれ書いた権限が要る)。
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct AddGuildMember {
+    /// 入れるユーザーのアクセストークン。
+    pub access_token: String,
+    /// ニックネーム (`MANAGE_NICKNAMES`)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nick: Option<String>,
+    /// ロール (`MANAGE_ROLES`)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roles: Option<Vec<RoleId>>,
+    /// ボイスでミュートするか (`MUTE_MEMBERS`)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mute: Option<bool>,
+    /// ボイスでスピーカーを切るか (`DEAFEN_MEMBERS`)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deaf: Option<bool>,
+    /// フラグ (仕様にだけある)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flags: Option<MemberFlags>,
+}
+
+impl fmt::Debug for AddGuildMember {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AddGuildMember")
+            .field("access_token", &"<redacted>")
+            .field("nick", &self.nick)
+            .field("roles", &self.roles)
+            .field("mute", &self.mute)
+            .field("deaf", &self.deaf)
+            .field("flags", &self.flags)
+            .finish()
     }
 }
 

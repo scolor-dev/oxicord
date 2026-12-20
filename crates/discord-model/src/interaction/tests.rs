@@ -5,8 +5,9 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::{
-    AttachmentId, ChannelId, ChannelType, CommandId, Component, ComponentType, GuildId, Locale,
-    MessageFlags, Nullable, Permissions, RoleId, TextDisplay, UserId,
+    ApplicationIntegrationType, AttachmentId, ChannelId, ChannelType, CommandId, Component,
+    ComponentType, GuildId, Locale, MessageFlags, Nullable, Permissions, RoleId, TextDisplay,
+    UserId,
 };
 
 fn decode<T: serde::de::DeserializeOwned>(value: Value) -> T {
@@ -427,6 +428,10 @@ fn encodes_command_definition() {
         )])),
         options: Some(vec![wish, post]),
         default_member_permissions: Nullable::Value(Permissions::SEND_MESSAGES),
+        integration_types: Some(vec![
+            ApplicationIntegrationType::GuildInstall,
+            ApplicationIntegrationType::UserInstall,
+        ]),
         contexts: Some(vec![
             InteractionContextType::Guild,
             InteractionContextType::BotDm,
@@ -479,6 +484,7 @@ fn encodes_command_definition() {
             "name_localizations": { "zh-CN": "生日" },
             "description": "Wish a friend a happy birthday",
             "default_member_permissions": "2048",
+            "integration_types": [0, 1],
             "contexts": [0, 1, 2],
             "options": options
         })

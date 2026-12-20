@@ -11,9 +11,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{
     ApplicationId, AttachmentId, AuthorizingIntegrationOwners, Channel, ChannelId, CommandId,
-    CommandOptionType, CommandOptionValue, CommandType, ComponentType, GenericId, GuildFeature,
-    GuildId, InteractionContextType, InteractionId, InteractionType, Locale, Member, Message,
-    Permissions, Resolved, User,
+    CommandOptionType, CommandOptionValue, CommandType, ComponentType, Entitlement, GenericId,
+    GuildFeature, GuildId, InteractionContextType, InteractionId, InteractionType, Locale, Member,
+    Message, Permissions, Resolved, User,
 };
 
 /// interaction (コマンド・部品・オートコンプリート・モーダルが使われた)。
@@ -60,6 +60,9 @@ pub struct Interaction {
     /// サーバーの言語 (サーバーで使われたとき)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_locale: Option<Locale>,
+    /// 使った人の、アプリの SKU のエンタイトルメント (有料のアプリ)。
+    #[serde(default)]
+    pub entitlements: Vec<Entitlement>,
     /// interaction を認めたインストール先ごとの ID。
     #[serde(default)]
     pub authorizing_integration_owners: AuthorizingIntegrationOwners,

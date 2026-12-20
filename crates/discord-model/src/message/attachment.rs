@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{AttachmentId, Timestamp, User};
+use crate::{Application, AttachmentId, Timestamp, User};
 
 /// 添付ファイル。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -53,6 +53,9 @@ pub struct Attachment {
     /// クリップのとき、作った時刻。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clip_created_at: Option<Timestamp>,
+    /// クリップのとき、配信していたアプリケーション (分かれば)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub application: Option<Application>,
 }
 
 flags! {

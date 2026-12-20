@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{GuildId, Locale, SkuId, UserId};
+use crate::{GuildId, Locale, Nullable, SkuId, UserId};
 
 /// Discord のユーザー。
 ///
@@ -170,6 +170,22 @@ pub struct PrimaryGuild {
     pub tag: Option<String>,
     /// タグのバッジの画像のハッシュ。
     pub badge: Option<String>,
+}
+
+/// 自分 (bot) のアカウントを変える (`PATCH /users/@me`)。
+///
+/// 送った項目だけが変わる。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct UpdateCurrentUser {
+    /// ユーザー名 (2-32 文字)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    /// アバター (data URI。null で消す)。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub avatar: Nullable<String>,
+    /// バナー (data URI。null で消す)。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub banner: Nullable<String>,
 }
 
 #[cfg(test)]

@@ -1,12 +1,2 @@
 # この分野で、まだ Rust の型で受け持っていない仕様の型。
 # 受け持ったら、ここから消して domains/message.rs に登録する。
-ActivitiesAttachmentResponse
-AttachmentResponse
-BasicMessageResponse
-MessageAttachmentResponse
-MessageResponse
-MinimalContentMessageResponse
-PinnedMessageResponse
-SearchMessageResponse
-ThreadSearchResponse
-ThreadsResponse

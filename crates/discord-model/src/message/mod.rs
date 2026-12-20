@@ -38,9 +38,9 @@ pub use search::{
 };
 
 use crate::{
-    ApplicationId, AttachmentId, AuthorizingIntegrationOwners, Channel, ChannelId, ChannelType,
-    GenericId, GuildId, InteractionId, InteractionType, Member, MessageId, Nullable, Role, RoleId,
-    SkuId, Sticker, StickerFormatType, StickerId, Timestamp, User, UserId, WebhookId,
+    Application, ApplicationId, AttachmentId, AuthorizingIntegrationOwners, Channel, ChannelId,
+    ChannelType, GenericId, GuildId, InteractionId, InteractionType, Member, MessageId, Nullable,
+    Role, RoleId, SkuId, Sticker, StickerFormatType, StickerId, Timestamp, User, UserId, WebhookId,
 };
 
 /// メッセージ。
@@ -98,6 +98,9 @@ pub struct Message {
     /// Rich Presence の埋め込みのとき。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub activity: Option<MessageActivity>,
+    /// Rich Presence の埋め込みのとき、そのアプリケーション (一部の項目だけ)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub application: Option<Application>,
     /// interaction の応答か、アプリケーションの Webhook のとき、そのアプリケーション。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application_id: Option<ApplicationId>,

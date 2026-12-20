@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ApplicationId, ChannelType, CommandId, CommandPermissionId, GenericId, GuildId,
-    InteractionContextType, Locale, Nullable, Permissions,
+    ApplicationId, ApplicationIntegrationType, ChannelType, CommandId, CommandPermissionId,
+    GenericId, GuildId, InteractionContextType, Locale, Nullable, Permissions,
 };
 
 /// 言語ごとの名前・説明 (鍵は言語、値はその言語での文字列)。
@@ -58,6 +58,9 @@ pub struct ApplicationCommand {
     /// 年齢制限のあるコマンドか。
     #[serde(default)]
     pub nsfw: bool,
+    /// 使えるインストール先 (グローバルのコマンドだけ)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub integration_types: Option<Vec<ApplicationIntegrationType>>,
     /// 使える場所 (グローバルのコマンドだけ。サーバーのコマンドでは None)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contexts: Option<Vec<InteractionContextType>>,
@@ -131,6 +134,9 @@ pub struct EditCommand {
     /// サーバーに入れたとき最初から使えるか (非推奨。公式ドキュメントだけにある)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_permission: Option<bool>,
+    /// 使えるインストール先 (グローバルのコマンドだけ)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub integration_types: Option<Vec<ApplicationIntegrationType>>,
     /// 使える場所 (グローバルのコマンドだけ)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contexts: Option<Vec<InteractionContextType>>,
