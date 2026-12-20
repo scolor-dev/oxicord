@@ -2,6 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use discord_model::Token;
 use reqwest::StatusCode;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 
@@ -53,16 +54,15 @@ pub enum BuildError {
 }
 
 impl Rest {
-    pub fn new(token: &str) -> Result<Self, BuildError> {
+    pub fn new(token: impl Into<Token>) -> Result<Self, BuildError> {
         Self::with_base(token, API_BASE)
     }
 
     /// 接続先を変えて作る (テスト用)。
-    pub fn with_base(token: &str, base: impl Into<String>) -> Result<Self, BuildError> {
-        let token = token.trim();
-        let token = token.strip_prefix("Bot ").unwrap_or(token).trim();
-        let mut authorization =
-            HeaderValue::from_str(&format!("Bot {token}")).map_err(|_| BuildError::InvalidToken)?;
+    pub fn with_base(token: impl Into<Token>, base: impl Into<String>) -> Result<Self, BuildError> {
+        let token = token.into();
+        let mut authorization = HeaderValue::from_str(&format!("Bot {}", token.expose()))
+            .map_err(|_| BuildError::InvalidToken)?;
         authorization.set_sensitive(true);
 
         let http = reqwest::Client::builder()
