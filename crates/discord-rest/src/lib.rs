@@ -27,6 +27,8 @@ mod error;
 mod ratelimit;
 mod request;
 mod route;
+#[cfg(test)]
+mod tests;
 
 pub use client::{BuildError, Rest};
 pub use error::Error;

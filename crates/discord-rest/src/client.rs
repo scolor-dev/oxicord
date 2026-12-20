@@ -20,6 +20,8 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_RATE_LIMIT_RETRIES: u32 = 3;
 /// 5xx や通信エラーで再試行する回数 (冪等なメソッドだけ)。
 const MAX_SERVER_ERROR_RETRIES: u32 = 2;
+/// 再試行の待ち時間の初めの値。1 回ごとに倍にする。
+const BACKOFF_BASE: Duration = Duration::from_millis(500);
 
 /// Discord REST API のクライアント。
 ///
@@ -34,6 +36,7 @@ struct Inner {
     authorization: HeaderValue,
     base: String,
     limiter: RateLimiter,
+    backoff_base: Duration,
 }
 
 impl fmt::Debug for Rest {
@@ -76,8 +79,18 @@ impl Rest {
                 authorization,
                 base: base.into(),
                 limiter: RateLimiter::default(),
+                backoff_base: BACKOFF_BASE,
             }),
         })
+    }
+
+    /// 再試行の待ち時間を変える (テストを速くするため)。
+    #[cfg(test)]
+    pub(crate) fn with_backoff(mut self, base: Duration) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("set backoff before cloning")
+            .backoff_base = base;
+        self
     }
 
     /// リクエストを 1 件送る。レート制限を守り、429 や一時的なエラーは再試行する。
@@ -127,7 +140,8 @@ impl Rest {
                     {
                         server_error_retries += 1;
                         tracing::warn!(route = ?route, error = %e.without_url(), "http error, retrying");
-                        tokio::time::sleep(backoff(server_error_retries)).await;
+                        tokio::time::sleep(backoff(self.inner.backoff_base, server_error_retries))
+                            .await;
                         continue;
                     }
                     return Err(Error::http(template, e));
@@ -170,7 +184,7 @@ impl Rest {
             {
                 server_error_retries += 1;
                 tracing::warn!(route = ?route, %status, "server error, retrying");
-                tokio::time::sleep(backoff(server_error_retries)).await;
+                tokio::time::sleep(backoff(self.inner.backoff_base, server_error_retries)).await;
                 continue;
             }
 
@@ -179,8 +193,8 @@ impl Rest {
     }
 }
 
-fn backoff(attempt: u32) -> Duration {
-    Duration::from_millis(500 * 2u64.pow(attempt - 1))
+fn backoff(base: Duration, attempt: u32) -> Duration {
+    base * 2u32.pow(attempt - 1)
 }
 
 #[cfg(test)]
