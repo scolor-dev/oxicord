@@ -17,6 +17,9 @@
 //! - bool や数値で Discord が項目ごと省くことがあるものには `#[serde(default)]` を
 //!   付ける (false / 0 になる)。付けないと、省かれたときにデコードが失敗する。
 
+#[macro_use]
+mod macros;
+
 mod gateway;
 mod id;
 mod presence;
@@ -26,6 +29,7 @@ mod user;
 
 pub use gateway::{GatewayBot, SessionStartLimit};
 pub use id::{ApplicationId, ChannelId, GuildId, Id, MessageId, UserId, marker};
+pub use macros::Known;
 pub use presence::{Activity, ActivityKind, Status};
 pub use ready::{PartialApplication, Ready, UnavailableGuild};
 pub use token::Token;
