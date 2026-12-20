@@ -3,14 +3,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use discord_model::Id;
+use discord_model::{Activity, Id, Status};
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
 use crate::payload::opcode;
 
 /// Gateway に送るコマンド。
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Command {
     /// op 3: ステータスやアクティビティを変える。
@@ -33,7 +33,7 @@ impl Command {
 }
 
 /// op 3 の内容。
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct UpdatePresence {
     /// AFK になった時刻 (Unix ミリ秒)。AFK でなければ None。
     pub since: Option<u64>,
@@ -56,73 +56,6 @@ impl UpdatePresence {
     pub fn activity(mut self, activity: Activity) -> Self {
         self.activities.push(activity);
         self
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Status {
-    Online,
-    Idle,
-    Dnd,
-    Invisible,
-}
-
-/// bot が設定できるアクティビティ (Playing / Listening to などの表示)。
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Activity {
-    pub name: String,
-    #[serde(rename = "type")]
-    pub kind: ActivityKind,
-    /// カスタムステータスの文言 ([`ActivityKind::Custom`] のとき)。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub state: Option<String>,
-    /// 配信の URL ([`ActivityKind::Streaming`] のとき)。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
-}
-
-impl Activity {
-    pub fn new(kind: ActivityKind, name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            kind,
-            state: None,
-            url: None,
-        }
-    }
-
-    /// カスタムステータス (「〇〇中」のような一言)。
-    pub fn custom(text: impl Into<String>) -> Self {
-        Self {
-            name: "Custom Status".into(),
-            kind: ActivityKind::Custom,
-            state: Some(text.into()),
-            url: None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ActivityKind {
-    Playing,
-    Streaming,
-    Listening,
-    Watching,
-    Custom,
-    Competing,
-}
-
-impl Serialize for ActivityKind {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_u8(match self {
-            ActivityKind::Playing => 0,
-            ActivityKind::Streaming => 1,
-            ActivityKind::Listening => 2,
-            ActivityKind::Watching => 3,
-            ActivityKind::Custom => 4,
-            ActivityKind::Competing => 5,
-        })
     }
 }
 

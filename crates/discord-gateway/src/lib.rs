@@ -66,10 +66,12 @@ use tokio::task::JoinHandle;
 
 pub use channel::Events;
 pub use command::{
-    Activity, ActivityKind, Command, GatewayHandle, HandleError, RequestGuildMembers, Status,
-    UpdatePresence, UpdateVoiceState,
+    Command, GatewayHandle, HandleError, RequestGuildMembers, UpdatePresence, UpdateVoiceState,
 };
+// プレゼンスの型は受信 (PRESENCE_UPDATE など) でも使うので discord-model にある。
+// UpdatePresence と一緒に使うので、ここからも使えるようにしておく
 pub use config::{DEFAULT_URL, GatewayConfig, Intents};
+pub use discord_model::{Activity, ActivityKind, Status};
 pub use error::Error;
 pub use event::{Disconnected, Dispatch, Event};
 
