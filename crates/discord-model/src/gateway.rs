@@ -1,5 +1,12 @@
 use serde::{Deserialize, Serialize};
 
+/// `GET /gateway` の結果。認証なしで取れる接続先。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gateway {
+    /// 接続先 (`wss://...`)。
+    pub url: String,
+}
+
 /// `GET /gateway/bot` の結果。Gateway への接続に使う。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GatewayBot {

@@ -26,21 +26,66 @@
 #[macro_use]
 mod macros;
 
+mod channel;
+mod emoji;
 mod gateway;
+mod guild;
 mod id;
+mod locale;
+mod member;
 mod nullable;
+mod permissions;
 mod presence;
 mod ready;
+mod role;
+mod search;
+mod select;
+mod sticker;
 mod timestamp;
 mod token;
 mod user;
+mod voice;
 
-pub use gateway::{GatewayBot, SessionStartLimit};
+pub use channel::{
+    AutoArchiveDuration, Channel, ChannelFlags, ChannelType, CreateGuildChannel,
+    CreatePrivateChannel, CreateThread, DefaultReaction, ForumLayout, ForumSortOrder, ForumTag,
+    PermissionOverwrite, PermissionOverwriteType, ThreadMember, ThreadMetadata,
+    ThreadSearchTagSetting, UpdateChannel, VideoQualityMode,
+};
+pub use emoji::{ApplicationEmojis, Emoji, PartialEmoji};
+pub use gateway::{Gateway, GatewayBot, SessionStartLimit};
+pub use guild::{
+    AfkTimeout, CurrentUserGuild, DefaultMessageNotificationLevel, ExplicitContentFilterLevel,
+    Guild, GuildFeature, GuildPreview, IncidentsData, MfaLevel, NsfwLevel, PremiumTier,
+    SystemChannelFlags, UpdateGuild, VerificationLevel,
+};
 pub use id::*;
+pub use locale::Locale;
 pub use macros::Known;
+pub use member::{Member, MemberFlags};
 pub use nullable::Nullable;
+pub use permissions::{ComputedPermissions, Permissions};
 pub use presence::{Activity, ActivityKind, Status};
 pub use ready::{PartialApplication, Ready, UnavailableGuild};
+pub use role::{EditRole, Role, RoleColors, RoleFlags, RoleTags, UpdateRolePosition};
+pub use search::{SortingMode, SortingOrder, ThreadSortingMode};
+pub use select::{SelectDefaultValue, SelectDefaultValueType};
+pub use sticker::{Sticker, StickerFormatType, StickerPack, StickerPacks, StickerType};
 pub use timestamp::Timestamp;
 pub use token::Token;
-pub use user::User;
+pub use user::{
+    AvatarDecorationData, Collectibles, Nameplate, NameplatePalette, PremiumType, PrimaryGuild,
+    User, UserFlags,
+};
+pub use voice::{UpdateVoiceState, VoiceState};
+
+/// `#[serde(default = "crate::default_true")]` 用。省かれたら true とみなす項目に使う。
+pub(crate) const fn default_true() -> bool {
+    true
+}
+
+/// `skip_serializing_if` 用。false なら項目ごと省く。
+#[allow(clippy::trivially_copy_pass_by_ref)]
+pub(crate) const fn is_false(value: &bool) -> bool {
+    !*value
+}

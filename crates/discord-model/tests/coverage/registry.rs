@@ -33,7 +33,6 @@ impl Registry {
     }
 
     /// 仕様の型 `schema` は対応しない (理由を書く)。
-    #[expect(dead_code, reason = "除外する型は分野の型を入れるときに書く")]
     pub fn exclude(&mut self, schema: &'static str, reason: &'static str) {
         self.excluded.push((schema, reason));
     }
