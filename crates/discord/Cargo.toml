@@ -1,0 +1,11 @@
+[package]
+name = "discord"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+discord-model.workspace = true
+discord-gateway.workspace = true
+discord-rest.workspace = true
+# discord-voice.workspace = true  # VC を足すとき
