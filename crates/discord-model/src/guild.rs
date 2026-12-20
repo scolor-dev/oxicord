@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     ApplicationId, ChannelId, Emoji, GuildId, Locale, Nullable, Permissions, Role, Sticker,
-    Timestamp, UserId,
+    Timestamp, UserId, WelcomeScreen,
 };
 
 /// サーバー。
@@ -113,6 +113,9 @@ pub struct Guild {
     /// サーバーのホームのヘッダーの画像のハッシュ。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_header: Option<String>,
+    /// ようこそ画面 (コミュニティサーバーのとき。公式ドキュメントでは招待のサーバーに入る)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub welcome_screen: Option<WelcomeScreen>,
 }
 
 /// サーバーのプレビュー (`GET /guilds/{id}/preview`)。参加していなくても見られる情報。

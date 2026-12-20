@@ -9,7 +9,9 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Application, ApplicationId, Guild, Locale, OAuth2Scope, Timestamp, User, UserId};
+use crate::{
+    Application, ApplicationId, Guild, Locale, OAuth2Scope, Timestamp, User, UserId, Webhook,
+};
 
 /// 今の認可の情報 (`GET /oauth2/@me`。Bearer トークンで使う)。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +104,9 @@ pub struct AccessToken {
     /// bot を入れたサーバー (`bot` のスコープで、認可コードの流れを使ったとき)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild: Option<Box<Guild>>,
+    /// 作った Webhook (`webhook.incoming` のスコープのとき。トークンと URL が入る)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub webhook: Option<Box<Webhook>>,
 }
 
 impl fmt::Debug for AccessToken {
@@ -119,6 +124,7 @@ impl fmt::Debug for AccessToken {
             .field("scopes", &self.scopes)
             .field("expires_at_s", &self.expires_at_s)
             .field("guild", &self.guild)
+            .field("webhook", &self.webhook)
             .finish()
     }
 }

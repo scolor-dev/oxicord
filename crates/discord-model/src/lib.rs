@@ -26,6 +26,7 @@
 #[macro_use]
 mod macros;
 
+mod admin;
 mod application;
 mod channel;
 mod emoji;
@@ -49,6 +50,7 @@ mod token;
 mod user;
 mod voice;
 
+pub use admin::*;
 pub use application::*;
 pub use channel::{
     AutoArchiveDuration, Channel, ChannelFlags, ChannelType, CreateGuildChannel,
@@ -57,7 +59,7 @@ pub use channel::{
     ThreadSearchTagSetting, UpdateChannel, VideoQualityMode,
 };
 pub use emoji::{ApplicationEmojis, Emoji, PartialEmoji};
-pub use gateway::{Gateway, GatewayBot, SessionStartLimit};
+pub use gateway::{DispatchEventName, Gateway, GatewayBot, SessionStartLimit};
 pub use guild::{
     AfkTimeout, CurrentUserGuild, DefaultMessageNotificationLevel, ExplicitContentFilterLevel,
     Guild, GuildFeature, GuildPreview, IncidentsData, MfaLevel, NsfwLevel, PremiumTier,
