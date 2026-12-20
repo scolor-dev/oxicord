@@ -8,7 +8,7 @@
 //! - app に見せる口を用意する: イベントの受信、REST の操作、(後で) VC への参加。
 //! - 複数の下位 crate をまたがないとできない段取りをまとめる。
 //!   例: VC 参加 = Gateway に Voice State Update を送る →
-//!   VOICE_STATE_UPDATE と VOICE_SERVER_UPDATE が揃うのを待つ →
+//!   `VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE` が揃うのを待つ →
 //!   discord-voice に渡して接続する。
 //!
 //! # 責務でないもの
@@ -67,6 +67,7 @@ pub use discord_rest::{
 };
 
 /// bot を起動する準備を始める。
+#[must_use]
 pub fn builder(token: impl Into<Token>) -> Builder {
     Builder {
         token: token.into(),
@@ -97,12 +98,14 @@ impl std::fmt::Debug for Builder {
 
 impl Builder {
     /// 受け取るイベントの種類 (既定は GUILDS だけ)。
+    #[must_use]
     pub fn intents(mut self, intents: Intents) -> Self {
         self.intents = intents;
         self
     }
 
     /// 接続したときのプレゼンス。
+    #[must_use]
     pub fn presence(mut self, presence: UpdatePresence) -> Self {
         self.presence = Some(presence);
         self
@@ -190,11 +193,13 @@ pub struct Discord {
 
 impl Discord {
     /// REST API。`discord.rest().send(&endpoints::…)` で使う。
+    #[must_use]
     pub fn rest(&self) -> &Rest {
         &self.rest
     }
 
     /// Gateway へのコマンド (プレゼンス、VC の参加・退出など)。
+    #[must_use]
     pub fn gateway(&self) -> &GatewayHandle {
         &self.gateway
     }
@@ -206,6 +211,8 @@ impl Discord {
 }
 
 /// 起動できなかった理由。
+///
+/// 表示には自分の層の説明だけを書き、原因のエラーは `source()` でたどる。
 #[derive(Debug, thiserror::Error)]
 pub enum StartError {
     /// トークンが不正。HTTP ヘッダーに入れられない文字 (改行などの制御文字) を含んでいるか、
@@ -214,13 +221,13 @@ pub enum StartError {
     InvalidToken,
     /// REST の HTTP クライアントを作れなかった (TLS の初期化に失敗したなど)。
     /// トークンとは関係ない。
-    #[error("failed to set up the rest client: {0}")]
+    #[error("failed to set up the rest client")]
     Build(#[source] RestBuildError),
     /// Identify の回数 (24 時間ごと) を使い切っている。
     #[error("identify limit is exhausted; it resets in {resets_in:?}")]
     SessionLimit { resets_in: Duration },
     /// REST での確認に失敗した。
-    #[error("failed to fetch gateway info: {0}")]
+    #[error("failed to fetch gateway info")]
     Rest(#[source] RestError),
 }
 

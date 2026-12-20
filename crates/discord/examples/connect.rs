@@ -34,7 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ready.guilds.len()
                 ),
                 Event::Dispatch(d) => {
-                    println!("event: {} (seq {}, {} bytes)", d.name, d.seq, d.raw().len())
+                    println!("event: {} (seq {}, {} bytes)", d.name, d.seq, d.raw().len());
                 }
                 other => println!("{other:?}"),
             }
@@ -44,8 +44,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let gateway = discord.gateway().clone();
     let _ = tokio::time::timeout(Duration::from_secs(50), async {
         tokio::select! {
-            _ = watch => {}
-            _ = async {
+            () = watch => {}
+            () = async {
                 while gateway.latency().is_none() {
                     tokio::time::sleep(Duration::from_millis(200)).await;
                 }
