@@ -59,7 +59,9 @@ pub use discord_gateway::{
     UpdateVoiceState,
 };
 pub use discord_model as model;
-pub use discord_rest::{Error as RestError, Request, Rest, endpoints};
+pub use discord_rest::{
+    BuildError as RestBuildError, Error as RestError, Request, Rest, endpoints,
+};
 
 /// bot を起動する準備を始める。
 pub fn builder(token: impl Into<Token>) -> Builder {
@@ -112,7 +114,10 @@ impl Builder {
             Some(base) => Rest::with_base(self.token.clone(), base.clone()),
             None => Rest::new(self.token.clone()),
         }
-        .map_err(|_| StartError::InvalidToken)?;
+        .map_err(|e| match e {
+            RestBuildError::InvalidToken => StartError::InvalidToken,
+            other => StartError::Build(other),
+        })?;
 
         let info = rest.send(&GetGatewayBot).await.map_err(|e| {
             if e.status().is_some_and(|s| s.as_u16() == 401) {
@@ -200,9 +205,14 @@ impl Discord {
 /// 起動できなかった理由。
 #[derive(Debug, thiserror::Error)]
 pub enum StartError {
-    /// トークンの形が不正、または Discord に拒否された (401)。
+    /// トークンが不正。HTTP ヘッダーに入れられない文字 (改行などの制御文字) を含んでいるか、
+    /// Discord に拒否された (401)。
     #[error("the token is invalid")]
     InvalidToken,
+    /// REST の HTTP クライアントを作れなかった (TLS の初期化に失敗したなど)。
+    /// トークンとは関係ない。
+    #[error("failed to set up the rest client: {0}")]
+    Build(#[source] RestBuildError),
     /// Identify の回数 (24 時間ごと) を使い切っている。
     #[error("identify limit is exhausted; it resets in {resets_in:?}")]
     SessionLimit { resets_in: Duration },

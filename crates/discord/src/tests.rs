@@ -134,6 +134,16 @@ async fn rejects_invalid_token_before_connecting() {
 }
 
 #[tokio::test]
+async fn rejects_token_that_cannot_be_a_header_before_requesting() {
+    // 前後の空白は取り除かれるので、間に制御文字を入れる。
+    // REST のクライアントを作る段階で止まり、HTTP リクエストは送らない。
+    let mut b = builder("test\ntoken");
+    b.api_base = Some("http://127.0.0.1:1".to_owned());
+    let err = b.start().await.err().unwrap();
+    assert!(matches!(err, StartError::InvalidToken), "{err:?}");
+}
+
+#[tokio::test]
 async fn refuses_to_identify_when_session_limit_is_exhausted() {
     let (http, base) = http_server().await;
     let server = tokio::spawn(serve_http_once(
