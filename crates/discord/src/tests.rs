@@ -59,7 +59,9 @@ async fn http_server() -> (TcpListener, String) {
 }
 
 fn builder_with(base: String) -> Builder {
-    let mut b = builder(TOKEN).intents(Intents::GUILDS | Intents::GUILD_VOICE_STATES);
+    // 前後の空白と "Bot " 付きで渡しても、REST と Gateway の両方で同じトークンになる
+    let mut b =
+        builder(format!("  Bot {TOKEN}\n")).intents(Intents::GUILDS | Intents::GUILD_VOICE_STATES);
     b.api_base = Some(base);
     b
 }

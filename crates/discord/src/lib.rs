@@ -49,6 +49,7 @@
 use std::time::Duration;
 
 use discord_gateway::{Gateway, GatewayConfig};
+use discord_model::Token;
 use discord_rest::endpoints::GetGatewayBot;
 use tokio::task::JoinHandle;
 
@@ -61,9 +62,9 @@ pub use discord_model as model;
 pub use discord_rest::{Error as RestError, Request, Rest, endpoints};
 
 /// bot を起動する準備を始める。
-pub fn builder(token: &str) -> Builder {
+pub fn builder(token: impl Into<Token>) -> Builder {
     Builder {
-        token: token.to_owned(),
+        token: token.into(),
         intents: Intents::GUILDS,
         presence: None,
         api_base: None,
@@ -72,7 +73,7 @@ pub fn builder(token: &str) -> Builder {
 
 /// 起動の設定。
 pub struct Builder {
-    token: String,
+    token: Token,
     intents: Intents,
     presence: Option<UpdatePresence>,
     /// REST の接続先 (テスト用)。
@@ -82,7 +83,7 @@ pub struct Builder {
 impl std::fmt::Debug for Builder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Builder")
-            .field("token", &"<redacted>")
+            .field("token", &self.token)
             .field("intents", &self.intents)
             .field("presence", &self.presence)
             .finish_non_exhaustive()
@@ -108,8 +109,8 @@ impl Builder {
     /// トークンが不正ならここでエラーになる (Gateway を起動して 4004 で切られる前に分かる)。
     pub async fn start(self) -> Result<Bot, StartError> {
         let rest = match &self.api_base {
-            Some(base) => Rest::with_base(&self.token, base.clone()),
-            None => Rest::new(&self.token),
+            Some(base) => Rest::with_base(self.token.clone(), base.clone()),
+            None => Rest::new(self.token.clone()),
         }
         .map_err(|_| StartError::InvalidToken)?;
 
@@ -140,7 +141,7 @@ impl Builder {
             );
         }
 
-        let mut config = GatewayConfig::new(&self.token, self.intents).url(info.url);
+        let mut config = GatewayConfig::new(self.token, self.intents).url(info.url);
         if let Some(presence) = self.presence {
             config = config.presence(presence);
         }
