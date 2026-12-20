@@ -24,3 +24,191 @@
 //! 2. 複数の下位 crate をまたぐ段取り。
 //!
 //! どちらでもないものは、下位 crate か app に置く。
+//!
+//! # 使い方
+//! ```no_run
+//! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
+//! use discord::{Event, Intents, endpoints::GetCurrentUser};
+//!
+//! let discord::Bot { discord, mut events, task } = discord::builder("token")
+//!     .intents(Intents::GUILDS | Intents::GUILD_MESSAGES)
+//!     .start()
+//!     .await?;
+//!
+//! while let Some(event) = events.recv().await {
+//!     if let Event::Ready(ready) = event {
+//!         let me = discord.rest().send(&GetCurrentUser).await?;
+//!         println!("{} / {}", ready.user.username, me.id);
+//!         discord.shutdown();
+//!     }
+//! }
+//! task.await??;
+//! # Ok(()) }
+//! ```
+
+use std::time::Duration;
+
+use discord_gateway::{Gateway, GatewayConfig};
+use discord_rest::endpoints::GetGatewayBot;
+use tokio::task::JoinHandle;
+
+pub use discord_gateway::{
+    Activity, ActivityKind, Command, Disconnected, Dispatch, Error as GatewayError, Event, Events,
+    GatewayHandle, HandleError, Intents, RequestGuildMembers, Status, UpdatePresence,
+    UpdateVoiceState,
+};
+pub use discord_model as model;
+pub use discord_rest::{Error as RestError, Request, Rest, endpoints};
+
+/// bot を起動する準備を始める。
+pub fn builder(token: &str) -> Builder {
+    Builder {
+        token: token.to_owned(),
+        intents: Intents::GUILDS,
+        presence: None,
+        api_base: None,
+    }
+}
+
+/// 起動の設定。
+pub struct Builder {
+    token: String,
+    intents: Intents,
+    presence: Option<UpdatePresence>,
+    /// REST の接続先 (テスト用)。
+    api_base: Option<String>,
+}
+
+impl std::fmt::Debug for Builder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Builder")
+            .field("token", &"<redacted>")
+            .field("intents", &self.intents)
+            .field("presence", &self.presence)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Builder {
+    /// 受け取るイベントの種類 (既定は GUILDS だけ)。
+    pub fn intents(mut self, intents: Intents) -> Self {
+        self.intents = intents;
+        self
+    }
+
+    /// 接続したときのプレゼンス。
+    pub fn presence(mut self, presence: UpdatePresence) -> Self {
+        self.presence = Some(presence);
+        self
+    }
+
+    /// 起動する。
+    ///
+    /// REST で Gateway の接続先と Identify の残り回数を確かめてから Gateway を起動する。
+    /// トークンが不正ならここでエラーになる (Gateway を起動して 4004 で切られる前に分かる)。
+    pub async fn start(self) -> Result<Bot, StartError> {
+        let rest = match &self.api_base {
+            Some(base) => Rest::with_base(&self.token, base.clone()),
+            None => Rest::new(&self.token),
+        }
+        .map_err(|_| StartError::InvalidToken)?;
+
+        let info = rest.send(&GetGatewayBot).await.map_err(|e| {
+            if e.status().is_some_and(|s| s.as_u16() == 401) {
+                StartError::InvalidToken
+            } else {
+                StartError::Rest(e)
+            }
+        })?;
+        let limit = &info.session_start_limit;
+        tracing::info!(
+            remaining = limit.remaining,
+            total = limit.total,
+            recommended_shards = info.shards,
+            "identify limit"
+        );
+        // 使い切っているのに Identify すると、トークンがリセットされることがある
+        if limit.remaining == 0 {
+            return Err(StartError::SessionLimit {
+                resets_in: Duration::from_millis(limit.reset_after),
+            });
+        }
+        if info.shards > 1 {
+            tracing::warn!(
+                recommended = info.shards,
+                "discord recommends sharding, but rikka uses a single connection"
+            );
+        }
+
+        let mut config = GatewayConfig::new(&self.token, self.intents).url(info.url);
+        if let Some(presence) = self.presence {
+            config = config.presence(presence);
+        }
+        let Gateway {
+            handle,
+            events,
+            task,
+        } = Gateway::spawn(config);
+
+        Ok(Bot {
+            discord: Discord {
+                rest,
+                gateway: handle,
+            },
+            events,
+            task,
+        })
+    }
+}
+
+/// 起動した bot。
+pub struct Bot {
+    /// Discord を操作する口。Clone して配れる。
+    pub discord: Discord,
+    /// Gateway から届くイベント。
+    pub events: Events,
+    /// Gateway のタスク。回復できない切断 (トークン不正、許可されていない intents など) で
+    /// 終わると Err を返す。正常に止めたときは `Ok(())`。
+    pub task: JoinHandle<Result<(), GatewayError>>,
+}
+
+/// Discord を操作する口。Clone は安い。
+#[derive(Debug, Clone)]
+pub struct Discord {
+    rest: Rest,
+    gateway: GatewayHandle,
+}
+
+impl Discord {
+    /// REST API。`discord.rest().send(&endpoints::…)` で使う。
+    pub fn rest(&self) -> &Rest {
+        &self.rest
+    }
+
+    /// Gateway へのコマンド (プレゼンス、VC の参加・退出など)。
+    pub fn gateway(&self) -> &GatewayHandle {
+        &self.gateway
+    }
+
+    /// Gateway を正常に閉じる。`Bot::task` が `Ok(())` で終わる。
+    pub fn shutdown(&self) {
+        self.gateway.shutdown();
+    }
+}
+
+/// 起動できなかった理由。
+#[derive(Debug, thiserror::Error)]
+pub enum StartError {
+    /// トークンの形が不正、または Discord に拒否された (401)。
+    #[error("the token is invalid")]
+    InvalidToken,
+    /// Identify の回数 (24 時間ごと) を使い切っている。
+    #[error("identify limit is exhausted; it resets in {resets_in:?}")]
+    SessionLimit { resets_in: Duration },
+    /// REST での確認に失敗した。
+    #[error("failed to fetch gateway info: {0}")]
+    Rest(#[source] RestError),
+}
+
+#[cfg(test)]
+mod tests;
