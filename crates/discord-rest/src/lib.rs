@@ -34,3 +34,6 @@ pub use client::{BuildError, Rest};
 pub use error::Error;
 pub use request::{Auth, Body, Request};
 pub use route::Route;
+
+// Route と Error が使う HTTP の型。使う側が reqwest に直接依存しなくて済むように出す
+pub use reqwest::{Method, StatusCode};

@@ -337,6 +337,7 @@ async fn parses_discord_json_errors() {
     let err = send(&rest(&server.base), &Post).await.unwrap_err();
     assert_eq!(err.code(), Some(50035));
     assert_eq!(err.status(), Some(StatusCode::BAD_REQUEST));
+    assert!(!err.is_unauthorized());
     let Error::Discord {
         message, errors, ..
     } = err
@@ -345,6 +346,14 @@ async fn parses_discord_json_errors() {
     };
     assert_eq!(message, "Invalid Form Body");
     assert_eq!(errors, Some(body["errors"].clone()));
+}
+
+#[tokio::test]
+async fn tells_when_the_token_is_rejected() {
+    let body = json!({"message": "401: Unauthorized", "code": 0});
+    let server = Server::start(vec![reply("401 Unauthorized", body.to_string())]).await;
+    let err = send(&rest(&server.base), &Post).await.unwrap_err();
+    assert!(err.is_unauthorized());
 }
 
 #[tokio::test]

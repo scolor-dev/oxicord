@@ -72,6 +72,11 @@ impl Error {
         }
     }
 
+    /// トークンが Discord に拒否された (401)。
+    pub fn is_unauthorized(&self) -> bool {
+        self.status() == Some(StatusCode::UNAUTHORIZED)
+    }
+
     pub(crate) fn http(route: &'static str, source: reqwest::Error) -> Self {
         // reqwest のエラーは URL を含み、URL には interaction token が入ることがある
         Error::Http {
