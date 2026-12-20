@@ -186,8 +186,9 @@ impl GatewayHandle {
 
     /// コマンドを送る。
     ///
-    /// 送信は Ready / Resumed の後、送信制限 (60 秒に 120 回) の範囲で行われる。
-    /// それまではキューで待つ。この関数はキューに入った時点で返る。
+    /// 送信は Ready / Resumed の後に行われる。また、Discord の送信制限 (60 秒に 120 回) の
+    /// うちハートビートと Identify / Resume の分を残すため、コマンドは 60 秒に 115 回まで。
+    /// 送れるようになるまではキューで待つ。この関数はキューに入った時点で返る。
     pub async fn send(&self, command: Command) -> Result<(), HandleError> {
         self.commands
             .send(command)
