@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{Id, User};
+use crate::{ApplicationId, GuildId, User};
 
 /// Gateway の READY。接続して Identify が通ったときに届く。
 ///
@@ -21,7 +21,7 @@ pub struct Ready {
 /// 中身がまだ届いていない (または障害で使えない) サーバー。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnavailableGuild {
-    pub id: Id,
+    pub id: GuildId,
     #[serde(default)]
     pub unavailable: bool,
 }
@@ -29,7 +29,7 @@ pub struct UnavailableGuild {
 /// READY に入っているアプリケーションの情報。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PartialApplication {
-    pub id: Id,
+    pub id: ApplicationId,
     #[serde(default)]
     pub flags: u64,
 }
@@ -47,9 +47,9 @@ mod tests {
                 "application":{"id":"3","flags":0}}"#,
         )
         .unwrap();
-        assert_eq!(ready.user.id, Id(1));
+        assert_eq!(ready.user.id.get(), 1);
         assert!(ready.user.bot);
-        assert_eq!(ready.guilds[0].id, Id(2));
-        assert_eq!(ready.application.id, Id(3));
+        assert_eq!(ready.guilds[0].id, GuildId::new(2));
+        assert_eq!(ready.application.id, ApplicationId::new(3));
     }
 }

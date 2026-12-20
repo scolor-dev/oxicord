@@ -25,7 +25,7 @@ mod token;
 mod user;
 
 pub use gateway::{GatewayBot, SessionStartLimit};
-pub use id::Id;
+pub use id::{ApplicationId, ChannelId, GuildId, Id, MessageId, UserId, marker};
 pub use presence::{Activity, ActivityKind, Status};
 pub use ready::{PartialApplication, Ready, UnavailableGuild};
 pub use token::Token;

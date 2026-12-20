@@ -18,7 +18,7 @@
 //! ```ignore
 //! /// `POST /channels/{channel_id}/messages`: メッセージを送る。
 //! pub struct CreateMessage<'a> {
-//!     pub channel_id: Id,
+//!     pub channel_id: ChannelId,
 //!     pub content: &'a str,
 //! }
 //!

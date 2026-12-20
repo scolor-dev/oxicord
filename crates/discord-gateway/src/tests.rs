@@ -255,8 +255,8 @@ async fn identifies_dispatches_and_sends_commands() {
 
     // Ready の前に頼んだコマンドは、Ready まで送られない
     let update = UpdateVoiceState {
-        guild_id: discord_model::Id(2),
-        channel_id: Some(discord_model::Id(9)),
+        guild_id: discord_model::GuildId::new(2),
+        channel_id: Some(discord_model::ChannelId::new(9)),
         self_mute: false,
         self_deaf: true,
     };
@@ -272,7 +272,7 @@ async fn identifies_dispatches_and_sends_commands() {
         panic!("expected Ready")
     };
     assert_eq!(ready.user.username, "rikka");
-    assert_eq!(ready.application.id, discord_model::Id(3));
+    assert_eq!(ready.application.id, discord_model::ApplicationId::new(3));
 
     let op4 = conn.recv_op(VOICE_STATE_UPDATE).await;
     assert_eq!(op4["d"]["channel_id"], "9");
@@ -603,7 +603,7 @@ async fn gives_up_on_stalled_send() {
     let sender = handle.clone();
     let flood = tokio::spawn(async move {
         let request = RequestGuildMembers {
-            guild_id: discord_model::Id(2),
+            guild_id: discord_model::GuildId::new(2),
             query: Some("x".repeat(1 << 20)),
             limit: 0,
             presences: None,

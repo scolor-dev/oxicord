@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use discord_model::{Activity, Id, Status};
+use discord_model::{Activity, ChannelId, GuildId, Status, UserId};
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
@@ -62,9 +62,9 @@ impl UpdatePresence {
 /// op 4 の内容。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct UpdateVoiceState {
-    pub guild_id: Id,
+    pub guild_id: GuildId,
     /// `None` で退出。
-    pub channel_id: Option<Id>,
+    pub channel_id: Option<ChannelId>,
     pub self_mute: bool,
     pub self_deaf: bool,
 }
@@ -72,7 +72,7 @@ pub struct UpdateVoiceState {
 /// op 8 の内容。`query` か `user_ids` のどちらかを指定する。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RequestGuildMembers {
-    pub guild_id: Id,
+    pub guild_id: GuildId,
     /// 名前の前方一致。空文字で全員 (GUILD_MEMBERS Intent が必要)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
@@ -81,7 +81,7 @@ pub struct RequestGuildMembers {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub presences: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub user_ids: Option<Vec<Id>>,
+    pub user_ids: Option<Vec<UserId>>,
     /// 返事 (GUILD_MEMBERS_CHUNK) と対応づけるための文字列 (32 バイトまで)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nonce: Option<String>,
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn encodes_voice_state_update() {
         let c = Command::UpdateVoiceState(UpdateVoiceState {
-            guild_id: Id(1),
+            guild_id: GuildId::new(1),
             channel_id: None,
             self_mute: false,
             self_deaf: true,
@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn encodes_request_guild_members() {
         let c = Command::RequestGuildMembers(RequestGuildMembers {
-            guild_id: Id(1),
+            guild_id: GuildId::new(1),
             query: Some(String::new()),
             limit: 0,
             presences: None,

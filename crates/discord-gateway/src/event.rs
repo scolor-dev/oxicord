@@ -67,11 +67,14 @@ mod tests {
     fn decodes_dispatch_on_demand() {
         #[derive(Deserialize)]
         struct Typing {
-            user_id: discord_model::Id,
+            user_id: discord_model::UserId,
         }
         let raw = RawValue::from_string(r#"{"user_id":"5"}"#.into()).unwrap();
         let d = Dispatch::new("TYPING_START".into(), 3, raw);
-        assert_eq!(d.decode::<Typing>().unwrap().user_id, discord_model::Id(5));
+        assert_eq!(
+            d.decode::<Typing>().unwrap().user_id,
+            discord_model::UserId::new(5)
+        );
         assert_eq!(d.raw(), r#"{"user_id":"5"}"#);
         assert!(d.decode::<Vec<u8>>().is_err());
     }

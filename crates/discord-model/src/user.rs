@@ -1,11 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-use crate::Id;
+use crate::UserId;
 
 /// Discord のユーザー (必要な項目だけ)。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct User {
-    pub id: Id,
+    pub id: UserId,
     pub username: String,
     /// 表示名。設定していなければ None。
     pub global_name: Option<String>,
@@ -49,7 +49,7 @@ mod tests {
             r#"{"id":"1","username":"rikka","global_name":"六花","bot":false}"#,
         )
         .unwrap();
-        assert_eq!(user.id, Id(1));
+        assert_eq!(user.id, UserId::new(1));
         assert_eq!(user.global_name.as_deref(), Some("六花"));
         assert!(!user.bot);
         assert_eq!(user.display_name(), "六花");
