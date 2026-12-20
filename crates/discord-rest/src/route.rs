@@ -34,8 +34,8 @@ pub(crate) use route;
 /// 1 件のリクエストの行き先と、レート制限上の区分。
 ///
 /// Discord のレート制限は「ルートの形 (template)」と「主要パラメータ (major)」の
-/// 組で区切られる。主要パラメータは channel_id / guild_id / webhook_id (+token) /
-/// interaction (id, token)。それ以外の ID (message_id など) は同じ bucket として数える。
+/// 組で区切られる。主要パラメータは `channel_id` / `guild_id` / `webhook_id` (+token) /
+/// interaction (id, token)。それ以外の ID (`message_id` など) は同じ bucket として数える。
 #[derive(Clone)]
 pub struct Route {
     pub(crate) method: Method,
@@ -69,10 +69,12 @@ impl Route {
         }
     }
 
+    #[must_use]
     pub fn method(&self) -> &Method {
         &self.method
     }
 
+    #[must_use]
     pub fn template(&self) -> &'static str {
         self.template
     }

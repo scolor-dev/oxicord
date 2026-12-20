@@ -6,10 +6,13 @@ use serde::Deserialize;
 /// discord-rest のエラー。
 ///
 /// どのエラーにも URL やトークンは含めない (`route` は ID を含まない形)。
+///
+/// 表示 (Display) には自分の層の説明だけを書き、原因のエラーは `source()` で
+/// たどれるようにする (原因まで出すときは、ログ側で連鎖をたどる)。
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Discord がエラーを返した。
-    #[error("{route}: discord returned {status} (code {code:?}): {message}")]
+    #[error("{route}: discord returned {status}{}: {message}", code.map(|c| format!(" (code {c})")).unwrap_or_default())]
     Discord {
         route: &'static str,
         status: StatusCode,
@@ -32,7 +35,7 @@ pub enum Error {
     InvalidRequestLimit { resets_in: Duration },
 
     /// 通信のエラー (接続できない、タイムアウトなど)。
-    #[error("{route}: http error: {source}")]
+    #[error("{route}: http request failed")]
     Http {
         route: &'static str,
         #[source]
@@ -40,7 +43,7 @@ pub enum Error {
     },
 
     /// 本文を JSON にできなかった。
-    #[error("{route}: failed to encode body: {source}")]
+    #[error("{route}: failed to encode body")]
     Encode {
         route: &'static str,
         #[source]
@@ -48,7 +51,7 @@ pub enum Error {
     },
 
     /// 成功したが、返ってきた本文を期待した型にできなかった。
-    #[error("{route}: failed to decode response: {source}")]
+    #[error("{route}: failed to decode response")]
     Decode {
         route: &'static str,
         #[source]
@@ -58,6 +61,7 @@ pub enum Error {
 
 impl Error {
     /// Discord のエラーコード。
+    #[must_use]
     pub fn code(&self) -> Option<u64> {
         match self {
             Error::Discord { code, .. } => *code,
@@ -65,6 +69,7 @@ impl Error {
         }
     }
 
+    #[must_use]
     pub fn status(&self) -> Option<StatusCode> {
         match self {
             Error::Discord { status, .. } => Some(*status),
@@ -73,6 +78,7 @@ impl Error {
     }
 
     /// トークンが Discord に拒否された (401)。
+    #[must_use]
     pub fn is_unauthorized(&self) -> bool {
         self.status() == Some(StatusCode::UNAUTHORIZED)
     }

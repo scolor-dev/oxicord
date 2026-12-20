@@ -338,6 +338,9 @@ async fn parses_discord_json_errors() {
     assert_eq!(err.code(), Some(50035));
     assert_eq!(err.status(), Some(StatusCode::BAD_REQUEST));
     assert!(!err.is_unauthorized());
+    let shown = err.to_string();
+    assert!(shown.contains("(code 50035)"), "{shown}");
+    assert!(!shown.contains("Some"), "{shown}");
     let Error::Discord {
         message, errors, ..
     } = err

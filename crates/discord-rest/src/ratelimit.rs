@@ -328,7 +328,7 @@ impl Permit<'_> {
         let mut reset_at = info.reset_after.map(|d| now + d);
         if reset_at.is_none()
             && info.remaining == Some(0)
-            && !self.bucket.reset_at.is_some_and(|t| t > now)
+            && self.bucket.reset_at.is_none_or(|t| t <= now)
         {
             // 残り 0 なのにいつ戻るか分からない。待たずに送り続けると 429 になるので少し待つ
             reset_at = Some(now + MISSING_RESET_AFTER);
@@ -681,7 +681,7 @@ mod tests {
         let later = start + Duration::from_secs(100);
         assert_eq!(
             counter.check(later),
-            Err(INVALID_WINDOW - Duration::from_secs(100))
+            Err(INVALID_WINDOW.saturating_sub(Duration::from_secs(100)))
         );
 
         // 窓が終わったら、数え直す

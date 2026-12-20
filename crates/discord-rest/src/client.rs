@@ -53,7 +53,7 @@ impl fmt::Debug for Rest {
 pub enum BuildError {
     #[error("token contains characters that cannot be sent in a header")]
     InvalidToken,
-    #[error("failed to build http client: {0}")]
+    #[error("failed to build http client")]
     Http(#[from] reqwest::Error),
 }
 
@@ -146,10 +146,14 @@ impl Rest {
                     transient_retries += 1;
                     match &result {
                         Ok(res) => {
-                            tracing::warn!(route = ?route, status = %res.status, "server error, retrying")
+                            tracing::warn!(route = ?route, status = %res.status, "server error, retrying");
                         }
                         Err(e) => {
-                            tracing::warn!(route = ?route, error = %e, "http error, retrying")
+                            tracing::warn!(
+                                route = ?route,
+                                error = e as &dyn std::error::Error,
+                                "http error, retrying"
+                            );
                         }
                     }
                     tokio::time::sleep(backoff(self.inner.backoff_base, transient_retries)).await;
