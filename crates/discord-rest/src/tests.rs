@@ -3,13 +3,14 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use reqwest::{Method, StatusCode};
+use reqwest::StatusCode;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout};
 
+use crate::route::route;
 use crate::*;
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -126,7 +127,7 @@ impl Request for Get {
     type Response = Value;
 
     fn route(&self) -> Route {
-        Route::new(Method::GET, "/test", "/test")
+        route!(GET "/test")
     }
 }
 
@@ -136,7 +137,7 @@ impl Request for Post {
     type Response = Value;
 
     fn route(&self) -> Route {
-        Route::new(Method::POST, "/test", "/test")
+        route!(POST "/test")
     }
 
     fn body(&self) -> Result<Body, serde_json::Error> {
@@ -150,7 +151,7 @@ impl Request for Delete {
     type Response = ();
 
     fn route(&self) -> Route {
-        Route::new(Method::DELETE, "/test", "/test")
+        route!(DELETE "/test")
     }
 }
 
@@ -163,12 +164,11 @@ impl Request for ExecuteWebhook {
     type Response = Value;
 
     fn route(&self) -> Route {
-        Route::new(
-            Method::POST,
-            "/webhooks/{webhook_id}/{webhook_token}",
-            format!("/webhooks/1/{WEBHOOK_TOKEN}"),
+        route!(
+            POST "/webhooks/{webhook_id}/{webhook_token}",
+            webhook_id = 1,
+            webhook_token = WEBHOOK_TOKEN,
         )
-        .major(format!("1/{WEBHOOK_TOKEN}"))
     }
 
     fn auth(&self) -> Auth {

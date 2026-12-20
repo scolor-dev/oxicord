@@ -437,16 +437,11 @@ fn header_secs(headers: &HeaderMap, name: &str) -> Option<Duration> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use reqwest::Method;
+    use crate::route::route;
     use reqwest::header::HeaderValue;
 
     fn route() -> Route {
-        Route::new(
-            Method::POST,
-            "/channels/{channel_id}/messages",
-            "/channels/1/messages",
-        )
-        .major(1)
+        route!(POST "/channels/{channel_id}/messages", channel_id = 1)
     }
 
     fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
@@ -476,12 +471,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn routes_sharing_a_bucket_hash_share_state() {
         let limiter = RateLimiter::default();
-        let other = Route::new(
-            Method::PATCH,
-            "/channels/{channel_id}/messages/{message_id}",
-            "/channels/1/messages/9",
-        )
-        .major(1);
+        let other = edit_route();
 
         let mut permit = limiter.acquire(&route(), Auth::Bot).await.unwrap();
         permit.update(&headers(&[
@@ -515,7 +505,7 @@ mod tests {
         assert_eq!(wait, Duration::from_secs(3));
         drop(permit);
 
-        let other = Route::new(Method::GET, "/users/@me", "/users/@me");
+        let other = route!(GET "/users/@me");
         let start = Instant::now();
         let _permit = limiter.acquire(&other, Auth::Bot).await.unwrap();
         assert!(Instant::now() - start >= Duration::from_secs(3));
@@ -526,19 +516,18 @@ mod tests {
         let limiter = RateLimiter::default();
         let start = Instant::now();
         for i in 0..51 {
-            let r = Route::new(Method::GET, "/x", format!("/x/{i}")).major(i);
+            let r = route!(GET "/channels/{channel_id}", channel_id = i);
             drop(limiter.acquire(&r, Auth::Bot).await.unwrap());
         }
         assert!(Instant::now() - start >= Duration::from_secs(1));
     }
 
     fn edit_route() -> Route {
-        Route::new(
-            Method::PATCH,
-            "/channels/{channel_id}/messages/{message_id}",
-            "/channels/1/messages/9",
+        route!(
+            PATCH "/channels/{channel_id}/messages/{message_id}",
+            channel_id = 1,
+            message_id = 9,
         )
-        .major(1)
     }
 
     #[tokio::test(start_paused = true)]
@@ -598,7 +587,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn global_limit_does_not_burst_across_window_edge() {
         let limiter = RateLimiter::default();
-        let get = |i: usize| Route::new(Method::GET, "/x", format!("/x/{i}")).major(i);
+        let get = |i: usize| route!(GET "/channels/{channel_id}", channel_id = i);
         let start = Instant::now();
         drop(limiter.acquire(&get(0), Auth::Bot).await.unwrap());
         tokio::time::advance(Duration::from_millis(900)).await;
@@ -622,12 +611,11 @@ mod tests {
         drop(permit);
 
         for i in 0..PRUNE_THRESHOLD * 3 {
-            let r = Route::new(
-                Method::POST,
-                "/interactions/{interaction_id}/{interaction_token}/callback",
-                format!("/interactions/{i}/token/callback"),
-            )
-            .major(i);
+            let r = route!(
+                POST "/interactions/{interaction_id}/{interaction_token}/callback",
+                interaction_id = i,
+                interaction_token = "token",
+            );
             let mut permit = limiter.acquire(&r, Auth::None).await.unwrap();
             permit.update(&headers(&[
                 ("x-ratelimit-bucket", "interaction"),
@@ -661,7 +649,7 @@ mod tests {
         let limiter = RateLimiter::default();
         let held = limiter.acquire(&route(), Auth::None).await.unwrap();
         for i in 0..PRUNE_THRESHOLD + 1 {
-            let r = Route::new(Method::GET, "/x", format!("/x/{i}")).major(i);
+            let r = route!(GET "/channels/{channel_id}", channel_id = i);
             drop(limiter.acquire(&r, Auth::None).await.unwrap());
         }
         let s = limiter.state();
