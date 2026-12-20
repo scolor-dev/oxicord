@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ApplicationId, ChannelId, EmojiId, ForumTagId, GenericId, GuildId, Member, MessageId, Nullable,
-    Permissions, Timestamp, User, UserId,
+    ApplicationId, ChannelId, CreateMessage, EmojiId, ForumTagId, GenericId, GuildId, Member,
+    MessageId, Nullable, Permissions, Timestamp, User, UserId,
 };
 
 /// チャンネル。サーバーのチャンネル、スレッド、DM、グループ DM のどれか。
@@ -474,6 +474,9 @@ pub struct CreateThread {
     /// フォーラム・メディアチャンネルのスレッドに付けるタグ (5 個まで)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub applied_tags: Option<Vec<ForumTagId>>,
+    /// フォーラム・メディアチャンネルのスレッドの最初のメッセージ。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<CreateMessage>,
 }
 
 /// DM・グループ DM を開く (`POST /users/@me/channels`)。
