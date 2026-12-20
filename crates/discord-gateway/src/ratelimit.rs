@@ -55,8 +55,7 @@ impl RateLimiter {
     pub fn next_free(&self) -> Instant {
         self.sent
             .front()
-            .map(|&t| t + self.window)
-            .unwrap_or_else(Instant::now)
+            .map_or_else(Instant::now, |&t| t + self.window)
     }
 
     /// 接続し直したら数え直す (制限は接続ごと)。

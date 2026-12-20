@@ -51,8 +51,7 @@ impl Heartbeat {
 pub(crate) fn jitter() -> f64 {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.subsec_nanos())
-        .unwrap_or(0);
+        .map_or(0, |d| d.subsec_nanos());
     f64::from(nanos) / 1_000_000_000.0
 }
 

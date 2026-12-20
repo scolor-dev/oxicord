@@ -53,6 +53,7 @@ impl Dispatch {
     }
 
     /// 中身の JSON そのもの。
+    #[must_use]
     pub fn raw(&self) -> &str {
         self.data.get()
     }

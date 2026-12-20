@@ -31,17 +31,20 @@ impl GatewayConfig {
     }
 
     /// 最初に接続する URL (`GET /gateway/bot` の `url`)。クエリは付けない。
+    #[must_use]
     pub fn url(mut self, url: impl Into<String>) -> Self {
         self.url = url.into();
         self
     }
 
     /// 接続したときのプレゼンス (ステータスやアクティビティ)。
+    #[must_use]
     pub fn presence(mut self, presence: UpdatePresence) -> Self {
         self.presence = Some(presence);
         self
     }
 
+    #[must_use]
     pub fn intents(&self) -> Intents {
         self.intents
     }
@@ -55,7 +58,7 @@ impl fmt::Debug for GatewayConfig {
             .field("intents", &self.intents)
             .field("url", &self.url)
             .field("presence", &self.presence)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -158,15 +161,18 @@ impl Intents {
         (Self::DIRECT_MESSAGE_POLLS, "DIRECT_MESSAGE_POLLS"),
     ];
 
+    #[must_use]
     pub const fn empty() -> Self {
         Self(0)
     }
 
+    #[must_use]
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
     }
 
     /// 含まれている特権 Intent。
+    #[must_use]
     pub const fn privileged(self) -> Self {
         Self(self.0 & Self::PRIVILEGED.0)
     }

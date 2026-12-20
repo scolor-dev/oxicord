@@ -1,5 +1,6 @@
 //! Gateway でやり取りする JSON `{ op, d, s, t }`。
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
@@ -34,7 +35,7 @@ pub(crate) struct Incoming {
 
 impl Incoming {
     /// `d` を型にする。
-    pub fn data<T: for<'de> Deserialize<'de>>(&self) -> serde_json::Result<T> {
+    pub fn data<T: DeserializeOwned>(&self) -> serde_json::Result<T> {
         serde_json::from_str(self.d.as_deref().map_or("null", RawValue::get))
     }
 }

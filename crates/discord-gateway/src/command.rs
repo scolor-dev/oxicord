@@ -15,10 +15,10 @@ use crate::payload::opcode;
 pub enum Command {
     /// op 3: ステータスやアクティビティを変える。
     UpdatePresence(UpdatePresence),
-    /// op 4: VC への参加・移動・退出。結果は VOICE_STATE_UPDATE と
-    /// VOICE_SERVER_UPDATE で届く。
+    /// op 4: VC への参加・移動・退出。結果は `VOICE_STATE_UPDATE` と
+    /// `VOICE_SERVER_UPDATE` で届く。
     UpdateVoiceState(UpdateVoiceState),
-    /// op 8: サーバーのメンバーを要求する。結果は GUILD_MEMBERS_CHUNK で届く。
+    /// op 8: サーバーのメンバーを要求する。結果は `GUILD_MEMBERS_CHUNK` で届く。
     RequestGuildMembers(RequestGuildMembers),
 }
 
@@ -44,6 +44,7 @@ pub struct UpdatePresence {
 
 impl UpdatePresence {
     /// アクティビティなしで、ステータスだけを設定する。
+    #[must_use]
     pub fn status(status: Status) -> Self {
         Self {
             since: None,
@@ -53,6 +54,7 @@ impl UpdatePresence {
         }
     }
 
+    #[must_use]
     pub fn activity(mut self, activity: Activity) -> Self {
         self.activities.push(activity);
         self
@@ -73,7 +75,7 @@ pub struct UpdateVoiceState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RequestGuildMembers {
     pub guild_id: GuildId,
-    /// 名前の前方一致。空文字で全員 (GUILD_MEMBERS Intent が必要)。
+    /// 名前の前方一致。空文字で全員 (`GUILD_MEMBERS` Intent が必要)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
     /// `query` のときの最大数 (0 で無制限)。
@@ -82,7 +84,7 @@ pub struct RequestGuildMembers {
     pub presences: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_ids: Option<Vec<UserId>>,
-    /// 返事 (GUILD_MEMBERS_CHUNK) と対応づけるための文字列 (32 バイトまで)。
+    /// 返事 (`GUILD_MEMBERS_CHUNK`) と対応づけるための文字列 (32 バイトまで)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nonce: Option<String>,
 }
@@ -146,6 +148,7 @@ impl GatewayHandle {
     }
 
     /// 最後のハートビートが往復するのにかかった時間。まだ測れていなければ None。
+    #[must_use]
     pub fn latency(&self) -> Option<Duration> {
         *self.latency.borrow()
     }

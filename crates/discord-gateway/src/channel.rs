@@ -69,6 +69,7 @@ impl Events {
     }
 
     /// まだ受け取っていないイベントの数。
+    #[must_use]
     pub fn pending(&self) -> usize {
         self.backlog.load(Ordering::Relaxed)
     }

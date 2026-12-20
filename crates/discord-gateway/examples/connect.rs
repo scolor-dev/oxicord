@@ -2,7 +2,7 @@
 //!
 //!     DISCORD_TOKEN=... cargo run -p discord-gateway --example connect
 //!
-//! 既定の接続先 (DEFAULT_URL) に繋ぎ、Ready と最初のいくつかのイベントを表示し、
+//! 既定の接続先 (`DEFAULT_URL`) に繋ぎ、Ready と最初のいくつかのイベントを表示し、
 //! ハートビートの往復時間を測ってから閉じる。
 //! REST で接続先を聞いてから起動する本来の段取りは、discord crate の example で確かめる。
 
@@ -31,7 +31,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ready.guilds.len()
                 ),
                 Event::Dispatch(d) => {
-                    println!("event: {} (seq {}, {} bytes)", d.name, d.seq, d.raw().len())
+                    println!("event: {} (seq {}, {} bytes)", d.name, d.seq, d.raw().len());
                 }
                 other => println!("{other:?}"),
             }
@@ -40,8 +40,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 最初のハートビートが返るまで (最長でハートビート間隔の 1 回分) 待つ
     let _ = tokio::time::timeout(Duration::from_secs(50), async {
         tokio::select! {
-            _ = watch => {}
-            _ = async {
+            () = watch => {}
+            () = async {
                 while handle.latency().is_none() {
                     tokio::time::sleep(Duration::from_millis(200)).await;
                 }

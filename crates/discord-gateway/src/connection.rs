@@ -201,7 +201,10 @@ impl Runner {
                 },
                 Err(ConnectionError::Fatal(e)) => return Err(e),
                 Err(e) => {
-                    tracing::warn!(error = %e, "gateway connection failed");
+                    tracing::warn!(
+                        error = &e as &dyn std::error::Error,
+                        "gateway connection failed"
+                    );
                     (None, Duration::ZERO)
                 }
             };
@@ -342,9 +345,9 @@ impl Runner {
             let waiting = async {
                 tokio::select! {
                     message = stream.next() => Wake::Message(message),
-                    _ = sleep_until(heartbeat_due) => Wake::HeartbeatDue,
+                    () = sleep_until(heartbeat_due) => Wake::HeartbeatDue,
                     command = commands.recv(), if command_ready => Wake::Command(command),
-                    _ = sleep_until(next_free), if rate_limited => Wake::RateLimitFreed,
+                    () = sleep_until(next_free), if rate_limited => Wake::RateLimitFreed,
                 }
             };
             let Some(wake) = self.shutdown.or_shutdown(waiting).await else {

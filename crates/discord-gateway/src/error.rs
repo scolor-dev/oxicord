@@ -17,27 +17,31 @@ impl Error {
     }
 
     /// Discord が閉じたときの close code (4004 など)。
+    #[must_use]
     pub fn close_code(&self) -> u16 {
         self.code
     }
 
     /// Discord が close frame に付けた理由。
+    #[must_use]
     pub fn reason(&self) -> &str {
         &self.reason
     }
 }
 
 /// 1 回の接続の中で起きたエラー。[`ConnectionError::Fatal`] 以外は繋ぎ直す。
+///
+/// 表示には自分の層の説明だけを書き、原因のエラーは `source()` でたどる。
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ConnectionError {
     /// 回復できない切断。タスクを終える。
     #[error(transparent)]
     Fatal(#[from] Error),
 
-    #[error("websocket error: {0}")]
+    #[error("websocket error")]
     WebSocket(#[from] tokio_tungstenite::tungstenite::Error),
 
-    #[error("invalid payload: {0}")]
+    #[error("invalid payload")]
     Json(#[from] serde_json::Error),
 
     #[error("protocol error: {0}")]

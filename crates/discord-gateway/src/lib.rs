@@ -92,6 +92,7 @@ pub struct Gateway {
 
 impl Gateway {
     /// Gateway タスクを起動する。接続は裏で始まり、Ready は `events` に届く。
+    #[must_use]
     pub fn spawn(config: GatewayConfig) -> Self {
         let (event_tx, events) = channel::channel();
         let (command_tx, command_rx) = mpsc::channel(COMMAND_QUEUE);
