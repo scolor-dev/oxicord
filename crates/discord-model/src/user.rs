@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::UserId;
 
 /// Discord のユーザー (必要な項目だけ)。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct User {
     pub id: UserId,
     pub username: String,
@@ -16,6 +16,7 @@ pub struct User {
 
 impl User {
     /// 画面に出す名前。表示名がなければユーザー名。
+    #[must_use]
     pub fn display_name(&self) -> &str {
         self.global_name.as_deref().unwrap_or(&self.username)
     }

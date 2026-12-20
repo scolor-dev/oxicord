@@ -66,6 +66,7 @@ pub struct Id<T> {
 }
 
 impl<T> Id<T> {
+    #[must_use]
     pub const fn new(value: u64) -> Self {
         Self {
             value,
@@ -73,6 +74,7 @@ impl<T> Id<T> {
         }
     }
 
+    #[must_use]
     pub const fn get(self) -> u64 {
         self.value
     }
@@ -81,6 +83,7 @@ impl<T> Id<T> {
     ///
     /// Discord には同じ値を別の意味で使うものがある (サーバーの ID と、その
     /// サーバーの @everyone ロールの ID など)。そういうときだけ明示的に使う。
+    #[must_use]
     pub const fn cast<U>(self) -> Id<U> {
         Id::new(self.value)
     }

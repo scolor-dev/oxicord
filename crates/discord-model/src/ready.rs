@@ -4,22 +4,22 @@ use crate::{ApplicationId, GuildId, User};
 
 /// Gateway の READY。接続して Identify が通ったときに届く。
 ///
-/// Resume に使う session_id などは discord-gateway が自分で取り出して持つので、
+/// Resume に使う `session_id` などは discord-gateway が自分で取り出して持つので、
 /// ここには bot が使う値だけを置く。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ready {
     /// Gateway のバージョン (10)。
     #[serde(rename = "v")]
     pub version: u8,
     /// 自分 (bot)。
     pub user: User,
-    /// 参加しているサーバー。この時点では中身がなく、GUILD_CREATE で順に届く。
+    /// 参加しているサーバー。この時点では中身がなく、`GUILD_CREATE` で順に届く。
     pub guilds: Vec<UnavailableGuild>,
     pub application: PartialApplication,
 }
 
 /// 中身がまだ届いていない (または障害で使えない) サーバー。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnavailableGuild {
     pub id: GuildId,
     #[serde(default)]
@@ -27,7 +27,7 @@ pub struct UnavailableGuild {
 }
 
 /// READY に入っているアプリケーションの情報。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PartialApplication {
     pub id: ApplicationId,
     #[serde(default)]

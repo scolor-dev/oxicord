@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 /// `GET /gateway/bot` の結果。Gateway への接続に使う。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GatewayBot {
-    /// 接続先 (wss://...)。クエリ (v, encoding) は含まない。
+    /// 接続先 (`wss://...`)。クエリ (v, encoding) は含まない。
     pub url: String,
     /// 推奨のシャード数。
     pub shards: u32,
@@ -11,7 +11,7 @@ pub struct GatewayBot {
 }
 
 /// Identify (新しいセッションの開始) の回数制限。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionStartLimit {
     /// 期間中に許される回数。
     pub total: u32,

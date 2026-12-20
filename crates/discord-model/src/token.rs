@@ -9,12 +9,14 @@ use std::fmt;
 pub struct Token(String);
 
 impl Token {
+    #[must_use]
     pub fn new(raw: &str) -> Self {
         let raw = raw.trim();
         Self(raw.strip_prefix("Bot ").unwrap_or(raw).trim().to_owned())
     }
 
     /// トークンそのもの。送信するときだけ使い、ログには出さない。
+    #[must_use]
     pub fn expose(&self) -> &str {
         &self.0
     }

@@ -1,7 +1,7 @@
 //! プレゼンス (オンライン状態とアクティビティ)。
 //!
 //! bot が設定するとき (Gateway の op 3 / Identify) と、ほかのユーザーの状態を
-//! 受け取るとき (PRESENCE_UPDATE など) の両方で使う。
+//! 受け取るとき (`PRESENCE_UPDATE` など) の両方で使う。
 
 use serde::{Deserialize, Serialize};
 
