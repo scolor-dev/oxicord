@@ -10,6 +10,12 @@
 //! - 状態の保持やキャッシュ。
 //! - Gateway のペイロード (op コードなど) のような、特定の通信路だけで使う型。
 //!   それは discord-gateway / discord-rest がそれぞれ持つ。
+//!
+//! # 省かれうる項目の書き方
+//! - `Option` には `#[serde(default)]` を付けない。serde は項目がないときも
+//!   null のときも None にする。
+//! - bool や数値で Discord が項目ごと省くことがあるものには `#[serde(default)]` を
+//!   付ける (false / 0 になる)。付けないと、省かれたときにデコードが失敗する。
 
 mod gateway;
 mod id;
