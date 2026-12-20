@@ -12,6 +12,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use reqwest::StatusCode;
 use reqwest::header::HeaderMap;
 use serde::Deserialize;
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
@@ -222,8 +223,29 @@ impl State {
 }
 
 impl Permit<'_> {
+    /// レスポンスを受けて状態を更新し、許可を返す。
+    ///
+    /// 429 なら待つべき時間を返す (実際に待つのは次の acquire)。
+    /// 401 / 403 / 429 は不正リクエストとして数える (shared の 429 は除く)。
+    pub(crate) fn finish(
+        mut self,
+        status: StatusCode,
+        headers: &HeaderMap,
+        body: &[u8],
+    ) -> Option<Duration> {
+        self.update(headers);
+        match status {
+            StatusCode::TOO_MANY_REQUESTS => Some(self.rate_limited(headers, body)),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+                self.limiter.count_invalid();
+                None
+            }
+            _ => None,
+        }
+    }
+
     /// レスポンスヘッダから bucket の状態を更新する。
-    pub(crate) fn update(&mut self, headers: &HeaderMap) {
+    fn update(&mut self, headers: &HeaderMap) {
         let info = BucketHeaders::parse(headers);
         if let Some(hash) = &info.bucket {
             let key = format!("{hash} {}", self.major);
@@ -264,8 +286,8 @@ impl Permit<'_> {
         }
     }
 
-    /// 429 を受けたときの処理。待つべき時間を返す (実際に待つのは次の acquire)。
-    pub(crate) fn rate_limited(&mut self, headers: &HeaderMap, body: &[u8]) -> Duration {
+    /// 429 を受けたときの処理。待つべき時間を返す。
+    fn rate_limited(&mut self, headers: &HeaderMap, body: &[u8]) -> Duration {
         #[derive(Deserialize)]
         struct Body {
             retry_after: f64,
@@ -302,11 +324,6 @@ impl Permit<'_> {
         }
         tracing::warn!(global, scope, ?retry_after, "rate limited (429)");
         retry_after
-    }
-
-    /// 401 / 403 を受けた。
-    pub(crate) fn invalid(&self) {
-        self.limiter.count_invalid();
     }
 }
 
