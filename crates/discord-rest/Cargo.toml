@@ -17,4 +17,6 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+# 仕様との突き合わせのテスト (tests/endpoints) で、型が読み落とした項目を見つける
+serde_ignored.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }
