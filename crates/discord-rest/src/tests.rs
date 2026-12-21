@@ -586,3 +586,5 @@ async fn reads_optional_bodies() {
     assert_eq!(send(&rest, &Maybe).await.unwrap(), None);
     server.requests().await;
 }
+
+mod interaction;

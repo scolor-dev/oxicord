@@ -139,3 +139,23 @@ pub use threads::{
     GetActiveGuildThreads, GetThreadMember, JoinThread, LeaveThread, ListMyPrivateArchivedThreads,
     ListPrivateArchivedThreads, ListPublicArchivedThreads, ListThreadMembers, ThreadSearch,
 };
+
+// interaction
+mod commands;
+mod interactions;
+mod webhooks;
+pub use commands::{
+    BulkSetApplicationCommands, BulkSetGuildApplicationCommands, CreateApplicationCommand,
+    CreateGuildApplicationCommand, DeleteApplicationCommand, DeleteGuildApplicationCommand,
+    GetApplicationCommand, GetGuildApplicationCommand, GetGuildApplicationCommandPermissions,
+    ListApplicationCommands, ListGuildApplicationCommandPermissions, ListGuildApplicationCommands,
+    SetGuildApplicationCommandPermissions, UpdateApplicationCommand, UpdateGuildApplicationCommand,
+};
+pub use interactions::CreateInteractionResponse;
+pub use webhooks::{
+    CreateWebhook, DeleteOriginalWebhookMessage, DeleteWebhook, DeleteWebhookByToken,
+    DeleteWebhookMessage, ExecuteGithubCompatibleWebhook, ExecuteSlackCompatibleWebhook,
+    ExecuteWebhook, GetGuildWebhooks, GetOriginalWebhookMessage, GetWebhook, GetWebhookByToken,
+    GetWebhookMessage, ListChannelWebhooks, UpdateOriginalWebhookMessage, UpdateWebhook,
+    UpdateWebhookByToken, UpdateWebhookMessage,
+};
