@@ -17,13 +17,23 @@
 //! ```no_run
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
 //! use discord_rest::{Bearer, Rest};
-//! use discord_rest::endpoints::{GetMyUser, ListMyGuilds};
+//! use discord_rest::endpoints::{GetGuild, GetMyUser, UpdateGuildMember};
+//! use discord_model::{EditMember, GuildId, Nullable, UserId};
 //!
 //! let rest = Rest::new("token")?;
 //! let me = rest.send(&GetMyUser).await?;
 //!
 //! // 任意のクエリはメソッドで足す
-//! let guilds = rest.send(&ListMyGuilds::new().limit(10)).await?;
+//! let guild = rest.send(&GetGuild::new(GuildId::new(1)).with_counts(true)).await?;
+//!
+//! // 本文は discord-model の型。監査ログの理由も足せる
+//! let body = EditMember {
+//!     nick: Nullable::Value("rikka".into()),
+//!     ..Default::default()
+//! };
+//! let member = rest
+//!     .send(&UpdateGuildMember::new(guild.id, UserId::new(2), body).reason("お願いされたので"))
+//!     .await?;
 //!
 //! // OAuth2 のアクセストークンで、ユーザーとして呼ぶ
 //! let user = rest.send(&Bearer::new(GetMyUser, "access-token")).await?;

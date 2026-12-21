@@ -61,16 +61,60 @@ macro_rules! query_setters {
     };
 }
 
-mod gateway;
-mod users;
+/// 監査ログの理由を足すメソッド (`reason`) を作る。構造体に `reason: Option<String>` が要る。
+macro_rules! audit_log_reason {
+    ($($ty:ty),* $(,)?) => {$(
+        impl $ty {
+            /// 監査ログに残す理由 (`X-Audit-Log-Reason`)。
+            #[must_use]
+            pub fn reason(mut self, reason: impl Into<String>) -> Self {
+                self.reason = Some(reason.into());
+                self
+            }
+        }
+    )*};
+}
 
+mod channels;
+mod emojis;
+mod gateway;
+mod guilds;
+mod members;
+mod roles;
+mod stickers;
+mod users;
+mod voice;
+
+pub use channels::{
+    AddGroupDmUser, BulkUpdateGuildChannels, CreateGuildChannel, DeleteChannel,
+    DeleteChannelPermissionOverwrite, DeleteGroupDmUser, FollowChannel, GetChannel,
+    GetChannelMemberPermissions, GetChannelRolePermissions, ListGuildChannels,
+    SetChannelPermissionOverwrite, TriggerTypingIndicator, UpdateChannel, UpdateVoiceChannelStatus,
+};
+pub use emojis::{
+    CreateGuildEmoji, DeleteGuildEmoji, GetGuildEmoji, ListGuildEmojis, UpdateGuildEmoji,
+};
 pub use gateway::{GetBotGateway, GetGateway};
+pub use guilds::{
+    GetGuild, GetGuildMemberPermissions, GetGuildPreview, GetGuildRolePermissions, UpdateGuild,
+};
+pub use members::{
+    AddGuildMember, AddGuildMemberRole, DeleteGuildMember, DeleteGuildMemberRole, GetGuildMember,
+    ListGuildMembers, SearchGuildMembers, UpdateGuildMember, UpdateMyGuildMember,
+};
+pub use roles::{
+    BulkUpdateGuildRoles, CreateGuildRole, DeleteGuildRole, GetGuildRole, GuildRoleMemberCounts,
+    ListGuildRoles, UpdateGuildRole,
+};
+pub use stickers::{
+    CreateGuildSticker, DeleteGuildSticker, GetGuildSticker, GetSticker, GetStickerPack,
+    ListGuildStickers, ListStickerPacks, UpdateGuildSticker,
+};
 pub use users::{
     CreateDm, GetMyGuildMember, GetMyUser, GetUser, LeaveGuild, ListMyConnections, ListMyGuilds,
     UpdateMyUser,
 };
-
-/// 古い名前。[`GetBotGateway`] を使う (窓口を新しい名前にしたら消す)。
-pub use gateway::GetBotGateway as GetGatewayBot;
-/// 古い名前。[`GetMyUser`] を使う (窓口を新しい名前にしたら消す)。
-pub use users::GetMyUser as GetCurrentUser;
+pub use voice::{
+    GetSelfVoiceState, GetVoiceState, ListGuildVoiceRegions, ListVoiceRegions,
+    UpdateSelfVoiceState, UpdateVoiceState,
+};
