@@ -9,19 +9,29 @@ discord-model の型が、Discord が公式に提供している型を取りこ�
 | `discord-docs/gateway-events.mdx` | <https://github.com/discord/discord-api-docs> の `developers/events/gateway-events.mdx` | commit `f97af6638fef` (2026-12-18) |
 | `discord-docs/gateway.mdx` | <https://github.com/discord/discord-api-docs> の `developers/events/gateway.mdx` | commit `f97af6638fef` (2026-12-18) |
 | `discord-docs/opcodes-and-status-codes.mdx` | <https://github.com/discord/discord-api-docs> の `developers/topics/opcodes-and-status-codes.mdx` | commit `f97af6638fef` (2026-12-18) |
+| `discord-docs/` のそのほかの `*.mdx` (`guild.mdx` など 26 個) | <https://github.com/discord/discord-api-docs> の `developers/resources/*.mdx`、`developers/interactions/application-commands.mdx`、`developers/interactions/receiving-and-responding.mdx`、`developers/topics/oauth2.mdx` | commit `f97af6638fef` (2026-12-18) |
 
 仕様 (`OpenAPI`) には Gateway の型がないので、Gateway の型は公式ドキュメントの表と突き合わせる。
+
+仕様はどのエンドポイントが監査ログの理由 (`X-Audit-Log-Reason` ヘッダ) に対応するかを
+書いていないので、discord-rest のテスト (`crates/discord-rest/tests/endpoints`) は、
+エンドポイントの節 (`<Route>` のあるもの) の「This endpoint supports the
+`X-Audit-Log-Reason` header.」で決める。
 
 ## 更新するとき
 
 1. 新しい `specs/openapi.json` で置き換え、上の版を書き換える。
 2. `cargo test -p discord-model --test coverage` を実行し、増えた・変わった型を直す。
+3. `cargo test -p discord-rest --test endpoints` を実行し、増えた・変わったエンドポイントを直す
+   (増えたものは「どこにも入っていない」と出るので、`tests/endpoints/pending/<分野>.txt` に書く)。
 
 公式ドキュメント (`discord-docs/`) も同じ。
 
-1. discord-api-docs の同じ commit の 3 つのファイルで置き換え、上の版を書き換える
+1. discord-api-docs の同じ commit のファイルで置き換え、上の版を書き換える
    (`https://raw.githubusercontent.com/discord/discord-api-docs/<commit>/<パス>`)。
 2. `cargo test -p discord-model --test coverage` を実行する。増えた表・イベントは
    「どこにも入っていない」と出るので、`tests/coverage/domains/gateway.rs` に登録する
    (作業中は `tests/coverage/pending/docs/gateway.txt` に `table: 名前` / `event: 名前` で書く)。
    変わった項目は「not read」などと出るので、型を直す。
+3. `cargo test -p discord-rest --test endpoints` を実行する。監査ログの理由に対応する
+   エンドポイントが変わったら、そのエンドポイントを直す。
