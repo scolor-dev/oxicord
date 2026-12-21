@@ -118,3 +118,24 @@ pub use voice::{
     GetSelfVoiceState, GetVoiceState, ListGuildVoiceRegions, ListVoiceRegions,
     UpdateSelfVoiceState, UpdateVoiceState,
 };
+
+// message
+mod messages;
+mod polls;
+mod reactions;
+mod threads;
+pub use messages::{
+    BulkDeleteMessages, CreateMessage, CreatePin, CrosspostMessage, DeleteMessage, DeletePin,
+    DeprecatedCreatePin, DeprecatedDeletePin, DeprecatedListPins, GetMessage, GuildSearch,
+    ListMessages, ListPins, UpdateMessage,
+};
+pub use polls::{GetAnswerVoters, PollExpire};
+pub use reactions::{
+    AddMyMessageReaction, DeleteAllMessageReactions, DeleteAllMessageReactionsByEmoji,
+    DeleteMyMessageReaction, DeleteUserMessageReaction, ListMessageReactionsByEmoji, ReactionEmoji,
+};
+pub use threads::{
+    AddThreadMember, CreateThread, CreateThreadFromMessage, DeleteThreadMember,
+    GetActiveGuildThreads, GetThreadMember, JoinThread, LeaveThread, ListMyPrivateArchivedThreads,
+    ListPrivateArchivedThreads, ListPublicArchivedThreads, ListThreadMembers, ThreadSearch,
+};
