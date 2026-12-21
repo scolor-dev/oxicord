@@ -38,7 +38,8 @@ impl Registry {
     }
 }
 
-fn check_object<T: DeserializeOwned + Serialize>(sample: &Value) -> Vec<String> {
+/// 全項目を入れた JSON `sample` を `T` で読み、読み落とし・書き落としを探す。
+pub fn check_object<T: DeserializeOwned + Serialize>(sample: &Value) -> Vec<String> {
     let mut problems = Vec::new();
     let mut ignored = Vec::new();
     let value: T = match serde_ignored::deserialize(sample.clone(), |path| {
@@ -65,6 +66,11 @@ fn check_enum<T: DeserializeOwned + Known>(schema: &Value) -> Vec<String> {
     let Some(values) = spec::enum_values(schema) else {
         return vec!["the spec type is not an enum".into()];
     };
+    check_enum_values::<T>(&values)
+}
+
+/// 値をすべて、`T` の知っている値として読めるか。
+pub fn check_enum_values<T: DeserializeOwned + Known>(values: &[Value]) -> Vec<String> {
     let mut problems = Vec::new();
     for v in values {
         match serde_json::from_value::<T>(v.clone()) {

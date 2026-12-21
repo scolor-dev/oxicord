@@ -1,11 +1,14 @@
-//! 分野ごとの対応表。分野の分け方は pending/*.txt と同じ。
+//! 分野ごとの対応表。分野の分け方は pending/*.txt (公式ドキュメントのものは
+//! pending/docs/*.txt) と同じ。
 
 mod application;
 mod core;
+mod gateway;
 mod guild_admin;
 mod interaction;
 mod message;
 
+use crate::docs_registry::DocsRegistry;
 use crate::registry::Registry;
 
 pub fn register(r: &mut Registry) {
@@ -14,4 +17,9 @@ pub fn register(r: &mut Registry) {
     interaction::register(r);
     application::register(r);
     guild_admin::register(r);
+}
+
+/// 公式ドキュメント (spec/discord-docs) の表とイベントの対応表。
+pub fn register_docs(r: &mut DocsRegistry) {
+    gateway::register(r);
 }

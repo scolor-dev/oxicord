@@ -1,0 +1,3 @@
+# 公式ドキュメント (spec/discord-docs) の表とイベントのうち、まだ Rust の型で受け持っていないもの。
+# 表は `table: 名前`、イベントは `event: 名前` と書く。
+# 受け持ったら、ここから消して domains/gateway.rs に登録する。
