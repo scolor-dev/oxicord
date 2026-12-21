@@ -159,3 +159,40 @@ pub use webhooks::{
     GetWebhookMessage, ListChannelWebhooks, UpdateOriginalWebhookMessage, UpdateWebhook,
     UpdateWebhookByToken, UpdateWebhookMessage,
 };
+
+// application
+mod applications;
+mod entitlements;
+mod lobbies;
+mod oauth2;
+mod partner_sdk;
+mod role_connections;
+mod subscriptions;
+pub use applications::{
+    ApplicationsGetActivityInstance, CreateApplicationEmoji, DeleteApplicationEmoji,
+    GetApplication, GetApplicationEmoji, GetMyApplication, ListApplicationEmojis,
+    UpdateApplication, UpdateApplicationEmoji, UpdateMyApplication, UploadApplicationAttachment,
+};
+pub use entitlements::{
+    ConsumeEntitlement, CreateEntitlement, DeleteEntitlement,
+    GetCurrentUserApplicationEntitlements, GetEntitlement, GetEntitlements,
+};
+pub use lobbies::{
+    AddLobbyMember, BulkUpdateLobbyMembers, CreateLobby, CreateLobbyMessage, CreateOrJoinLobby,
+    DeleteLobby, DeleteLobbyMember, EditLobby, EditLobbyChannelLink, GetLobby, GetLobbyMessages,
+    LeaveLobby, UpdateLobbyMessageExternalModerationMetadata,
+};
+pub use oauth2::{
+    GetMyOauth2Application, GetMyOauth2Authorization, GetOpenidConnectUserinfo, GetPublicKeys,
+};
+pub use partner_sdk::{
+    BotPartnerSdkToken, BotPartnerSdkUnmergeProvisionalAccount, PartnerSdkToken,
+    PartnerSdkUnmergeProvisionalAccount, UpdateUserMessageExternalModerationMetadata,
+};
+pub use role_connections::{
+    DeleteApplicationUserRoleConnection, GetApplicationRoleConnectionsMetadata,
+    GetApplicationUserRoleConnection, UpdateApplicationRoleConnectionsMetadata,
+    UpdateApplicationUserRoleConnection,
+};
+pub use subscriptions::{GetSkuSubscription, GetSkuSubscriptions};
+// application ここまで

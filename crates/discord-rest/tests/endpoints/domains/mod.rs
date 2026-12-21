@@ -1,5 +1,6 @@
 //! 分野ごとの登録。分野は `pending/<分野>.txt` と同じ。
 
+mod application;
 mod core;
 mod interaction;
 mod message;
@@ -10,4 +11,5 @@ pub fn register(r: &mut Registry) {
     core::register(r);
     message::register(r);
     interaction::register(r);
+    application::register(r);
 }
