@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     ApplicationId, ChannelId, CreateMessage, EmojiId, ForumTagId, GenericId, GuildId, Member,
-    MessageId, Nullable, Permissions, Timestamp, User, UserId,
+    MessageId, Nullable, Permissions, Presence, Timestamp, User, UserId,
 };
 
 /// チャンネル。サーバーのチャンネル、スレッド、DM、グループ DM のどれか。
@@ -300,9 +300,16 @@ pub struct ThreadMember {
     /// 通知などの設定 (中身のビットは公開されていない)。
     #[serde(default)]
     pub flags: u64,
-    /// メンバーの情報 (`with_member=true` で一覧を取ったときだけ)。
+    /// メンバーの情報 (`with_member=true` で一覧を取ったときと、Gateway の
+    /// `THREAD_MEMBERS_UPDATE` の `added_members`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member: Option<Member>,
+    /// プレゼンス (Gateway の `THREAD_MEMBERS_UPDATE` の `added_members` だけ。null のこともある)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub presence: Option<Box<Presence>>,
+    /// サーバー (Gateway の `THREAD_MEMBER_UPDATE` だけ)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guild_id: Option<GuildId>,
 }
 
 /// フォーラム・メディアチャンネルの投稿に出す既定のリアクション。

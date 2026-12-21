@@ -4,13 +4,14 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{AvatarDecorationData, Collectibles, Permissions, RoleId, Timestamp, User};
+use crate::{AvatarDecorationData, Collectibles, GuildId, Permissions, RoleId, Timestamp, User};
 
 /// サーバーのメンバー。
 ///
 /// 送られてくる場所によって省かれる項目がある。
 /// - `MESSAGE_CREATE` / `MESSAGE_UPDATE` と interaction の `resolved` では `user` がない。
 /// - `GUILD_` 以外のイベントでは `pending` がない (false になる)。
+/// - Gateway の `GUILD_MEMBER_ADD` / `GUILD_MEMBER_UPDATE` では `guild_id` が入る。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Member {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -46,6 +47,10 @@ pub struct Member {
     pub avatar_decoration_data: Option<AvatarDecorationData>,
     /// サーバーでのコレクション。
     pub collectibles: Option<Collectibles>,
+    /// サーバー (Gateway の `GUILD_MEMBER_ADD` / `GUILD_MEMBER_UPDATE` だけ。
+    /// 公式ドキュメントにだけある)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guild_id: Option<GuildId>,
 }
 
 flags! {

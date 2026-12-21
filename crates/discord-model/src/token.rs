@@ -1,10 +1,15 @@
 use std::fmt;
 
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
 /// bot のトークン。
 ///
 /// 前後の空白と先頭の `Bot ` を取り除いた形で持つ (どちらの形で渡されても同じになる)。
 /// ログやエラーに出さないよう、Debug は伏せ字にし、Display は実装しない。
 /// 中身が要るとき (認証ヘッダや Identify) だけ [`Token::expose`] で取り出す。
+///
+/// JSON では文字列 (Gateway の Identify / Resume で送るため)。読むときも [`Token::new`] と
+/// 同じく整える。
 #[derive(Clone, PartialEq, Eq)]
 pub struct Token(String);
 
@@ -25,6 +30,19 @@ impl Token {
 impl fmt::Debug for Token {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Token(<redacted>)")
+    }
+}
+
+impl Serialize for Token {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Token {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
+        Ok(Self::new(&raw))
     }
 }
 
@@ -61,6 +79,13 @@ mod tests {
         ] {
             assert_eq!(Token::new(raw).expose(), "secret-token", "{raw:?}");
         }
+    }
+
+    #[test]
+    fn json_is_the_bare_token() {
+        let token: Token = serde_json::from_str(r#""Bot secret-token""#).unwrap();
+        assert_eq!(token.expose(), "secret-token");
+        assert_eq!(serde_json::to_string(&token).unwrap(), r#""secret-token""#);
     }
 
     #[test]

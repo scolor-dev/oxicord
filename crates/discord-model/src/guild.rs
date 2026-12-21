@@ -3,16 +3,18 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ApplicationId, ChannelId, Emoji, GuildId, Locale, Nullable, Permissions, Role, Sticker,
-    Timestamp, UserId, WelcomeScreen,
+    ApplicationId, Channel, ChannelId, Emoji, GuildId, Locale, Member, Nullable, Permissions,
+    Presence, Role, ScheduledEvent, SoundboardSound, StageInstance, Sticker, Timestamp, UserId,
+    VoiceState, WelcomeScreen,
 };
 
 /// サーバー。
 ///
 /// `GET /guilds/{id}` (`with_counts=true` なら `approximate_*` も入る)、`PATCH /guilds/{id}`、
 /// Gateway の `GUILD_CREATE` / `GUILD_UPDATE` で届く。
-/// `GUILD_CREATE` だけにある項目 (`members`, `channels` など) は持たない。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// `GUILD_CREATE` だけにある項目 (`joined_at`, `members`, `channels` など) もこの型で読む
+/// (ほかでは None や空)。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Guild {
     pub id: GuildId,
     /// 名前 (2-100 文字)。
@@ -116,6 +118,44 @@ pub struct Guild {
     /// ようこそ画面 (コミュニティサーバーのとき。公式ドキュメントでは招待のサーバーに入る)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub welcome_screen: Option<WelcomeScreen>,
+    /// 自分が参加した時刻 (`GUILD_CREATE` だけ)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub joined_at: Option<Timestamp>,
+    /// 大きいサーバーか (`GUILD_CREATE` だけ)。
+    #[serde(default, skip_serializing_if = "crate::is_false")]
+    pub large: bool,
+    /// 障害で使えないか (`GUILD_CREATE` だけ)。
+    #[serde(default, skip_serializing_if = "crate::is_false")]
+    pub unavailable: bool,
+    /// メンバーの人数 (`GUILD_CREATE` だけ)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub member_count: Option<u32>,
+    /// ボイスチャンネルにいる人の状態 (`GUILD_CREATE` だけ。`guild_id` はない)。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub voice_states: Vec<VoiceState>,
+    /// メンバー (`GUILD_CREATE` だけ)。`GUILD_PRESENCES` Intent がないか 7.5 万人を超える
+    /// サーバーでは、自分とボイスチャンネルにいる人だけ。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<Member>,
+    /// チャンネル (`GUILD_CREATE` だけ)。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub channels: Vec<Channel>,
+    /// 見られる進行中のスレッド (`GUILD_CREATE` だけ)。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub threads: Vec<Channel>,
+    /// メンバーのプレゼンス (`GUILD_CREATE` だけ。`guild_id` はない)。大きいサーバーでは
+    /// オフラインでない人だけ。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub presences: Vec<Presence>,
+    /// ステージ (`GUILD_CREATE` だけ)。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stage_instances: Vec<StageInstance>,
+    /// イベント (`GUILD_CREATE` だけ)。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guild_scheduled_events: Vec<ScheduledEvent>,
+    /// サウンドボードの音 (`GUILD_CREATE` だけ)。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub soundboard_sounds: Vec<SoundboardSound>,
 }
 
 /// サーバーのプレビュー (`GET /guilds/{id}/preview`)。参加していなくても見られる情報。

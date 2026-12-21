@@ -38,6 +38,10 @@ macro_rules! int_enum {
         }
 
         impl $name {
+            /// この crate が知っている値の一覧 (`Unknown` は含まない)。
+            #[allow(dead_code)]
+            pub const VALUES: &'static [$repr] = &[ $( $value, )* ];
+
             /// JSON での値。
             #[must_use]
             pub const fn value(self) -> $repr {
@@ -101,6 +105,10 @@ macro_rules! str_enum {
         }
 
         impl $name {
+            /// この crate が知っている値の一覧 (`Unknown` は含まない)。
+            #[allow(dead_code)]
+            pub const VALUES: &'static [&'static str] = &[ $( $value, )* ];
+
             /// JSON での値。
             #[must_use]
             pub fn as_str(&self) -> &str {

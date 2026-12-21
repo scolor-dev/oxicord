@@ -3,12 +3,14 @@
 //! # 責務
 //! - Gateway と REST で共通に使う型 (Snowflake, User, Guild, Channel, Message,
 //!   Interaction, `ApplicationCommand`, `VoiceState`, プレゼンスなど) と、その (デ)シリアライズ。
+//! - Gateway でやり取りする JSON の中身 (`d`) の型: 送るもの (Identify など)、受け取る
+//!   イベント ([`DispatchEvent`])、op コード・close code・Intents。
 //! - 両方で同じ扱いが要る値 (bot のトークンの整え方と伏せ字)。
 //!
 //! # 責務でないもの
 //! - 通信。この crate は I/O を一切しない。
 //! - 状態の保持やキャッシュ。
-//! - Gateway のペイロード (op コードなど) のような、特定の通信路だけで使う型。
+//! - 通信路の封筒 (Gateway の `{ op, d, s, t }`、REST のエラー本文など)。
 //!   それは discord-gateway / discord-rest がそれぞれ持つ。
 //!
 //! # 省かれうる項目の書き方
@@ -39,8 +41,6 @@ mod member;
 mod message;
 mod nullable;
 mod permissions;
-mod presence;
-mod ready;
 mod role;
 mod search;
 mod select;
@@ -59,7 +59,7 @@ pub use channel::{
     ThreadSearchTagSetting, UpdateChannel, VideoQualityMode,
 };
 pub use emoji::{ApplicationEmojis, Emoji, PartialEmoji};
-pub use gateway::{DispatchEventName, Gateway, GatewayBot, SessionStartLimit};
+pub use gateway::*;
 pub use guild::{
     AfkTimeout, CurrentUserGuild, DefaultMessageNotificationLevel, ExplicitContentFilterLevel,
     Guild, GuildFeature, GuildPreview, IncidentsData, MfaLevel, NsfwLevel, PremiumTier,
@@ -73,8 +73,6 @@ pub use member::{AddGuildMember, Member, MemberFlags};
 pub use message::*;
 pub use nullable::Nullable;
 pub use permissions::{ComputedPermissions, Permissions};
-pub use presence::{Activity, ActivityKind, Status};
-pub use ready::{PartialApplication, Ready, UnavailableGuild};
 pub use role::{EditRole, Role, RoleColors, RoleFlags, RoleTags, UpdateRolePosition};
 pub use search::{SortingMode, SortingOrder, ThreadSortingMode};
 pub use select::{SelectDefaultValue, SelectDefaultValueType};

@@ -80,7 +80,7 @@ pub struct OpenIdUserInfo {
 ///
 /// `OAuth2` のトークンの URL (`POST /oauth2/token`) と、Social SDK の仮アカウントのトークン
 /// (`POST /partner-sdk/token`, `POST /partner-sdk/token/bot`) で届く。
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct AccessToken {
     /// トークンの種類 (`Bearer`)。
     pub token_type: String,
