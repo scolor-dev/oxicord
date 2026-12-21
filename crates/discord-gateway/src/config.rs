@@ -1,10 +1,7 @@
 use std::fmt;
-use std::ops::{BitOr, BitOrAssign};
 use std::time::Duration;
 
-use discord_model::Token;
-
-use crate::command::UpdatePresence;
+use discord_model::{Intents, Token, UpdatePresence};
 
 /// 最初に接続する URL。`GET /gateway/bot` の結果を使うのが正式だが、これで繋がる。
 pub const DEFAULT_URL: &str = "wss://gateway.discord.gg";
@@ -98,139 +95,9 @@ impl Default for Timings {
     }
 }
 
-/// Gateway Intents: どの種類のイベントを受け取るか。
-///
-/// <https://discord.com/developers/docs/events/gateway#gateway-intents>
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub struct Intents(pub u64);
-
-impl Intents {
-    pub const GUILDS: Self = Self(1 << 0);
-    /// 特権 Intent (Developer Portal で有効にする必要がある)。
-    pub const GUILD_MEMBERS: Self = Self(1 << 1);
-    pub const GUILD_MODERATION: Self = Self(1 << 2);
-    pub const GUILD_EXPRESSIONS: Self = Self(1 << 3);
-    pub const GUILD_INTEGRATIONS: Self = Self(1 << 4);
-    pub const GUILD_WEBHOOKS: Self = Self(1 << 5);
-    pub const GUILD_INVITES: Self = Self(1 << 6);
-    pub const GUILD_VOICE_STATES: Self = Self(1 << 7);
-    /// 特権 Intent。
-    pub const GUILD_PRESENCES: Self = Self(1 << 8);
-    pub const GUILD_MESSAGES: Self = Self(1 << 9);
-    pub const GUILD_MESSAGE_REACTIONS: Self = Self(1 << 10);
-    pub const GUILD_MESSAGE_TYPING: Self = Self(1 << 11);
-    pub const DIRECT_MESSAGES: Self = Self(1 << 12);
-    pub const DIRECT_MESSAGE_REACTIONS: Self = Self(1 << 13);
-    pub const DIRECT_MESSAGE_TYPING: Self = Self(1 << 14);
-    /// 特権 Intent。メンション以外のメッセージの本文を読むのに必要。
-    pub const MESSAGE_CONTENT: Self = Self(1 << 15);
-    pub const GUILD_SCHEDULED_EVENTS: Self = Self(1 << 16);
-    pub const AUTO_MODERATION_CONFIGURATION: Self = Self(1 << 20);
-    pub const AUTO_MODERATION_EXECUTION: Self = Self(1 << 21);
-    pub const GUILD_MESSAGE_POLLS: Self = Self(1 << 24);
-    pub const DIRECT_MESSAGE_POLLS: Self = Self(1 << 25);
-
-    /// 特権 Intent (Developer Portal で有効にしないと 4014 で切られる)。
-    pub const PRIVILEGED: Self =
-        Self(Self::GUILD_MEMBERS.0 | Self::GUILD_PRESENCES.0 | Self::MESSAGE_CONTENT.0);
-
-    const NAMES: [(Self, &'static str); 21] = [
-        (Self::GUILDS, "GUILDS"),
-        (Self::GUILD_MEMBERS, "GUILD_MEMBERS"),
-        (Self::GUILD_MODERATION, "GUILD_MODERATION"),
-        (Self::GUILD_EXPRESSIONS, "GUILD_EXPRESSIONS"),
-        (Self::GUILD_INTEGRATIONS, "GUILD_INTEGRATIONS"),
-        (Self::GUILD_WEBHOOKS, "GUILD_WEBHOOKS"),
-        (Self::GUILD_INVITES, "GUILD_INVITES"),
-        (Self::GUILD_VOICE_STATES, "GUILD_VOICE_STATES"),
-        (Self::GUILD_PRESENCES, "GUILD_PRESENCES"),
-        (Self::GUILD_MESSAGES, "GUILD_MESSAGES"),
-        (Self::GUILD_MESSAGE_REACTIONS, "GUILD_MESSAGE_REACTIONS"),
-        (Self::GUILD_MESSAGE_TYPING, "GUILD_MESSAGE_TYPING"),
-        (Self::DIRECT_MESSAGES, "DIRECT_MESSAGES"),
-        (Self::DIRECT_MESSAGE_REACTIONS, "DIRECT_MESSAGE_REACTIONS"),
-        (Self::DIRECT_MESSAGE_TYPING, "DIRECT_MESSAGE_TYPING"),
-        (Self::MESSAGE_CONTENT, "MESSAGE_CONTENT"),
-        (Self::GUILD_SCHEDULED_EVENTS, "GUILD_SCHEDULED_EVENTS"),
-        (
-            Self::AUTO_MODERATION_CONFIGURATION,
-            "AUTO_MODERATION_CONFIGURATION",
-        ),
-        (Self::AUTO_MODERATION_EXECUTION, "AUTO_MODERATION_EXECUTION"),
-        (Self::GUILD_MESSAGE_POLLS, "GUILD_MESSAGE_POLLS"),
-        (Self::DIRECT_MESSAGE_POLLS, "DIRECT_MESSAGE_POLLS"),
-    ];
-
-    #[must_use]
-    pub const fn empty() -> Self {
-        Self(0)
-    }
-
-    #[must_use]
-    pub const fn contains(self, other: Self) -> bool {
-        self.0 & other.0 == other.0
-    }
-
-    /// 含まれている特権 Intent。
-    #[must_use]
-    pub const fn privileged(self) -> Self {
-        Self(self.0 & Self::PRIVILEGED.0)
-    }
-}
-
-impl fmt::Debug for Intents {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut set = f.debug_set();
-        let mut rest = self.0;
-        for (flag, name) in Self::NAMES {
-            if self.contains(flag) {
-                set.entry(&format_args!("{name}"));
-                rest &= !flag.0;
-            }
-        }
-        if rest != 0 {
-            set.entry(&format_args!("{rest:#x}"));
-        }
-        set.finish()
-    }
-}
-
-impl BitOr for Intents {
-    type Output = Self;
-
-    fn bitor(self, rhs: Self) -> Self {
-        Self(self.0 | rhs.0)
-    }
-}
-
-impl BitOrAssign for Intents {
-    fn bitor_assign(&mut self, rhs: Self) {
-        self.0 |= rhs.0;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn combines_intents() {
-        let i = Intents::GUILDS | Intents::GUILD_VOICE_STATES;
-        assert_eq!(i.0, 129);
-        assert!(i.contains(Intents::GUILDS));
-        assert!(!i.contains(Intents::MESSAGE_CONTENT));
-        assert_eq!(i.privileged(), Intents::empty());
-        assert_eq!(
-            (i | Intents::MESSAGE_CONTENT).privileged(),
-            Intents::MESSAGE_CONTENT
-        );
-    }
-
-    #[test]
-    fn debug_lists_names() {
-        let i = Intents::GUILDS | Intents::MESSAGE_CONTENT | Intents(1 << 40);
-        assert_eq!(format!("{i:?}"), "{GUILDS, MESSAGE_CONTENT, 0x10000000000}");
-    }
 
     #[test]
     fn debug_hides_token() {

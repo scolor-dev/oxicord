@@ -3,13 +3,19 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use discord_model::{Activity, ChannelId, GuildId, Status, UserId};
+use discord_model::{
+    GatewayCommand, GatewayVoiceStateUpdate, RequestChannelInfo, RequestGuildMembers,
+    RequestSoundboardSounds, UpdatePresence,
+};
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
-use crate::payload::opcode;
+/// op 4 の内容 (discord-model の [`GatewayVoiceStateUpdate`])。
+///
+/// REST のステージの状態を変える `discord_model::UpdateVoiceState` とは別物。
+pub type UpdateVoiceState = GatewayVoiceStateUpdate;
 
-/// Gateway に送るコマンド。
+/// Gateway に送るコマンド。中身の型は discord-model にある。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Command {
@@ -20,73 +26,24 @@ pub enum Command {
     UpdateVoiceState(UpdateVoiceState),
     /// op 8: サーバーのメンバーを要求する。結果は `GUILD_MEMBERS_CHUNK` で届く。
     RequestGuildMembers(RequestGuildMembers),
+    /// op 31: サーバーのサウンドボードの音を要求する。結果は `SOUNDBOARD_SOUNDS` で届く。
+    RequestSoundboardSounds(RequestSoundboardSounds),
+    /// op 43: チャンネルの一時的な情報 (ボイスチャンネルのステータスなど) を要求する。
+    /// 結果は `CHANNEL_INFO` で届く。
+    RequestChannelInfo(RequestChannelInfo),
 }
 
 impl Command {
     pub(crate) fn opcode(&self) -> u8 {
-        match self {
-            Command::UpdatePresence(_) => opcode::PRESENCE_UPDATE,
-            Command::UpdateVoiceState(_) => opcode::VOICE_STATE_UPDATE,
-            Command::RequestGuildMembers(_) => opcode::REQUEST_GUILD_MEMBERS,
-        }
+        let opcode = match self {
+            Command::UpdatePresence(_) => UpdatePresence::OPCODE,
+            Command::UpdateVoiceState(_) => UpdateVoiceState::OPCODE,
+            Command::RequestGuildMembers(_) => RequestGuildMembers::OPCODE,
+            Command::RequestSoundboardSounds(_) => RequestSoundboardSounds::OPCODE,
+            Command::RequestChannelInfo(_) => RequestChannelInfo::OPCODE,
+        };
+        opcode.value()
     }
-}
-
-/// op 3 の内容。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct UpdatePresence {
-    /// AFK になった時刻 (Unix ミリ秒)。AFK でなければ None。
-    pub since: Option<u64>,
-    pub activities: Vec<Activity>,
-    pub status: Status,
-    pub afk: bool,
-}
-
-impl UpdatePresence {
-    /// アクティビティなしで、ステータスだけを設定する。
-    #[must_use]
-    pub fn status(status: Status) -> Self {
-        Self {
-            since: None,
-            activities: Vec::new(),
-            status,
-            afk: false,
-        }
-    }
-
-    #[must_use]
-    pub fn activity(mut self, activity: Activity) -> Self {
-        self.activities.push(activity);
-        self
-    }
-}
-
-/// op 4 の内容。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct UpdateVoiceState {
-    pub guild_id: GuildId,
-    /// `None` で退出。
-    pub channel_id: Option<ChannelId>,
-    pub self_mute: bool,
-    pub self_deaf: bool,
-}
-
-/// op 8 の内容。`query` か `user_ids` のどちらかを指定する。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RequestGuildMembers {
-    pub guild_id: GuildId,
-    /// 名前の前方一致。空文字で全員 (`GUILD_MEMBERS` Intent が必要)。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub query: Option<String>,
-    /// `query` のときの最大数 (0 で無制限)。
-    pub limit: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub presences: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub user_ids: Option<Vec<UserId>>,
-    /// 返事 (`GUILD_MEMBERS_CHUNK`) と対応づけるための文字列 (32 バイトまで)。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub nonce: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -163,6 +120,7 @@ impl GatewayHandle {
 mod tests {
     use super::*;
     use crate::payload::encode;
+    use discord_model::{Activity, ChannelInfoField, GuildId, Status};
 
     #[test]
     fn encodes_voice_state_update() {
@@ -202,6 +160,25 @@ mod tests {
         assert_eq!(
             encode(c.opcode(), &c).unwrap(),
             r#"{"op":8,"d":{"guild_id":"1","query":"","limit":0,"nonce":"n"}}"#
+        );
+    }
+
+    #[test]
+    fn encodes_soundboard_and_channel_info_requests() {
+        let c = Command::RequestSoundboardSounds(RequestSoundboardSounds {
+            guild_ids: vec![GuildId::new(1)],
+        });
+        assert_eq!(
+            encode(c.opcode(), &c).unwrap(),
+            r#"{"op":31,"d":{"guild_ids":["1"]}}"#
+        );
+        let c = Command::RequestChannelInfo(RequestChannelInfo {
+            guild_id: GuildId::new(1),
+            fields: vec![ChannelInfoField::Status, ChannelInfoField::VoiceStartTime],
+        });
+        assert_eq!(
+            encode(c.opcode(), &c).unwrap(),
+            r#"{"op":43,"d":{"guild_id":"1","fields":["status","voice_start_time"]}}"#
         );
     }
 }

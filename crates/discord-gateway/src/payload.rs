@@ -1,24 +1,27 @@
 //! Gateway でやり取りする JSON `{ op, d, s, t }`。
 
+use discord_model::{ConnectionProperties, Identify, Intents, Token, UpdatePresence};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
-use crate::command::UpdatePresence;
-use crate::config::Intents;
+pub(crate) use discord_model::{Hello, Resume};
 
+/// op コード。値は discord-model の [`Opcode`](discord_model::Opcode) から。
 pub(crate) mod opcode {
-    pub const DISPATCH: u8 = 0;
-    pub const HEARTBEAT: u8 = 1;
-    pub const IDENTIFY: u8 = 2;
-    pub const PRESENCE_UPDATE: u8 = 3;
-    pub const VOICE_STATE_UPDATE: u8 = 4;
-    pub const RESUME: u8 = 6;
-    pub const RECONNECT: u8 = 7;
-    pub const REQUEST_GUILD_MEMBERS: u8 = 8;
-    pub const INVALID_SESSION: u8 = 9;
-    pub const HELLO: u8 = 10;
-    pub const HEARTBEAT_ACK: u8 = 11;
+    use discord_model::Opcode;
+
+    pub const DISPATCH: u8 = Opcode::Dispatch.value();
+    pub const HEARTBEAT: u8 = Opcode::Heartbeat.value();
+    pub const IDENTIFY: u8 = Opcode::Identify.value();
+    // コマンドの op コードは discord-model の GatewayCommand::OPCODE を使う (これはテスト用)
+    #[cfg(test)]
+    pub const VOICE_STATE_UPDATE: u8 = Opcode::VoiceStateUpdate.value();
+    pub const RESUME: u8 = Opcode::Resume.value();
+    pub const RECONNECT: u8 = Opcode::Reconnect.value();
+    pub const INVALID_SESSION: u8 = Opcode::InvalidSession.value();
+    pub const HELLO: u8 = Opcode::Hello.value();
+    pub const HEARTBEAT_ACK: u8 = Opcode::HeartbeatAck.value();
 }
 
 /// 受信したペイロード。`d` は必要になるまで解析しない。
@@ -51,11 +54,6 @@ pub(crate) fn encode<T: Serialize>(op: u8, d: &T) -> serde_json::Result<String> 
     serde_json::to_string(&Outgoing { op, d })
 }
 
-#[derive(Debug, Deserialize)]
-pub(crate) struct Hello {
-    pub heartbeat_interval: u64,
-}
-
 /// READY のうち、Gateway が Resume に使う値だけ。公開用の Ready 型とは別に取り出すので、
 /// Ready 型が合わなくなっても Resume はできる。
 #[derive(Debug, Deserialize)]
@@ -64,42 +62,21 @@ pub(crate) struct ReadySession {
     pub resume_gateway_url: String,
 }
 
-#[derive(Serialize)]
-pub(crate) struct Identify<'a> {
-    pub token: &'a str,
-    pub intents: u64,
-    pub properties: Properties,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub presence: Option<&'a UpdatePresence>,
-}
-
-#[derive(Serialize)]
-pub(crate) struct Properties {
-    pub os: &'static str,
-    pub browser: &'static str,
-    pub device: &'static str,
-}
-
-impl<'a> Identify<'a> {
-    pub fn new(token: &'a str, intents: Intents, presence: Option<&'a UpdatePresence>) -> Self {
-        Self {
-            token,
-            intents: intents.0,
-            properties: Properties {
-                os: std::env::consts::OS,
-                browser: "rikka",
-                device: "rikka",
-            },
-            presence,
-        }
+/// Identify の中身。接続元の情報は OS と、ライブラリの名前 (rikka)。
+pub(crate) fn identify(
+    token: &Token,
+    intents: Intents,
+    presence: Option<&UpdatePresence>,
+) -> Identify {
+    let properties = ConnectionProperties {
+        os: std::env::consts::OS.to_owned(),
+        browser: "rikka".to_owned(),
+        device: "rikka".to_owned(),
+    };
+    Identify {
+        presence: presence.cloned(),
+        ..Identify::new(token.clone(), intents, properties)
     }
-}
-
-#[derive(Serialize)]
-pub(crate) struct Resume<'a> {
-    pub token: &'a str,
-    pub session_id: &'a str,
-    pub seq: u64,
 }
 
 #[cfg(test)]
@@ -133,7 +110,11 @@ mod tests {
 
     #[test]
     fn identify_omits_missing_presence() {
-        let text = encode(opcode::IDENTIFY, &Identify::new("t", Intents::GUILDS, None)).unwrap();
+        let text = encode(
+            opcode::IDENTIFY,
+            &identify(&Token::new("t"), Intents::GUILDS, None),
+        )
+        .unwrap();
         assert!(text.starts_with(r#"{"op":2,"d":{"token":"t","intents":1,"properties":"#));
         assert!(!text.contains("presence"));
     }

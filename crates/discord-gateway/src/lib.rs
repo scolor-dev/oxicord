@@ -65,13 +65,14 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 pub use channel::Events;
-pub use command::{
-    Command, GatewayHandle, HandleError, RequestGuildMembers, UpdatePresence, UpdateVoiceState,
+pub use command::{Command, GatewayHandle, HandleError, UpdateVoiceState};
+pub use config::{DEFAULT_URL, GatewayConfig};
+// コマンドの中身・プレゼンス・Intents の型は discord-model にある (受信や REST でも使い、
+// 公式ドキュメントとの突き合わせもそこでする)。コマンドと一緒に使うので、ここからも使えるようにしておく
+pub use discord_model::{
+    Activity, ActivityKind, Intents, RequestChannelInfo, RequestGuildMembers,
+    RequestSoundboardSounds, Status, UpdatePresence,
 };
-// プレゼンスの型は受信 (PRESENCE_UPDATE など) でも使うので discord-model にある。
-// UpdatePresence と一緒に使うので、ここからも使えるようにしておく
-pub use config::{DEFAULT_URL, GatewayConfig, Intents};
-pub use discord_model::{Activity, ActivityKind, Status};
 pub use error::Error;
 pub use event::{Disconnected, Dispatch, Event};
 

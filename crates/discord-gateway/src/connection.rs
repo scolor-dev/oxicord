@@ -31,7 +31,7 @@ use crate::config::GatewayConfig;
 use crate::error::{ConnectionError, Error};
 use crate::event::{Disconnected, Dispatch, Event};
 use crate::heartbeat::{Heartbeat, jitter};
-use crate::payload::{self, Hello, Identify, Incoming, ReadySession, Resume, opcode};
+use crate::payload::{self, Hello, Incoming, ReadySession, Resume, opcode};
 use crate::ratelimit::RateLimiter;
 use crate::session::Session;
 
@@ -389,13 +389,13 @@ impl Runner {
     }
 
     async fn authenticate(&mut self, sink: &mut Sink) -> Result<(), ConnectionError> {
-        let token = self.config.token.expose();
+        let token = &self.config.token;
         let text = match (&self.session.id, self.session.seq) {
             (Some(session_id), Some(seq)) => {
                 tracing::info!("resuming session");
                 let resume = Resume {
-                    token,
-                    session_id,
+                    token: token.clone(),
+                    session_id: session_id.clone(),
                     seq,
                 };
                 payload::encode(opcode::RESUME, &resume)?
@@ -405,7 +405,7 @@ impl Runner {
                 self.session.clear();
                 self.last_identify = Some(Instant::now());
                 let identify =
-                    Identify::new(token, self.config.intents, self.config.presence.as_ref());
+                    payload::identify(token, self.config.intents, self.config.presence.as_ref());
                 payload::encode(opcode::IDENTIFY, &identify)?
             }
         };

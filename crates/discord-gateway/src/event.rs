@@ -1,10 +1,11 @@
 //! 受信イベント。
 //!
 //! 接続まわり (Ready / Resumed / Disconnected) にだけ型を付け、それ以外の Dispatch は
-//! 生の JSON のまま [`Dispatch`] で渡す。必要な側が [`Dispatch::decode`] で
-//! discord-model の型にする (使わないイベントは解析しない)。
+//! 生の JSON のまま [`Dispatch`] で渡す。必要な側が [`Dispatch::event`] (イベント名で
+//! 型を選ぶ) か [`Dispatch::decode`] (型を指定する) で discord-model の型にする
+//! (使わないイベントは解析しない)。
 
-use discord_model::Ready;
+use discord_model::{DispatchEvent, Ready};
 use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
 
@@ -47,6 +48,12 @@ impl Dispatch {
         Self { name, seq, data }
     }
 
+    /// イベント名で型を選んで、中身を読む。知らないイベント名なら
+    /// [`DispatchEvent::Unknown`]。
+    pub fn event(&self) -> serde_json::Result<DispatchEvent> {
+        DispatchEvent::from_json(&self.name, self.data.get())
+    }
+
     /// 中身を型にする。
     pub fn decode<T: DeserializeOwned>(&self) -> serde_json::Result<T> {
         serde_json::from_str(self.data.get())
@@ -78,5 +85,18 @@ mod tests {
         );
         assert_eq!(d.raw(), r#"{"user_id":"5"}"#);
         assert!(d.decode::<Vec<u8>>().is_err());
+    }
+
+    #[test]
+    fn decodes_dispatch_by_name() {
+        let raw = RawValue::from_string(
+            r#"{"channel_id":"1","user_id":"5","timestamp":1700000000}"#.into(),
+        )
+        .unwrap();
+        let d = Dispatch::new("TYPING_START".into(), 3, raw);
+        let DispatchEvent::TypingStart(typing) = d.event().unwrap() else {
+            panic!("not typing start");
+        };
+        assert_eq!(typing.user_id, discord_model::UserId::new(5));
     }
 }
