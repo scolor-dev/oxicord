@@ -3,6 +3,7 @@
 mod application;
 mod core;
 mod guild_admin;
+mod guild_event;
 mod interaction;
 mod message;
 
@@ -14,4 +15,5 @@ pub fn register(r: &mut Registry) {
     interaction::register(r);
     application::register(r);
     guild_admin::register(r);
+    guild_event::register(r);
 }

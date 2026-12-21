@@ -231,3 +231,29 @@ pub use welcome::{
 pub use widget::{
     GetGuildWidget, GetGuildWidgetPng, GetGuildWidgetSettings, UpdateGuildWidgetSettings,
 };
+
+// guild_event
+mod invites;
+mod scheduled_events;
+mod soundboard;
+mod stage_instances;
+pub use invites::{
+    AddInviteTargetUser, BulkAddInviteTargetUsers, BulkRemoveInviteTargetUsers,
+    CreateChannelInvite, CreateLinkedLobbyGuildInviteForSelf, CreateLinkedLobbyGuildInviteForUser,
+    GetInviteTargetUsers, GetInviteTargetUsersJobStatus, InviteResolve, InviteRevoke,
+    ListChannelInvites, ListGuildInvites, RemoveInviteTargetUser, UpdateInviteTargetUsers,
+};
+pub use scheduled_events::{
+    CountGuildScheduledEventUsers, CreateGuildScheduledEvent, CreateGuildScheduledEventException,
+    DeleteGuildScheduledEvent, DeleteGuildScheduledEventException, GetGuildScheduledEvent,
+    ListGuildScheduledEventExceptionUsers, ListGuildScheduledEventUsers, ListGuildScheduledEvents,
+    UpdateGuildScheduledEvent, UpdateGuildScheduledEventException,
+};
+pub use soundboard::{
+    CreateGuildSoundboardSound, DeleteGuildSoundboardSound, GetGuildSoundboardSound,
+    GetSoundboardDefaultSounds, ListGuildSoundboardSounds, SendSoundboardSound,
+    UpdateGuildSoundboardSound,
+};
+pub use stage_instances::{
+    CreateStageInstance, DeleteStageInstance, GetStageInstance, UpdateStageInstance,
+};
