@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use discord::endpoints::GetCurrentUser;
+use discord::endpoints::GetMyUser;
 use discord::{Event, Intents};
 
 #[tokio::main]
@@ -21,7 +21,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         task,
     } = discord::builder(token).intents(intents).start().await?;
 
-    let me = discord.rest().send(&GetCurrentUser).await?;
+    let me = discord.rest().send(&GetMyUser).await?;
     println!("rest: {} (id {})", me.display_name(), me.id);
 
     let watch = async {

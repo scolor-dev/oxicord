@@ -28,7 +28,7 @@
 //! # 使い方
 //! ```no_run
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
-//! use discord::{Event, Intents, endpoints::GetCurrentUser};
+//! use discord::{Event, Intents, endpoints::GetMyUser};
 //!
 //! let discord::Bot { discord, mut events, task } = discord::builder("token")
 //!     .intents(Intents::GUILDS | Intents::GUILD_MESSAGES)
@@ -37,7 +37,7 @@
 //!
 //! while let Some(event) = events.recv().await {
 //!     if let Event::Ready(ready) = event {
-//!         let me = discord.rest().send(&GetCurrentUser).await?;
+//!         let me = discord.rest().send(&GetMyUser).await?;
 //!         println!("{} / {}", ready.user.username, me.id);
 //!         discord.shutdown();
 //!     }
@@ -50,7 +50,7 @@ use std::time::Duration;
 
 use discord_gateway::{Gateway, GatewayConfig};
 use discord_model::Token;
-use discord_rest::endpoints::GetGatewayBot;
+use discord_rest::endpoints::GetBotGateway;
 use tokio::task::JoinHandle;
 
 pub use discord_gateway::{
@@ -125,7 +125,7 @@ impl Builder {
             other => StartError::Build(other),
         })?;
 
-        let info = rest.send(&GetGatewayBot).await.map_err(|e| {
+        let info = rest.send(&GetBotGateway).await.map_err(|e| {
             if e.is_unauthorized() {
                 StartError::InvalidToken
             } else {
