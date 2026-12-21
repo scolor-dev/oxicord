@@ -7,7 +7,8 @@ use reqwest::StatusCode;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
 
 use crate::ratelimit::RateLimiter;
-use crate::{Auth, Body, Error, Request, Route};
+use crate::request::percent_encode;
+use crate::{Auth, Body, Error, FromResponse, Query, Request, Route};
 
 const API_BASE: &str = "https://discord.com/api/v10";
 const USER_AGENT: &str = concat!(
@@ -15,6 +16,8 @@ const USER_AGENT: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     ")"
 );
+/// 監査ログに残す理由のヘッダ。
+const AUDIT_LOG_REASON: &str = "x-audit-log-reason";
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// 429 を受けたときに再試行する回数。
 const MAX_RATE_LIMIT_RETRIES: u32 = 3;
@@ -97,28 +100,111 @@ impl Rest {
     /// リクエストを 1 件送る。レート制限を守り、429 や一時的なエラーは再試行する。
     pub async fn send<R: Request>(&self, request: &R) -> Result<R::Response, Error> {
         let route = request.route();
-        let body = request.body().map_err(|source| Error::Encode {
-            route: route.template,
+        let template = route.template;
+        let encode = |source| Error::Encode {
+            route: template,
             source,
-        })?;
-        let bytes = self.execute(&route, request.auth(), &body).await?;
-        // 204 などの本文なしは null として読む (Response = () のため)
-        let bytes: &[u8] = if bytes.is_empty() { b"null" } else { &bytes };
-        serde_json::from_slice(bytes).map_err(|source| Error::Decode {
-            route: route.template,
-            source,
+        };
+        let body = request.body().map_err(encode)?;
+        let mut query = Query::default();
+        request.query(&mut query);
+        let query = query.into_result().map_err(encode)?;
+        let outgoing = self.prepare(
+            &route,
+            &query,
+            request.auth(),
+            request.audit_log_reason(),
+            body,
+        )?;
+
+        let res = self.execute(&outgoing).await?;
+        let content_type = res
+            .headers
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        R::Response::from_response(content_type.as_deref(), res.body).map_err(|source| {
+            Error::Decode {
+                route: template,
+                source,
+            }
         })
     }
 
-    /// 送って、成功したときの本文を返す。エンドポイントの型によらない部分
+    /// 送るものを、エンドポイントの型によらない形にまとめる。
+    fn prepare<'a>(
+        &self,
+        route: &'a Route,
+        query: &Query,
+        auth: Auth<'_>,
+        reason: Option<&str>,
+        body: Body,
+    ) -> Result<Outgoing<'a>, Error> {
+        let mut url = format!("{}{}", self.inner.base, route.path);
+        if !query.is_empty() {
+            url.push('?');
+            url += &query.encode();
+        }
+
+        let invalid = |name| Error::InvalidHeader {
+            route: route.template,
+            name,
+        };
+        let authorization = match auth {
+            Auth::Bot => Some(self.inner.authorization.clone()),
+            Auth::None => None,
+            Auth::Bearer(token) => {
+                let mut value = HeaderValue::from_str(&format!("Bearer {}", token.expose()))
+                    .map_err(|_| invalid("authorization"))?;
+                value.set_sensitive(true);
+                Some(value)
+            }
+        };
+        let reason = reason
+            .map(|r| HeaderValue::from_str(&percent_encode(r)))
+            .transpose()
+            .map_err(|_| invalid(AUDIT_LOG_REASON))?;
+        let (content_type, body) = match body {
+            Body::Empty => (None, None),
+            Body::Json(bytes) => (
+                Some(HeaderValue::from_static("application/json")),
+                Some(bytes),
+            ),
+            Body::Multipart(form) => {
+                let (bytes, content_type) = form.encode();
+                let content_type =
+                    HeaderValue::from_str(&content_type).map_err(|_| invalid("content-type"))?;
+                (Some(content_type), Some(bytes))
+            }
+        };
+
+        Ok(Outgoing {
+            route,
+            url,
+            global: auth == Auth::Bot,
+            authorization,
+            reason,
+            content_type,
+            body,
+        })
+    }
+
+    /// 送って、成功したときのレスポンスを返す。エンドポイントの型によらない部分
     /// (エンドポイントごとに同じものが作られないよう、generic にしない)。
-    async fn execute(&self, route: &Route, auth: Auth, body: &Body) -> Result<Vec<u8>, Error> {
+    async fn execute(&self, outgoing: &Outgoing<'_>) -> Result<Response, Error> {
+        let route = outgoing.route;
         let template = route.template;
+        // レート制限は、bot のトークンのときだけグローバルの制限を数える
+        let auth = if outgoing.global {
+            Auth::Bot
+        } else {
+            Auth::None
+        };
         let mut rate_limit_retries = 0;
         let mut transient_retries = 0;
         loop {
             let permit = self.inner.limiter.acquire(route, auth).await?;
-            let result = self.attempt(route, auth, body).await;
+            let result = self.attempt(outgoing).await;
 
             let (outcome, retry_after) = match &result {
                 Ok(res) => (
@@ -163,7 +249,7 @@ impl Rest {
             }
 
             return match (outcome, result) {
-                (Outcome::Success, Ok(res)) => Ok(res.body),
+                (Outcome::Success, Ok(res)) => Ok(res),
                 (Outcome::RetryRateLimited, _) => Err(Error::RateLimited {
                     route: template,
                     retry_after: retry_after.unwrap_or_default(),
@@ -175,23 +261,21 @@ impl Rest {
     }
 
     /// 1 回だけ送り、本文まで読む。
-    async fn attempt(
-        &self,
-        route: &Route,
-        auth: Auth,
-        body: &Body,
-    ) -> Result<Response, reqwest::Error> {
-        let mut req = self.inner.http.request(
-            route.method.clone(),
-            format!("{}{}", self.inner.base, route.path),
-        );
-        if auth == Auth::Bot {
-            req = req.header(AUTHORIZATION, self.inner.authorization.clone());
+    async fn attempt(&self, outgoing: &Outgoing<'_>) -> Result<Response, reqwest::Error> {
+        let mut req = self
+            .inner
+            .http
+            .request(outgoing.route.method.clone(), &outgoing.url);
+        if let Some(value) = &outgoing.authorization {
+            req = req.header(AUTHORIZATION, value.clone());
         }
-        if let Body::Json(bytes) = body {
+        if let Some(value) = &outgoing.reason {
+            req = req.header(AUDIT_LOG_REASON, value.clone());
+        }
+        if let (Some(content_type), Some(body)) = (&outgoing.content_type, &outgoing.body) {
             req = req
-                .header(CONTENT_TYPE, "application/json")
-                .body(bytes.clone());
+                .header(CONTENT_TYPE, content_type.clone())
+                .body(body.clone());
         }
 
         // reqwest のエラーは URL を含み、URL には interaction token が入ることがある
@@ -209,6 +293,19 @@ impl Rest {
             body,
         })
     }
+}
+
+/// 送るもの。再試行のたびに同じものを送る。
+struct Outgoing<'a> {
+    route: &'a Route,
+    /// クエリまで含めた URL。token を含むことがあるので外に出さない。
+    url: String,
+    /// bot のトークンで送る (グローバルのレート制限を数える) か。
+    global: bool,
+    authorization: Option<HeaderValue>,
+    reason: Option<HeaderValue>,
+    content_type: Option<HeaderValue>,
+    body: Option<Vec<u8>>,
 }
 
 struct Response {

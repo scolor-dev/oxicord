@@ -1,42 +1,76 @@
 //! エンドポイントの定義。1 エンドポイント = 1 構造体。
 //!
-//! # 足し方
-//! 1. Discord の API のまとまりごとのファイル (`channels.rs` など) に、パスの ID や
-//!    送る中身を持つ構造体を書き、[`crate::Request`] を実装する。
-//!    - `Response`: 成功したときに返ってくる型。本文がない (204) なら `()`。
-//!    - `route`: `route!` で、メソッドとパスの形 (template) を 1 回だけ書く。
-//!      `{...}` に入れる値は名前付きで渡す。主要パラメータ (`{channel_id}` /
-//!      `{guild_id}` / `{webhook_id}` / `{webhook_token}` / `{interaction_id}` /
-//!      `{interaction_token}`) は template から自動で決まる。
-//!    - `body`: 本文があるときだけ。[`crate::Body::json`] を返す。
-//!    - `auth`: URL の token で認証するもの (interaction への返答や followup) は
-//!      [`crate::Auth::None`]。
-//! 2. ここで `pub use` する。
+//! Discord の公式仕様 (rikka/spec/discord-openapi.json) のすべての操作を、ここに置くか、
+//! 置かない理由を書くか、未着手として書く (`tests/endpoints` が確かめる)。
 //!
-//! 送信・レート制限・エラー処理 ([`crate::Rest::send`]) には手を入れない。
+//! # 構造体の書き方
+//! - 名前は仕様の `operationId` を Rust の書き方にしたもの (`get_guild` → `GetGuild`)。
+//! - doc comment は `` `METHOD /path`: 説明 ``。
+//! - 項目はすべて `pub` (直接書いても、書き換えてもよい)。
+//!   - パスの値 (`guild_id` など) は仕様のパラメータと同じ名前。
+//!   - 本文は discord-model の型をそのまま `body` に持つ (項目を写さない)。
+//!   - 任意のクエリは仕様と同じ名前の `Option` の項目。
+//!   - 監査ログの理由は `reason`。
+//!   - `OAuth2` のアクセストークンでしか呼べないものは `token`。
+//! - 必須のもの (パスの値・本文・必須のクエリ・`token`) は `new` で受け取る。
+//!   任意のもの (クエリ・監査ログの理由) は、項目と同じ名前のメソッドで足す。
+//!   受け取るものがなければ、項目のない構造体 (`GetMyUser`) にする。
 //!
 //! ```ignore
-//! /// `POST /channels/{channel_id}/messages`: メッセージを送る。
-//! pub struct CreateMessage<'a> {
-//!     pub channel_id: ChannelId,
-//!     pub content: &'a str,
-//! }
-//!
-//! impl Request for CreateMessage<'_> {
-//!     type Response = Message;
-//!
-//!     fn route(&self) -> Route {
-//!         route!(POST "/channels/{channel_id}/messages", channel_id = self.channel_id)
-//!     }
-//!
-//!     fn body(&self) -> Result<Body, serde_json::Error> {
-//!         Body::json(&serde_json::json!({ "content": self.content }))
-//!     }
-//! }
+//! GetGuild::new(guild_id).with_counts(true)
+//! UpdateGuildMember::new(guild_id, user_id, body).reason("荒らし")
 //! ```
+//!
+//! # 足し方
+//! 1. API のまとまりごとのファイル (`channels.rs` など) に構造体を書き、
+//!    [`crate::Request`] を実装する。
+//!    - `Response`: 成功したときに返ってくる型。本文がない (204) なら `()`、
+//!      本文がないこともある (200 と 204) なら `Option<T>`、JSON でないなら
+//!      [`crate::RawResponse`]。
+//!    - `route`: `route!` で、メソッドとパスの形 (template) を 1 回だけ書く。
+//!      template は仕様のパスと同じ文字列にする。主要パラメータ (`{channel_id}` /
+//!      `{guild_id}` / `{webhook_id}` / `{webhook_token}` / `{interaction_id}` /
+//!      `{interaction_token}`) は template から自動で決まる。
+//!    - `query`: クエリがあるときだけ。[`crate::Query::push`] に仕様と同じ名前で渡す。
+//!    - `body`: 本文があるときだけ。[`crate::Body::json`]、ファイルも送れるものは
+//!      [`crate::Body::json_with_files`]、JSON を使わない multipart は [`crate::Form`]。
+//!    - `auth`: URL の token で認証するもの (Webhook や interaction への返答) は
+//!      [`crate::Auth::None`]、`OAuth2` だけのものは [`crate::Auth::Bearer`]。
+//!      bot と `OAuth2` のどちらでも使えるものは既定 (bot) のまま
+//!      (ユーザーとして呼ぶときは使う側が [`crate::Bearer`] で包む)。
+//!    - `audit_log_reason`: 公式ドキュメントが `X-Audit-Log-Reason` に対応すると
+//!      書いているものだけ。`audit_log_reason!` で `reason` メソッドも作る。
+//! 2. ここで `pub use` する。
+//! 3. `tests/endpoints/domains/<分野>.rs` に登録し、`tests/endpoints/pending/<分野>.txt`
+//!    から消す。
+//!
+//! 送信・レート制限・エラー処理 ([`crate::Rest::send`]) には手を入れない。
+
+/// 任意のクエリを足すメソッドを作る (項目と同じ名前。`Option` の項目に値を入れる)。
+macro_rules! query_setters {
+    ($ty:ty { $($field:ident: $value:ty),* $(,)? }) => {
+        impl $ty {
+            $(
+                #[must_use]
+                pub fn $field(mut self, value: $value) -> Self {
+                    self.$field = Some(value);
+                    self
+                }
+            )*
+        }
+    };
+}
 
 mod gateway;
 mod users;
 
-pub use gateway::GetGatewayBot;
-pub use users::GetCurrentUser;
+pub use gateway::{GetBotGateway, GetGateway};
+pub use users::{
+    CreateDm, GetMyGuildMember, GetMyUser, GetUser, LeaveGuild, ListMyConnections, ListMyGuilds,
+    UpdateMyUser,
+};
+
+/// 古い名前。[`GetBotGateway`] を使う (窓口を新しい名前にしたら消す)。
+pub use gateway::GetBotGateway as GetGatewayBot;
+/// 古い名前。[`GetMyUser`] を使う (窓口を新しい名前にしたら消す)。
+pub use users::GetMyUser as GetCurrentUser;

@@ -1,7 +1,9 @@
 //! Discord の REST API (HTTP)。
 //!
 //! # 責務
-//! - 認証付きのリクエストと、レスポンスの型付け。
+//! - 認証付きのリクエスト (bot のトークン・ユーザーのアクセストークン・URL の token) と、
+//!   レスポンスの型付け。クエリ、監査ログの理由 (`X-Audit-Log-Reason`)、ファイルの送信
+//!   (`multipart/form-data`)、JSON でない応答 (画像など) も扱う。
 //! - レート制限 (bucket ごと・グローバル) を守り、429 を受けたら待って再試行する。
 //! - エンドポイントごとの定義 (アプリケーションコマンドの登録、メッセージの送受信、
 //!   interaction への応答・followup、チャンネル一覧など)。
@@ -14,25 +16,36 @@
 //! # 使い方
 //! ```no_run
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
-//! use discord_rest::{Rest, endpoints::GetCurrentUser};
+//! use discord_rest::{Bearer, Rest};
+//! use discord_rest::endpoints::{GetMyUser, ListMyGuilds};
 //!
 //! let rest = Rest::new("token")?;
-//! let me = rest.send(&GetCurrentUser).await?;
+//! let me = rest.send(&GetMyUser).await?;
+//!
+//! // 任意のクエリはメソッドで足す
+//! let guilds = rest.send(&ListMyGuilds::new().limit(10)).await?;
+//!
+//! // OAuth2 のアクセストークンで、ユーザーとして呼ぶ
+//! let user = rest.send(&Bearer::new(GetMyUser, "access-token")).await?;
 //! # Ok(()) }
 //! ```
 
+mod body;
 mod client;
 pub mod endpoints;
 mod error;
 mod ratelimit;
 mod request;
+mod response;
 mod route;
 #[cfg(test)]
 mod tests;
 
+pub use body::{Body, File, Form, Part};
 pub use client::{BuildError, Rest};
 pub use error::Error;
-pub use request::{Auth, Body, Request};
+pub use request::{Auth, Bearer, BearerToken, Query, Request};
+pub use response::{FromResponse, RawResponse};
 pub use route::Route;
 
 // Route と Error が使う HTTP の型。使う側が reqwest に直接依存しなくて済むように出す

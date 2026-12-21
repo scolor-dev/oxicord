@@ -50,6 +50,13 @@ pub enum Error {
         source: serde_json::Error,
     },
 
+    /// ヘッダに入れられない文字を含んでいた (改行を含むアクセストークンなど)。
+    #[error("{route}: the value of the {name} header contains invalid characters")]
+    InvalidHeader {
+        route: &'static str,
+        name: &'static str,
+    },
+
     /// 成功したが、返ってきた本文を期待した型にできなかった。
     #[error("{route}: failed to decode response")]
     Decode {

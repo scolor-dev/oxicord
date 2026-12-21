@@ -1,12 +1,29 @@
+use discord_model::{Gateway, GatewayBot};
+
 use crate::route::route;
-use crate::{Request, Route};
-use discord_model::GatewayBot;
+use crate::{Auth, Request, Route};
 
-/// `GET /gateway/bot`: Gateway の接続先と、Identify の残り回数。
+/// `GET /gateway`: Gateway の接続先。認証は要らない。
 #[derive(Debug, Clone, Copy)]
-pub struct GetGatewayBot;
+pub struct GetGateway;
 
-impl Request for GetGatewayBot {
+impl Request for GetGateway {
+    type Response = Gateway;
+
+    fn route(&self) -> Route {
+        route!(GET "/gateway")
+    }
+
+    fn auth(&self) -> Auth<'_> {
+        Auth::None
+    }
+}
+
+/// `GET /gateway/bot`: Gateway の接続先と、推奨のシャード数・Identify の残り回数。
+#[derive(Debug, Clone, Copy)]
+pub struct GetBotGateway;
+
+impl Request for GetBotGateway {
     type Response = GatewayBot;
 
     fn route(&self) -> Route {

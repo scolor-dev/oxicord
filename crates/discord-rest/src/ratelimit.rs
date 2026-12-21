@@ -247,7 +247,7 @@ pub(crate) struct Permit<'a> {
 }
 
 impl RateLimiter {
-    pub(crate) async fn acquire(&self, route: &Route, auth: Auth) -> Result<Permit<'_>, Error> {
+    pub(crate) async fn acquire(&self, route: &Route, auth: Auth<'_>) -> Result<Permit<'_>, Error> {
         self.state()
             .invalid
             .check(Instant::now())

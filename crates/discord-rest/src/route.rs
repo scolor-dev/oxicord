@@ -79,6 +79,12 @@ impl Route {
         self.template
     }
 
+    /// 実際に叩くパス。token を含むことがあるので、ログやエラーには出さない。
+    #[must_use]
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
     /// bucket がまだ分からないときに使う区分。
     pub(crate) fn key(&self) -> String {
         format!("{} {} {}", self.method, self.template, self.major)

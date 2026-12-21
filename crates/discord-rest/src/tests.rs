@@ -43,7 +43,7 @@ impl Reply {
 /// 決めた応答を順に 1 件ずつ返す偽サーバー。返し終わったら閉じる (以降の接続は拒否される)。
 struct Server {
     base: String,
-    task: JoinHandle<Vec<String>>,
+    task: JoinHandle<Vec<(String, Vec<u8>)>>,
 }
 
 impl Server {
@@ -66,13 +66,22 @@ impl Server {
         Self { base, task }
     }
 
-    /// 届いたリクエスト (先頭行とヘッダ) を、届いた順に返す。
+    /// 届いたリクエスト (先頭行とヘッダ。小文字にしたもの) を、届いた順に返す。
     async fn requests(self) -> Vec<String> {
+        self.requests_with_bodies()
+            .await
+            .into_iter()
+            .map(|(head, _)| head)
+            .collect()
+    }
+
+    /// 届いたリクエストの、先頭行とヘッダ (小文字にしたもの) と本文。
+    async fn requests_with_bodies(self) -> Vec<(String, Vec<u8>)> {
         timeout(WAIT, self.task).await.unwrap().unwrap()
     }
 }
 
-async fn read_request(tcp: &mut TcpStream) -> String {
+async fn read_request(tcp: &mut TcpStream) -> (String, Vec<u8>) {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 1024];
     let head_end = loop {
@@ -93,7 +102,7 @@ async fn read_request(tcp: &mut TcpStream) -> String {
         assert!(n > 0, "connection closed before the body ended");
         buf.extend_from_slice(&chunk[..n]);
     }
-    head
+    (head, buf[head_end..head_end + length].to_vec())
 }
 
 async fn write_reply(tcp: &mut TcpStream, reply: Reply) {
@@ -171,7 +180,7 @@ impl Request for ExecuteWebhook {
         )
     }
 
-    fn auth(&self) -> Auth {
+    fn auth(&self) -> Auth<'_> {
         Auth::None
     }
 }
@@ -407,4 +416,173 @@ async fn errors_never_contain_the_token_or_url() {
         }
     }
     assert!(!format!("{rest:?}").contains(TOKEN));
+}
+
+/// クエリ・監査ログの理由・ユーザーのアクセストークンを付けるリクエスト。
+struct Search {
+    token: BearerToken,
+}
+
+impl Request for Search {
+    type Response = Value;
+
+    fn route(&self) -> Route {
+        route!(GET "/test")
+    }
+
+    fn query(&self, query: &mut Query) {
+        query.push("with_counts", &Some(true));
+        query.push("limit", &None::<u32>);
+        query.push("id", &[1, 2]);
+        query.push("q", "a b");
+    }
+
+    fn auth(&self) -> Auth<'_> {
+        Auth::Bearer(&self.token)
+    }
+
+    fn audit_log_reason(&self) -> Option<&str> {
+        Some("荒らし対策 / spam")
+    }
+}
+
+const USER_TOKEN: &str = "secret-user-token";
+
+#[tokio::test]
+async fn sends_query_audit_log_reason_and_bearer_token() {
+    let server = Server::start(vec![reply("200 OK", "{}")]).await;
+    let request = Search {
+        token: BearerToken::new(USER_TOKEN),
+    };
+    send(&rest(&server.base), &request).await.unwrap();
+
+    let requests = server.requests().await;
+    let head = &requests[0];
+    assert!(
+        head.starts_with("get /test?with_counts=true&id=1&id=2&q=a%20b http/1.1"),
+        "{head}"
+    );
+    // UTF-8 を URL エンコードして送る (ヘッダは小文字にしてある)
+    assert!(
+        head.contains(
+            "x-audit-log-reason: %e8%8d%92%e3%82%89%e3%81%97%e5%af%be%e7%ad%96%20%2f%20spam\r\n"
+        ),
+        "{head}"
+    );
+    assert!(
+        head.contains(&format!("authorization: bearer {USER_TOKEN}")),
+        "{head}"
+    );
+    assert!(!head.contains(TOKEN), "{head}");
+}
+
+#[tokio::test]
+async fn rejects_tokens_that_cannot_be_sent_in_a_header() {
+    let server = Server::start(Vec::new()).await;
+    let request = Search {
+        token: BearerToken::new("a\nb"),
+    };
+    let err = send(&rest(&server.base), &request).await.unwrap_err();
+    assert!(
+        matches!(
+            err,
+            Error::InvalidHeader {
+                name: "authorization",
+                ..
+            }
+        ),
+        "{err:?}"
+    );
+    assert!(!format!("{err} {err:?}").contains("a\nb"));
+    assert!(server.requests().await.is_empty());
+}
+
+/// ファイルを付けて送る。
+struct Upload;
+
+impl Request for Upload {
+    type Response = Value;
+
+    fn route(&self) -> Route {
+        route!(POST "/test")
+    }
+
+    fn body(&self) -> Result<Body, serde_json::Error> {
+        let files = [File::new("a.txt", b"hello".to_vec()).with_content_type("text/plain")];
+        Body::json_with_files(&json!({"content": "hi"}), &files)
+    }
+}
+
+#[tokio::test]
+async fn sends_files_as_multipart() {
+    let server = Server::start(vec![reply("200 OK", "{}")]).await;
+    send(&rest(&server.base), &Upload).await.unwrap();
+
+    let (head, body) = server.requests_with_bodies().await.remove(0);
+    let boundary = head
+        .lines()
+        .find_map(|l| l.strip_prefix("content-type: multipart/form-data; boundary="))
+        .expect("multipart content type")
+        .trim()
+        .to_owned();
+    let body = String::from_utf8(body).unwrap();
+    let expected = format!(
+        "--{boundary}\r\n\
+         Content-Disposition: form-data; name=\"payload_json\"\r\n\
+         Content-Type: application/json\r\n\r\n\
+         {{\"content\":\"hi\"}}\r\n\
+         --{boundary}\r\n\
+         Content-Disposition: form-data; name=\"files[0]\"; filename=\"a.txt\"\r\n\
+         Content-Type: text/plain\r\n\r\n\
+         hello\r\n\
+         --{boundary}--\r\n"
+    );
+    assert_eq!(body, expected);
+}
+
+/// 画像を受け取る。
+struct Image;
+
+impl Request for Image {
+    type Response = RawResponse;
+
+    fn route(&self) -> Route {
+        route!(GET "/test.png")
+    }
+}
+
+#[tokio::test]
+async fn reads_non_json_responses_as_bytes() {
+    let server = Server::start(vec![
+        reply("200 OK", "PNG-DATA").header("content-type", "image/png"),
+    ])
+    .await;
+    let image = send(&rest(&server.base), &Image).await.unwrap();
+    assert_eq!(image.content_type.as_deref(), Some("image/png"));
+    assert_eq!(image.bytes, b"PNG-DATA");
+    assert!(!format!("{image:?}").contains("PNG-DATA"));
+    server.requests().await;
+}
+
+#[tokio::test]
+async fn reads_optional_bodies() {
+    struct Maybe;
+
+    impl Request for Maybe {
+        type Response = Option<Value>;
+
+        fn route(&self) -> Route {
+            route!(PUT "/test")
+        }
+    }
+
+    let server = Server::start(vec![
+        reply("201 Created", r#"{"id":"1"}"#),
+        reply("204 No Content", ""),
+    ])
+    .await;
+    let rest = rest(&server.base);
+    assert_eq!(send(&rest, &Maybe).await.unwrap(), Some(json!({"id": "1"})));
+    assert_eq!(send(&rest, &Maybe).await.unwrap(), None);
+    server.requests().await;
 }
