@@ -501,6 +501,64 @@ pub struct CreatePrivateChannel {
     pub nicks: Option<BTreeMap<UserId, String>>,
 }
 
+/// 権限の上書きを作る・変える (`PUT /channels/{id}/permissions/{overwrite_id}`)。
+///
+/// 対象 (ロールかユーザー) の ID はパスに入れる。`allow` / `deny` を省くと 0 になる。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct EditChannelPermissions {
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub kind: Option<PermissionOverwriteType>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allow: Option<Permissions>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deny: Option<Permissions>,
+}
+
+/// サーバーのチャンネルの並び順を変える (`PATCH /guilds/{id}/channels` の配列の要素)。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelPosition {
+    pub id: ChannelId,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<i32>,
+    /// 親のカテゴリ。null でカテゴリの外に出す。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub parent_id: Nullable<ChannelId>,
+    /// カテゴリを移すとき、カテゴリの権限に合わせるか。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lock_permissions: Option<bool>,
+}
+
+/// グループ DM にユーザーを入れる (`PUT /channels/{id}/recipients/{user_id}`)。
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct AddGroupDmRecipient {
+    /// 入れるユーザーの `OAuth2` のアクセストークン (`gdm.join` スコープ)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access_token: Option<String>,
+    /// グループ DM でのニックネーム。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nick: Option<String>,
+}
+
+// アクセストークンを出さない
+impl std::fmt::Debug for AddGroupDmRecipient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AddGroupDmRecipient")
+            .field(
+                "access_token",
+                &self.access_token.as_ref().map(|_| "<redacted>"),
+            )
+            .field("nick", &self.nick)
+            .finish()
+    }
+}
+
+/// ボイスチャンネルの状態の文を変える (`PUT /channels/{id}/voice-status`)。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct EditVoiceChannelStatus {
+    /// 状態の文 (500 文字まで)。None (null) で消す。
+    pub status: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

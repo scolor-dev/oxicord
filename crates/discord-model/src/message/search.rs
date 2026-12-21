@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Channel, Message, ThreadMember};
+use crate::{Channel, ForumTagId, Message, ThreadMember};
 
 /// サーバーのメッセージの検索の結果 (`GET /guilds/{id}/messages/search`)。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -36,6 +36,24 @@ pub struct SearchIndexNotReady {
     pub documents_indexed: u32,
     /// 待つ秒数。
     pub retry_after: u32,
+}
+
+/// 検索の応答。索引ができていれば結果 (200)、まだなら [`SearchIndexNotReady`] (202)。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SearchResult<T> {
+    Done(T),
+    IndexNotReady(SearchIndexNotReady),
+}
+
+/// スレッドの検索で絞り込むタグ (`tag`)。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ThreadSearchTags {
+    /// タグの ID (20 個まで。`?tag=1&tag=2` で送る)。
+    Ids(Vec<ForumTagId>),
+    /// 文字列のまま送る (仕様にある形。中身の決まりは公開されていない)。
+    Raw(String),
 }
 
 /// スレッドの一覧 (アーカイブされたスレッドの一覧と、スレッドの検索の結果)。

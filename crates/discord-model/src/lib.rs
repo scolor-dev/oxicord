@@ -53,12 +53,13 @@ mod voice;
 pub use admin::*;
 pub use application::*;
 pub use channel::{
-    AutoArchiveDuration, Channel, ChannelFlags, ChannelType, CreateGuildChannel,
-    CreatePrivateChannel, CreateThread, DefaultReaction, ForumLayout, ForumSortOrder, ForumTag,
+    AddGroupDmRecipient, AutoArchiveDuration, Channel, ChannelFlags, ChannelPosition, ChannelType,
+    CreateGuildChannel, CreatePrivateChannel, CreateThread, DefaultReaction,
+    EditChannelPermissions, EditVoiceChannelStatus, ForumLayout, ForumSortOrder, ForumTag,
     PermissionOverwrite, PermissionOverwriteType, ThreadMember, ThreadMetadata,
     ThreadSearchTagSetting, UpdateChannel, VideoQualityMode,
 };
-pub use emoji::{ApplicationEmojis, Emoji, PartialEmoji};
+pub use emoji::{ApplicationEmojis, CreateEmoji, EditEmoji, Emoji, PartialEmoji};
 pub use gateway::*;
 pub use guild::{
     AfkTimeout, CurrentUserGuild, DefaultMessageNotificationLevel, ExplicitContentFilterLevel,
@@ -69,14 +70,16 @@ pub use id::*;
 pub use interaction::*;
 pub use locale::Locale;
 pub use macros::Known;
-pub use member::{AddGuildMember, Member, MemberFlags};
+pub use member::{AddGuildMember, EditCurrentMember, EditMember, Member, MemberFlags};
 pub use message::*;
 pub use nullable::Nullable;
 pub use permissions::{ComputedPermissions, Permissions};
 pub use role::{EditRole, Role, RoleColors, RoleFlags, RoleTags, UpdateRolePosition};
 pub use search::{SortingMode, SortingOrder, ThreadSortingMode};
 pub use select::{SelectDefaultValue, SelectDefaultValueType};
-pub use sticker::{Sticker, StickerFormatType, StickerPack, StickerPacks, StickerType};
+pub use sticker::{
+    CreateSticker, EditSticker, Sticker, StickerFormatType, StickerPack, StickerPacks, StickerType,
+};
 pub use timestamp::Timestamp;
 pub use token::Token;
 pub use user::{

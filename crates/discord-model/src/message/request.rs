@@ -3,8 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AttachmentId, Component, CreatePoll, Embed, MessageFlags, MessageReference, Nonce, Nullable,
-    RoleId, SharedClientTheme, StickerId, UserId,
+    AttachmentId, Component, CreatePoll, Embed, MessageFlags, MessageId, MessageReference, Nonce,
+    Nullable, RoleId, SharedClientTheme, StickerId, UserId,
 };
 
 /// メッセージを送る (`POST /channels/{id}/messages`)。
@@ -155,4 +155,11 @@ pub struct AttachmentRequest {
     /// ネタバレ (ぼかす) にするか。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_spoiler: Option<bool>,
+}
+
+/// メッセージをまとめて消す (`POST /channels/{id}/messages/bulk-delete`)。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct BulkDeleteMessageIds {
+    /// 消すメッセージ (2-100 個。14 日より古いものは消せない)。
+    pub messages: Vec<MessageId>,
 }

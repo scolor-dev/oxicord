@@ -4,7 +4,10 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{AvatarDecorationData, Collectibles, GuildId, Permissions, RoleId, Timestamp, User};
+use crate::{
+    AvatarDecorationData, ChannelId, Collectibles, GuildId, Nullable, Permissions, RoleId,
+    Timestamp, User,
+};
 
 /// サーバーのメンバー。
 ///
@@ -118,6 +121,53 @@ impl fmt::Debug for AddGuildMember {
             .field("flags", &self.flags)
             .finish()
     }
+}
+
+/// メンバーを変える (`PATCH /guilds/{id}/members/{user_id}`)。
+///
+/// 送った項目だけが変わる。項目ごとに書いた権限が要る。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct EditMember {
+    /// ニックネーム (`MANAGE_NICKNAMES`)。null で消す。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub nick: Nullable<String>,
+    /// ロール (`MANAGE_ROLES`)。ここに書いたものだけになる。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roles: Option<Vec<RoleId>>,
+    /// ボイスでミュートするか (`MUTE_MEMBERS`)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mute: Option<bool>,
+    /// ボイスでスピーカーを切るか (`DEAFEN_MEMBERS`)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deaf: Option<bool>,
+    /// 移すボイスチャンネル (`MOVE_MEMBERS`)。null でボイスから切断する。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub channel_id: Nullable<ChannelId>,
+    /// タイムアウトが終わる時刻 (`MODERATE_MEMBERS`。28 日先まで)。null で解く。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub communication_disabled_until: Nullable<Timestamp>,
+    /// フラグ (`MANAGE_GUILD` などが要る。変えられるのは `BYPASSES_VERIFICATION` だけ)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flags: Option<MemberFlags>,
+}
+
+/// 自分のメンバー情報を変える (`PATCH /guilds/{id}/members/@me`)。
+///
+/// 送った項目だけが変わる。null で消す。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct EditCurrentMember {
+    /// ニックネーム (`CHANGE_NICKNAME`)。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub nick: Nullable<String>,
+    /// サーバーでのアバター (data URI)。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub avatar: Nullable<String>,
+    /// サーバーでのバナー (data URI)。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub banner: Nullable<String>,
+    /// サーバーでの自己紹介。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub bio: Nullable<String>,
 }
 
 #[cfg(test)]

@@ -24,8 +24,8 @@ pub use entitlement::{
     EntitlementType,
 };
 pub use lobby::{
-    CreateOrJoinLobby, EditLobby, EditLobbyMember, LinkLobbyChannel, Lobby, LobbyInvite,
-    LobbyMember, LobbyMemberFlags, LobbyMessage,
+    CreateLobbyMessage, CreateOrJoinLobby, EditLobby, EditLobbyMember, LinkLobbyChannel, Lobby,
+    LobbyInvite, LobbyMember, LobbyMemberFlags, LobbyMessage,
 };
 pub use oauth2::{
     AccessToken, BotProvisionalAccountToken, BotUnmergeProvisionalAccount, CurrentAuthorization,

@@ -31,10 +31,12 @@ pub use poll::{
 };
 pub use reaction::{Reaction, ReactionCountDetails, ReactionType};
 pub use request::{
-    AllowedMentionType, AllowedMentions, AttachmentRequest, CreateMessage, EditMessage,
+    AllowedMentionType, AllowedMentions, AttachmentRequest, BulkDeleteMessageIds, CreateMessage,
+    EditMessage,
 };
 pub use search::{
-    AuthorType, MessageSearchResults, SearchEmbedType, SearchHas, SearchIndexNotReady, ThreadList,
+    AuthorType, MessageSearchResults, SearchEmbedType, SearchHas, SearchIndexNotReady,
+    SearchResult, ThreadList, ThreadSearchTags,
 };
 
 use crate::{

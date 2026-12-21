@@ -8,7 +8,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ApplicationId, ChannelId, CreateMessage, ForumTagId, GuildId, Nullable, User, WebhookId,
+    ApplicationId, ChannelId, CreateMessage, ForumTagId, GuildId, InteractionToken, Nullable, User,
+    WebhookId,
 };
 
 /// Webhook。
@@ -88,6 +89,20 @@ impl WebhookToken {
 impl fmt::Debug for WebhookToken {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("WebhookToken(<redacted>)")
+    }
+}
+
+/// interaction のトークンは、アプリの Webhook のトークンとして使える
+/// (応答のメッセージの編集や followup を、Webhook のエンドポイントで送るとき)。
+impl From<InteractionToken> for WebhookToken {
+    fn from(token: InteractionToken) -> Self {
+        Self(token.expose().to_owned())
+    }
+}
+
+impl From<&InteractionToken> for WebhookToken {
+    fn from(token: &InteractionToken) -> Self {
+        Self(token.expose().to_owned())
     }
 }
 

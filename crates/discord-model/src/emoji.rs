@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{EmojiId, RoleId, User};
+use crate::{EmojiId, Nullable, RoleId, User};
 
 /// サーバーやアプリケーションのカスタム絵文字。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +44,28 @@ pub struct PartialEmoji {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApplicationEmojis {
     pub items: Vec<Emoji>,
+}
+
+/// サーバーの絵文字を作る (`POST /guilds/{id}/emojis`)。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct CreateEmoji {
+    /// 名前 (2-32 文字)。
+    pub name: String,
+    /// 画像 (data URI。256 KiB まで)。
+    pub image: String,
+    /// この絵文字を使えるロール。省くとだれでも使える。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roles: Option<Vec<RoleId>>,
+}
+
+/// サーバーの絵文字を変える (`PATCH /guilds/{id}/emojis/{emoji_id}`)。送った項目だけが変わる。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct EditEmoji {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// この絵文字を使えるロール。null でだれでも使えるようにする。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub roles: Nullable<Vec<RoleId>>,
 }
 
 #[cfg(test)]

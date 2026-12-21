@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ApplicationId, Channel, ChannelId, LobbyId, MessageFlags, MessageId, MessageLobbyMember,
-    MessageType, Nullable, User, UserId,
+    AllowedMentions, ApplicationId, AttachmentRequest, Channel, ChannelId, Component, CreatePoll,
+    Embed, LobbyId, MessageFlags, MessageId, MessageLobbyMember, MessageReference, MessageType,
+    Nonce, Nullable, SharedClientTheme, StickerId, User, UserId,
 };
 
 /// ロビー。
@@ -128,6 +129,46 @@ pub struct CreateOrJoinLobby {
 pub struct LinkLobbyChannel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,
+}
+
+/// ロビーにメッセージを送る (`POST /lobbies/{id}/messages`)。
+///
+/// 公式ドキュメントにあるのは `content`・`metadata`・`flags` だけ。ほかの項目は仕様にだけある
+/// (チャンネルへのメッセージと同じ形)。
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct CreateLobbyMessage {
+    /// 本文 (空にはできない。仕様では 4000 文字まで)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    /// メッセージと一緒に Social SDK に届く文字列の組 (公式ドキュメントにだけある。
+    /// つないだチャンネルのメッセージには残らない)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<BTreeMap<String, String>>,
+    /// フラグ (Social SDK で付けられるものだけ)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flags: Option<MessageFlags>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub embeds: Option<Vec<Embed>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allowed_mentions: Option<AllowedMentions>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sticker_ids: Option<Vec<StickerId>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub components: Option<Vec<Component>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attachments: Option<Vec<AttachmentRequest>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub poll: Option<CreatePoll>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared_client_theme: Option<SharedClientTheme>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_reference: Option<MessageReference>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nonce: Option<Nonce>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enforce_nonce: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tts: Option<bool>,
 }
 
 /// ロビーのメッセージ (`GET` / `POST /lobbies/{id}/messages`)。

@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{GenericId, GuildId, SkuId, StickerId, StickerPackId, User};
+use crate::{GenericId, GuildId, Nullable, SkuId, StickerId, StickerPackId, User};
 
 /// スタンプ。公式のスタンプ (パックに入っているもの) とサーバーのスタンプの両方。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,6 +71,32 @@ pub struct StickerPack {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StickerPacks {
     pub sticker_packs: Vec<StickerPack>,
+}
+
+/// サーバーのスタンプを作るときの、ファイル以外の項目 (`POST /guilds/{id}/stickers`)。
+///
+/// JSON ではなく `multipart/form-data` の項目として、画像のファイル (`file`) と一緒に送る。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct CreateSticker {
+    /// 名前 (2-30 文字)。
+    pub name: String,
+    /// 自動補完・候補に使う語 (200 文字まで)。
+    pub tags: String,
+    /// 説明 (空か 2-100 文字)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// サーバーのスタンプを変える (`PATCH /guilds/{id}/stickers/{sticker_id}`)。送った項目だけが変わる。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct EditSticker {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tags: Option<String>,
+    /// 説明。null で消す。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub description: Nullable<String>,
 }
 
 #[cfg(test)]
