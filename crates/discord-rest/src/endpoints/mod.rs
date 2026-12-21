@@ -196,3 +196,38 @@ pub use role_connections::{
 };
 pub use subscriptions::{GetSkuSubscription, GetSkuSubscriptions};
 // application ここまで
+
+// guild_admin
+mod audit_log;
+mod auto_moderation;
+mod bans;
+mod integrations;
+mod join_requests;
+mod onboarding;
+mod prune;
+mod templates;
+mod welcome;
+mod widget;
+pub use audit_log::ListGuildAuditLogEntries;
+pub use auto_moderation::{
+    CreateAutoModerationRule, DeleteAutoModerationRule, GetAutoModerationRule,
+    ListAutoModerationRules, UpdateAutoModerationRule,
+};
+pub use bans::{
+    BanUserFromGuild, BulkBanUsersFromGuild, GetGuildBan, ListGuildBans, UnbanUserFromGuild,
+    UpdateGuildIncidentActions,
+};
+pub use integrations::{DeleteGuildIntegration, ListGuildIntegrations};
+pub use join_requests::{ActionGuildJoinRequest, GetGuildJoinRequests};
+pub use onboarding::{GetGuildsOnboarding, PutGuildsOnboarding};
+pub use prune::{PreviewPruneGuild, PruneGuild};
+pub use templates::{
+    CreateGuildTemplate, DeleteGuildTemplate, GetGuildTemplate, ListGuildTemplates,
+    SyncGuildTemplate, UpdateGuildTemplate,
+};
+pub use welcome::{
+    GetGuildNewMemberWelcome, GetGuildVanityUrl, GetGuildWelcomeScreen, UpdateGuildWelcomeScreen,
+};
+pub use widget::{
+    GetGuildWidget, GetGuildWidgetPng, GetGuildWidgetSettings, UpdateGuildWidgetSettings,
+};
