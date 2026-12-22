@@ -1,6 +1,6 @@
 //! 本物のトークンで Gateway だけに繋いで確かめる。
 //!
-//!     DISCORD_TOKEN=... cargo run -p discord-gateway --example connect
+//!     DISCORD_TOKEN=... cargo run -p discord-gateway --example gateway
 //!
 //! 既定の接続先 (`DEFAULT_URL`) に繋ぎ、Ready と最初のいくつかのイベントを表示し、
 //! ハートビートの往復時間を測ってから閉じる。
