@@ -6,6 +6,7 @@
 //! # 責務
 //! - bot を起動する: トークンと intents を受け取り、下位 crate を組み立てて繋ぐ。
 //! - app に見せる口を用意する: イベントの受信、REST の操作、(後で) VC への参加。
+//!   イベントは、受け取ったときに discord-model の型 ([`DispatchEvent`]) にしてから渡す。
 //! - 複数の下位 crate をまたがないとできない段取りをまとめる。
 //!   例: VC 参加 = Gateway に Voice State Update を送る →
 //!   `VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE` が揃うのを待つ →
@@ -28,18 +29,24 @@
 //! # 使い方
 //! ```no_run
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
-//! use discord::{Event, Intents, endpoints::GetMyUser};
+//! use discord::{DispatchEvent, Event, Intents, endpoints::GetMyUser};
 //!
 //! let discord::Bot { discord, mut events, task } = discord::builder("token")
-//!     .intents(Intents::GUILDS | Intents::GUILD_MESSAGES)
+//!     .intents(Intents::GUILDS | Intents::GUILD_MESSAGES | Intents::MESSAGE_CONTENT)
 //!     .start()
 //!     .await?;
 //!
 //! while let Some(event) = events.recv().await {
-//!     if let Event::Ready(ready) = event {
-//!         let me = discord.rest().send(&GetMyUser).await?;
-//!         println!("{} / {}", ready.user.username, me.id);
-//!         discord.shutdown();
+//!     match event {
+//!         Event::Ready(ready) => {
+//!             let me = discord.rest().send(&GetMyUser).await?;
+//!             println!("{} / {}", ready.user.username, me.id);
+//!         }
+//!         Event::Dispatch(DispatchEvent::MessageCreate(message)) => {
+//!             println!("{}: {}", message.author.username, message.content);
+//!             discord.shutdown();
+//!         }
+//!         _ => {}
 //!     }
 //! }
 //! task.await??;
@@ -53,12 +60,16 @@ use discord_model::Token;
 use discord_rest::endpoints::GetBotGateway;
 use tokio::task::JoinHandle;
 
+mod event;
+
 pub use discord_gateway::{
-    Activity, ActivityKind, Command, Disconnected, Dispatch, Error as GatewayError, Event, Events,
-    GatewayHandle, HandleError, Intents, RequestGuildMembers, Status, UpdatePresence,
-    UpdateVoiceState,
+    Activity, ActivityKind, Command, Error as GatewayError, GatewayHandle, HandleError, Intents,
+    RequestGuildMembers, Status, UpdatePresence, UpdateVoiceState,
 };
 pub use discord_model as model;
+// イベントの型は model にあるが、match でいつも書くので、ここからも使えるようにしておく
+pub use discord_model::{DispatchEvent, DispatchEventName};
+pub use event::{Disconnected, Dispatch, Event, Events, Undecodable};
 // エンドポイントは discord-rest にだけ置く (Discord への操作は必ずそこを通す)。
 // そのため Route / Body / Auth は出さない。Request は、エンドポイントを受け取る
 // 関数の型の境界に書けるように出している
@@ -167,7 +178,7 @@ impl Builder {
                 rest,
                 gateway: handle,
             },
-            events,
+            events: Events::new(events),
             task,
         })
     }

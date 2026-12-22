@@ -114,6 +114,43 @@ async fn starts_gateway_at_the_url_from_rest() {
     let event = timeout(WAIT, events.recv()).await.unwrap().unwrap();
     assert!(matches!(event, Event::Ready(r) if r.user.username == "rikka"));
 
+    // Dispatch は型にして渡す
+    let typing = json!({"channel_id":"7","user_id":"5","timestamp":1_700_000_000});
+    for (seq, (name, d)) in [
+        ("TYPING_START", typing),
+        ("SOMETHING_NEW", json!({"x":1})),
+        // 知っているイベント名なのに、中身が型に合わない
+        ("TYPING_START", json!({"channel_id":"not a number"})),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        conn.send(WsMessage::text(
+            json!({"op":0,"t":name,"s":seq + 2,"d":d}).to_string(),
+        ))
+        .await
+        .unwrap();
+    }
+    let event = timeout(WAIT, events.recv()).await.unwrap().unwrap();
+    assert!(
+        matches!(&event, Event::Dispatch(DispatchEvent::TypingStart(t)) if t.user_id == model::UserId::new(5)),
+        "{event:?}"
+    );
+    let event = timeout(WAIT, events.recv()).await.unwrap().unwrap();
+    assert!(
+        matches!(&event, Event::Dispatch(DispatchEvent::Unknown { name, data }) if name == "SOMETHING_NEW" && data["x"] == 1),
+        "{event:?}"
+    );
+    let event = timeout(WAIT, events.recv()).await.unwrap().unwrap();
+    let Event::Undecodable(u) = event else {
+        panic!("{event:?}");
+    };
+    assert_eq!(u.dispatch.name, "TYPING_START");
+    assert_eq!(u.dispatch.seq, 4);
+    assert!(u.dispatch.raw().contains("not a number"));
+    assert!(!u.error.is_empty());
+    assert_eq!(events.pending(), 0);
+
     // Discord は Clone して配れて、どれからでも止められる
     discord.clone().shutdown();
     timeout(WAIT, task).await.unwrap().unwrap().unwrap();

@@ -3,13 +3,13 @@
 //!     DISCORD_TOKEN=... cargo run -p discord --example connect
 //!
 //! 起動の段取り (トークンと Identify の残り回数の確認 → Gateway の起動) を通し、
-//! Ready と最初のいくつかのイベント、REST での自分の情報、ハートビートの往復時間を
+//! Ready と最初のいくつかのイベント (型にしたもの)、REST での自分の情報、ハートビートの往復時間を
 //! 表示してから閉じる。
 
 use std::time::Duration;
 
 use discord::endpoints::GetMyUser;
-use discord::{Event, Intents};
+use discord::{DispatchEvent, Event, Intents};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -33,8 +33,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ready.application.id,
                     ready.guilds.len()
                 ),
-                Event::Dispatch(d) => {
-                    println!("event: {} (seq {}, {} bytes)", d.name, d.seq, d.raw().len());
+                Event::Dispatch(DispatchEvent::GuildCreate(guild)) => match guild {
+                    discord::model::GuildCreate::Available(g) => println!(
+                        "guild: {} (channels={}, members={})",
+                        g.name,
+                        g.channels.len(),
+                        g.members.len()
+                    ),
+                    discord::model::GuildCreate::Unavailable(g) => {
+                        println!("guild: {} (unavailable)", g.id);
+                    }
+                },
+                Event::Dispatch(event) => println!("event: {}", event.name().as_str()),
+                Event::Undecodable(u) => {
+                    println!("undecodable: {} ({})", u.dispatch.name, u.error);
                 }
                 other => println!("{other:?}"),
             }
