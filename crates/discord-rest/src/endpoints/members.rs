@@ -1,5 +1,6 @@
 use discord_model::{
-    self as model, EditCurrentMember, EditMember, GuildId, Member, RoleId, UserId,
+    self as model, EditCurrentMember, EditCurrentUserNick, EditMember, GuildId, Member, RoleId,
+    UserId,
 };
 
 use crate::route::route;
@@ -253,6 +254,55 @@ impl Request for UpdateMyGuildMember {
 
     fn route(&self) -> Route {
         route!(PATCH "/guilds/{guild_id}/members/@me", guild_id = self.guild_id)
+    }
+
+    fn body(&self) -> Result<Body, serde_json::Error> {
+        Body::json(&self.body)
+    }
+
+    fn audit_log_reason(&self) -> Option<&str> {
+        self.reason.as_deref()
+    }
+}
+
+/// `PATCH /guilds/{guild_id}/members/@me/nick`: 自分のニックネームを変える (非推奨)。
+///
+/// 仕様 (`OpenAPI`) になく、公式ドキュメント (guild.mdx の Modify Current User Nick) から作る。
+/// 公式ドキュメントは [`UpdateMyGuildMember`] (`PATCH /guilds/{guild_id}/members/@me`) を使うよう書いている。
+#[deprecated(note = "use UpdateMyGuildMember (PATCH /guilds/{guild_id}/members/@me) instead")]
+#[derive(Debug, Clone)]
+pub struct UpdateMyGuildMemberNick {
+    pub guild_id: GuildId,
+    pub body: EditCurrentUserNick,
+    pub reason: Option<String>,
+}
+
+#[allow(deprecated)]
+impl UpdateMyGuildMemberNick {
+    #[must_use]
+    pub fn new(guild_id: GuildId, body: EditCurrentUserNick) -> Self {
+        Self {
+            guild_id,
+            body,
+            reason: None,
+        }
+    }
+
+    /// 監査ログに残す理由 (`X-Audit-Log-Reason`)。
+    #[must_use]
+    pub fn reason(mut self, reason: impl Into<String>) -> Self {
+        self.reason = Some(reason.into());
+        self
+    }
+}
+
+#[allow(deprecated)]
+impl Request for UpdateMyGuildMemberNick {
+    /// 変えたあとのニックネーム (`{"nick": ...}`)。
+    type Response = EditCurrentUserNick;
+
+    fn route(&self) -> Route {
+        route!(PATCH "/guilds/{guild_id}/members/@me/nick", guild_id = self.guild_id)
     }
 
     fn body(&self) -> Result<Body, serde_json::Error> {

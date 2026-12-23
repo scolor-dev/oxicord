@@ -100,6 +100,8 @@ pub use gateway::{GetBotGateway, GetGateway};
 pub use guilds::{
     GetGuild, GetGuildMemberPermissions, GetGuildPreview, GetGuildRolePermissions, UpdateGuild,
 };
+#[allow(deprecated)]
+pub use members::UpdateMyGuildMemberNick;
 pub use members::{
     AddGuildMember, AddGuildMemberRole, DeleteGuildMember, DeleteGuildMemberRole, GetGuildMember,
     ListGuildMembers, SearchGuildMembers, UpdateGuildMember, UpdateMyGuildMember,
@@ -165,10 +167,12 @@ pub use webhooks::{
 // application
 mod applications;
 mod entitlements;
+mod identities;
 mod lobbies;
 mod oauth2;
 mod partner_sdk;
 mod role_connections;
+mod skus;
 mod subscriptions;
 pub use applications::{
     ApplicationsGetActivityInstance, CreateApplicationEmoji, DeleteApplicationEmoji,
@@ -178,6 +182,11 @@ pub use applications::{
 pub use entitlements::{
     ConsumeEntitlement, CreateEntitlement, DeleteEntitlement,
     GetCurrentUserApplicationEntitlements, GetEntitlement, GetEntitlements,
+};
+pub use identities::{
+    DeleteApplicationIdentity, GetApplicationIdentitiesByExternalId,
+    GetApplicationIdentitiesByUserId, GetApplicationIdentityProfile,
+    UpdateApplicationIdentityProfile,
 };
 pub use lobbies::{
     AddLobbyMember, BulkUpdateLobbyMembers, CreateLobby, CreateLobbyMessage, CreateOrJoinLobby,
@@ -197,6 +206,7 @@ pub use role_connections::{
     GetApplicationUserRoleConnection, UpdateApplicationRoleConnectionsMetadata,
     UpdateApplicationUserRoleConnection,
 };
+pub use skus::ListSkus;
 pub use subscriptions::{GetSkuSubscription, GetSkuSubscriptions};
 // application ここまで
 
