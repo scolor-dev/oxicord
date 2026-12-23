@@ -7,8 +7,16 @@ publish.workspace = true
 [lints]
 workspace = true
 
+# Gateway の通信の圧縮 (transport compression) を使えるようにする。既定で両方入る。
+# 使わないなら default-features = false で外せる (そのぶんの依存が入らない)
+[features]
+default = ["zlib-stream", "zstd-stream"]
+zlib-stream = ["dep:flate2"]
+zstd-stream = ["dep:zstd"]
+
 [dependencies]
 discord-model.workspace = true
+flate2 = { workspace = true, optional = true }
 futures-util.workspace = true
 # tokio-tungstenite の TLS が使う暗号の実装を、この crate 自身で選ぶ
 # (選ばないと、ほかの crate が選んでいない限り接続時に panic する)
@@ -19,6 +27,15 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt"] }
 tokio-tungstenite.workspace = true
 tracing.workspace = true
+zstd = { workspace = true, optional = true }
 
 [dev-dependencies]
+# テストで Discord の役をして、送るデータを圧縮する
+flate2.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util"] }
+zstd.workspace = true
+
+[[example]]
+name = "gateway"
+# GATEWAY_COMPRESS でどちらの圧縮も選べるようにしているため
+required-features = ["zlib-stream", "zstd-stream"]

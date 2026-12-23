@@ -45,10 +45,21 @@
 //!   Identify は 5 秒に 1 回まで。
 //! - 接続は 30 秒、1 回の送信は 10 秒で見切って繋ぎ直す。
 //! - トークンや送信内容はログにもエラーにも出さない。
+//! - 通信の圧縮 (transport compression) は [`GatewayConfig::compression`] で選ぶ。
+//!   既定は圧縮しない。`zlib-stream` と `zstd-stream` に対応し、どちらも 1 つの接続で
+//!   1 つの展開の状態を使い続け、繋ぎ直すたびに作り直す。展開に失敗したら繋ぎ直す。
+//!   ペイロードの圧縮 (Identify の `compress: true`) は使わない。
+//!
+//! # feature
+//! - `zlib-stream` (既定で有効): [`Compression::ZlibStream`] を使えるようにする (flate2)。
+//! - `zstd-stream` (既定で有効): [`Compression::ZstdStream`] を使えるようにする (zstd)。
+//!
+//! 圧縮を使わないなら `default-features = false` で外せる。
 
 mod channel;
 mod close_code;
 mod command;
+mod compression;
 mod config;
 mod connection;
 mod error;
@@ -66,6 +77,7 @@ use tokio::task::JoinHandle;
 
 pub use channel::Events;
 pub use command::{Command, GatewayHandle, HandleError, UpdateVoiceState};
+pub use compression::Compression;
 pub use config::{DEFAULT_URL, GatewayConfig};
 // コマンドの中身・プレゼンス・Intents の型は discord-model にある (受信や REST でも使い、
 // 公式ドキュメントとの突き合わせもそこでする)。コマンドと一緒に使うので、ここからも使えるようにしておく

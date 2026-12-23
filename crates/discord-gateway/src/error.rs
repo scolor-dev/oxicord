@@ -44,6 +44,10 @@ pub(crate) enum ConnectionError {
     #[error("invalid payload")]
     Json(#[from] serde_json::Error),
 
+    /// 圧縮されたデータを展開できなかった。展開の状態ごと捨てて繋ぎ直す。
+    #[error("failed to decompress")]
+    Decompress(#[from] crate::compression::DecompressError),
+
     #[error("protocol error: {0}")]
     Protocol(&'static str),
 

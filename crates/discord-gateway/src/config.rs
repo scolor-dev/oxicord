@@ -3,6 +3,8 @@ use std::time::Duration;
 
 use discord_model::{Intents, Token, UpdatePresence};
 
+use crate::compression::Compression;
+
 /// 最初に接続する URL。`GET /gateway/bot` の結果を使うのが正式だが、これで繋がる。
 pub const DEFAULT_URL: &str = "wss://gateway.discord.gg";
 
@@ -13,6 +15,7 @@ pub struct GatewayConfig {
     pub(crate) intents: Intents,
     pub(crate) url: String,
     pub(crate) presence: Option<UpdatePresence>,
+    pub(crate) compression: Compression,
     pub(crate) timings: Timings,
 }
 
@@ -23,6 +26,7 @@ impl GatewayConfig {
             intents,
             url: DEFAULT_URL.to_owned(),
             presence: None,
+            compression: Compression::None,
             timings: Timings::default(),
         }
     }
@@ -41,6 +45,13 @@ impl GatewayConfig {
         self
     }
 
+    /// 通信の圧縮 (transport compression)。既定は圧縮しない ([`Compression::None`])。
+    #[must_use]
+    pub fn compression(mut self, compression: Compression) -> Self {
+        self.compression = compression;
+        self
+    }
+
     #[must_use]
     pub fn intents(&self) -> Intents {
         self.intents
@@ -55,6 +66,7 @@ impl fmt::Debug for GatewayConfig {
             .field("intents", &self.intents)
             .field("url", &self.url)
             .field("presence", &self.presence)
+            .field("compression", &self.compression)
             .finish_non_exhaustive()
     }
 }

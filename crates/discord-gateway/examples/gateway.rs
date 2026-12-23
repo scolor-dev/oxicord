@@ -2,24 +2,36 @@
 //!
 //!     DISCORD_TOKEN=... cargo run -p discord-gateway --example gateway
 //!
+//! `GATEWAY_COMPRESS` に `zlib-stream` か `zstd-stream` を入れると、通信を圧縮して受け取る
+//! (既定は圧縮しない)。
+//!
 //! 既定の接続先 (`DEFAULT_URL`) に繋ぎ、Ready と最初のいくつかのイベントを表示し、
 //! ハートビートの往復時間を測ってから閉じる。
 //! REST で接続先を聞いてから起動する本来の段取りは、discord crate の example で確かめる。
 
 use std::time::Duration;
 
-use discord_gateway::{Event, Gateway, GatewayConfig, Intents};
+use discord_gateway::{Compression, Event, Gateway, GatewayConfig, Intents};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let token = std::env::var("DISCORD_TOKEN")?;
+    let compression = match std::env::var("GATEWAY_COMPRESS").as_deref() {
+        Ok("zlib-stream") => Compression::ZlibStream,
+        Ok("zstd-stream") => Compression::ZstdStream,
+        Ok(other) if !other.is_empty() => {
+            return Err(format!("unknown GATEWAY_COMPRESS: {other}").into());
+        }
+        _ => Compression::None,
+    };
+    println!("compression: {compression:?}");
 
     let intents = Intents::GUILDS | Intents::GUILD_VOICE_STATES | Intents::GUILD_MESSAGES;
     let Gateway {
         handle,
         mut events,
         task,
-    } = Gateway::spawn(GatewayConfig::new(token, intents));
+    } = Gateway::spawn(GatewayConfig::new(token, intents).compression(compression));
 
     let watch = async {
         while let Some(event) = events.recv().await {
