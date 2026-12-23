@@ -1,0 +1,418 @@
+//! 組みこみのサーバーのテスト。localhost の本物のソケットで、署名したリクエストを送る。
+
+use std::time::Duration;
+
+use discord_model::{InteractionMessage, InteractionResponse, WebhookEvent};
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+
+use super::{Events, Incoming, ServerConfig, ServerHandle, TimeoutAction, WebhookServer};
+use crate::tests::{
+    TIMESTAMP, command_body, deauthorized_body, ping_body, sign, verifier, webhook_body,
+};
+
+/// 受け取った HTTP の応答。
+#[derive(Debug)]
+struct Reply {
+    status: u16,
+    head: String,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap()
+    }
+
+    /// 見出し (ヘッダ) の値 (名前の大文字・小文字は問わない)。
+    fn header(&self, name: &str) -> Option<&str> {
+        self.head.lines().skip(1).find_map(|line| {
+            let (n, v) = line.split_once(':')?;
+            n.eq_ignore_ascii_case(name).then(|| v.trim())
+        })
+    }
+}
+
+/// HTTP/1.1 のリクエストを 1 つ送り、応答を読む (送ったら接続を閉じてもらう)。
+async fn request(
+    handle: &ServerHandle,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Reply {
+    let mut stream = TcpStream::connect(handle.local_addr()).await.unwrap();
+    let mut head = format!(
+        "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    for (name, value) in headers {
+        head.push_str(&format!("{name}: {value}\r\n"));
+    }
+    head.push_str("\r\n");
+    stream.write_all(head.as_bytes()).await.unwrap();
+    stream.write_all(body).await.unwrap();
+    let mut raw = Vec::new();
+    tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut raw))
+        .await
+        .expect("response timed out")
+        .unwrap();
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("no end of headers");
+    let head = String::from_utf8(raw[..split].to_vec()).unwrap();
+    let status = head
+        .split(' ')
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .expect("no status");
+    Reply {
+        status,
+        head,
+        body: raw[split + 4..].to_vec(),
+    }
+}
+
+/// 署名して POST する。
+async fn post_signed(handle: &ServerHandle, path: &str, body: &[u8]) -> Reply {
+    let signature = sign(TIMESTAMP, body);
+    let headers = [
+        ("X-Signature-Ed25519", signature.as_str()),
+        ("X-Signature-Timestamp", TIMESTAMP),
+    ];
+    request(handle, "POST", path, &headers, body).await
+}
+
+async fn start(config: ServerConfig) -> WebhookServer {
+    WebhookServer::bind("127.0.0.1:0", config).await.unwrap()
+}
+
+fn config() -> ServerConfig {
+    ServerConfig::new(verifier())
+}
+
+/// 何も届かないこと。
+async fn assert_nothing(events: &mut Events) {
+    let next = tokio::time::timeout(Duration::from_millis(100), events.recv()).await;
+    assert!(next.is_err(), "unexpected: {next:?}");
+}
+
+#[tokio::test]
+async fn answers_interaction_ping() {
+    let WebhookServer {
+        handle, mut events, ..
+    } = start(config()).await;
+    let reply = post_signed(&handle, "/interactions", &ping_body()).await;
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.header("content-type"), Some("application/json"));
+    assert_eq!(reply.json(), json!({"type": 1}));
+    assert_nothing(&mut events).await;
+}
+
+#[tokio::test]
+async fn passes_interactions_to_the_app_and_returns_its_answer() {
+    let WebhookServer {
+        handle, mut events, ..
+    } = start(config()).await;
+    let app = tokio::spawn(async move {
+        let Some(Incoming::Interaction(pending)) = events.recv().await else {
+            panic!("no interaction");
+        };
+        assert!(pending.responder.is_open());
+        assert_eq!(pending.interaction.token.expose(), "interaction-token");
+        let reply = InteractionMessage {
+            content: Some("pong".into()),
+            ..Default::default()
+        };
+        pending
+            .respond(InteractionResponse::ChannelMessageWithSource(reply))
+            .unwrap();
+        events
+    });
+    let reply = post_signed(&handle, "/interactions", &command_body()).await;
+    assert_eq!(reply.status, 200);
+    assert_eq!(
+        reply.json(),
+        json!({"type": 4, "data": {"content": "pong"}})
+    );
+    app.await.unwrap();
+}
+
+#[tokio::test]
+async fn rejects_bad_signatures_without_telling_the_app() {
+    let WebhookServer {
+        handle, mut events, ..
+    } = start(config()).await;
+    let body = command_body();
+    let wrong = sign(TIMESTAMP, b"other");
+    let headers = [
+        ("X-Signature-Ed25519", wrong.as_str()),
+        ("X-Signature-Timestamp", TIMESTAMP),
+    ];
+    let reply = request(&handle, "POST", "/interactions", &headers, &body).await;
+    assert_eq!(reply.status, 401);
+    let reply = request(&handle, "POST", "/events", &[], &deauthorized_body()).await;
+    assert_eq!(reply.status, 401);
+    assert_nothing(&mut events).await;
+}
+
+#[tokio::test]
+async fn acknowledges_webhook_events_and_passes_them_on() {
+    let WebhookServer {
+        handle, mut events, ..
+    } = start(config()).await;
+    let reply = post_signed(&handle, "/events", &deauthorized_body()).await;
+    assert_eq!(reply.status, 204);
+    assert!(reply.body.is_empty());
+    let Some(Incoming::Event(event)) = events.recv().await else {
+        panic!("no event");
+    };
+    assert!(matches!(
+        event.decode().unwrap(),
+        WebhookEvent::ApplicationDeauthorized(_)
+    ));
+}
+
+#[tokio::test]
+async fn answers_webhook_ping_with_204() {
+    let WebhookServer {
+        handle, mut events, ..
+    } = start(config()).await;
+    let body = webhook_body(&json!({"version": 1, "application_id": "200", "type": 0}));
+    let reply = post_signed(&handle, "/events", &body).await;
+    assert_eq!(reply.status, 204);
+    assert_nothing(&mut events).await;
+}
+
+#[tokio::test]
+async fn times_out_with_500_by_default() {
+    let mut config = config();
+    config.response_timeout = Duration::from_millis(200);
+    let WebhookServer {
+        handle, mut events, ..
+    } = start(config).await;
+    let app = tokio::spawn(async move {
+        let Some(Incoming::Interaction(pending)) = events.recv().await else {
+            panic!("no interaction");
+        };
+        // 答えずに時間切れを待つ
+        tokio::time::sleep_until(pending.responder.deadline() + Duration::from_millis(100)).await;
+        assert!(!pending.responder.is_open());
+        let late = pending
+            .respond(InteractionResponse::DeferredUpdateMessage)
+            .unwrap_err();
+        assert_eq!(*late.response, InteractionResponse::DeferredUpdateMessage);
+    });
+    let reply = post_signed(&handle, "/interactions", &command_body()).await;
+    assert_eq!(reply.status, 500);
+    app.await.unwrap();
+}
+
+#[tokio::test]
+async fn can_defer_on_timeout() {
+    let mut config = config().on_timeout(TimeoutAction::Defer);
+    config.response_timeout = Duration::from_millis(200);
+    let WebhookServer {
+        handle, mut events, ..
+    } = start(config).await;
+    let app = tokio::spawn(async move {
+        let pending = events.recv().await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        drop(pending);
+    });
+    let reply = post_signed(&handle, "/interactions", &command_body()).await;
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.json(), json!({"type": 5}));
+    app.await.unwrap();
+}
+
+#[tokio::test]
+async fn answers_500_at_once_when_the_responder_is_dropped() {
+    let WebhookServer {
+        handle, mut events, ..
+    } = start(config()).await;
+    let app = tokio::spawn(async move {
+        let pending = events.recv().await;
+        drop(pending);
+        events
+    });
+    let started = std::time::Instant::now();
+    let reply = post_signed(&handle, "/interactions", &command_body()).await;
+    assert_eq!(reply.status, 500);
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "did not wait for the timeout"
+    );
+    app.await.unwrap();
+}
+
+#[tokio::test]
+async fn answers_503_when_no_one_receives() {
+    let WebhookServer { handle, events, .. } = start(config()).await;
+    drop(events);
+    let reply = post_signed(&handle, "/interactions", &command_body()).await;
+    assert_eq!(reply.status, 503);
+    let reply = post_signed(&handle, "/events", &deauthorized_body()).await;
+    assert_eq!(reply.status, 503);
+    // PING はアプリに渡さないので答えられる
+    let reply = post_signed(&handle, "/interactions", &ping_body()).await;
+    assert_eq!(reply.status, 200);
+}
+
+#[tokio::test]
+async fn limits_the_body_size() {
+    let mut config = config();
+    config.body_limit = 64;
+    let WebhookServer {
+        handle, mut events, ..
+    } = start(config).await;
+    let reply = post_signed(&handle, "/interactions", &command_body()).await;
+    assert_eq!(reply.status, 413);
+    assert_nothing(&mut events).await;
+}
+
+/// 本文を送り終える前に 413 が返っても、応答を受け取れる (RST で失わない)。
+/// 既定の上限 (1 MiB) を超える本文を、応答を読みながら送り続ける。
+#[tokio::test]
+async fn early_413_survives_a_client_still_sending() {
+    let WebhookServer {
+        handle, mut events, ..
+    } = start(config()).await;
+    let body = vec![b' '; 2 * 1024 * 1024];
+    let signature = sign(TIMESTAMP, &body);
+    let stream = TcpStream::connect(handle.local_addr()).await.unwrap();
+    let (mut read, mut write) = stream.into_split();
+    let head = format!(
+        "POST /interactions HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\nX-Signature-Ed25519: {signature}\r\nX-Signature-Timestamp: {TIMESTAMP}\r\n\r\n",
+        body.len()
+    );
+    let writer = tokio::spawn(async move {
+        write.write_all(head.as_bytes()).await?;
+        // サーバーが読み捨てをやめると失敗しうる (応答はもう届いている)
+        write.write_all(&body).await
+    });
+    let mut raw = Vec::new();
+    tokio::time::timeout(Duration::from_secs(10), read.read_to_end(&mut raw))
+        .await
+        .expect("response timed out")
+        .unwrap();
+    let text = String::from_utf8_lossy(&raw);
+    assert!(text.starts_with("HTTP/1.1 413"), "{text}");
+    let _ = writer.await.unwrap();
+    assert_nothing(&mut events).await;
+}
+
+#[tokio::test]
+async fn limits_chunked_bodies_too() {
+    let mut config = config();
+    config.body_limit = 64;
+    let WebhookServer {
+        handle, mut events, ..
+    } = start(config).await;
+    // Content-Length のない本文 (読みながら上限を確かめる)
+    let body = command_body();
+    let signature = sign(TIMESTAMP, &body);
+    let mut stream = TcpStream::connect(handle.local_addr()).await.unwrap();
+    let head = format!(
+        "POST /interactions HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nTransfer-Encoding: chunked\r\nX-Signature-Ed25519: {signature}\r\nX-Signature-Timestamp: {TIMESTAMP}\r\n\r\n{:x}\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+    stream.write_all(&body).await.unwrap();
+    stream.write_all(b"\r\n0\r\n\r\n").await.unwrap();
+    let mut raw = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut raw)).await;
+    let text = String::from_utf8_lossy(&raw);
+    assert!(text.starts_with("HTTP/1.1 413"), "{text}");
+    assert_nothing(&mut events).await;
+}
+
+#[tokio::test]
+async fn accepts_only_post_on_known_paths() {
+    let WebhookServer { handle, .. } = start(config()).await;
+    let reply = request(&handle, "GET", "/interactions", &[], b"").await;
+    assert_eq!(reply.status, 405);
+    assert_eq!(reply.header("allow"), Some("POST"));
+    let reply = post_signed(&handle, "/", &ping_body()).await;
+    assert_eq!(reply.status, 404);
+    let reply = post_signed(&handle, "/interactions/", &ping_body()).await;
+    assert_eq!(reply.status, 404);
+    // クエリは見ない
+    let reply = post_signed(&handle, "/interactions?x=1", &ping_body()).await;
+    assert_eq!(reply.status, 200);
+}
+
+#[tokio::test]
+async fn paths_can_be_changed_or_turned_off() {
+    let config = config()
+        .interactions_path(Some("discord/interactions"))
+        .events_path(None);
+    let WebhookServer { handle, .. } = start(config).await;
+    let reply = post_signed(&handle, "/discord/interactions", &ping_body()).await;
+    assert_eq!(reply.status, 200);
+    let reply = post_signed(&handle, "/interactions", &ping_body()).await;
+    assert_eq!(reply.status, 404);
+    let body = webhook_body(&json!({"version": 1, "application_id": "200", "type": 0}));
+    let reply = post_signed(&handle, "/events", &body).await;
+    assert_eq!(reply.status, 404);
+}
+
+#[tokio::test]
+async fn shuts_down() {
+    let WebhookServer {
+        handle,
+        mut events,
+        task,
+    } = start(config()).await;
+    let addr = handle.local_addr();
+    handle.shutdown();
+    tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .expect("did not stop")
+        .unwrap();
+    assert!(TcpStream::connect(addr).await.is_err());
+    // 止まると events も終わる
+    assert!(events.recv().await.is_none());
+}
+
+#[tokio::test]
+async fn stops_when_every_handle_is_dropped() {
+    let WebhookServer { handle, task, .. } = start(config()).await;
+    let copy = handle.clone();
+    drop(handle);
+    assert!(!task.is_finished());
+    drop(copy);
+    tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .expect("did not stop")
+        .unwrap();
+}
+
+#[tokio::test]
+async fn waits_for_in_flight_requests_on_shutdown() {
+    let WebhookServer {
+        handle,
+        mut events,
+        task,
+    } = start(config()).await;
+    let request_handle = handle.clone();
+    let client = tokio::spawn(async move {
+        post_signed(&request_handle, "/interactions", &command_body()).await
+    });
+    let Some(Incoming::Interaction(pending)) = events.recv().await else {
+        panic!("no interaction");
+    };
+    handle.shutdown();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    pending
+        .respond(InteractionResponse::DeferredChannelMessageWithSource(None))
+        .unwrap();
+    let reply = client.await.unwrap();
+    assert_eq!(reply.status, 200);
+    tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .expect("did not stop")
+        .unwrap();
+}
