@@ -1,0 +1,265 @@
+//! VC への参加・退出の段取り (メインの Gateway と discord-voice をまたぐ)。
+//!
+//! ```text
+//! join: Gateway に Voice State Update (op 4) を送る
+//!   ─▶ 自分の VOICE_STATE_UPDATE (session_id) と VOICE_SERVER_UPDATE (endpoint, token)
+//!      がそろうのを待つ ─▶ discord-voice で接続する
+//! 接続したあと: VOICE_SERVER_UPDATE がまた届いたら (サーバーの移動) 接続に伝え、
+//!   自分の VOICE_STATE_UPDATE が変わったら (セッションやチャンネル) 接続に伝える。
+//! ```
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use discord_gateway::{GatewayHandle, HandleError};
+use discord_model::{
+    ChannelId, DispatchEvent, GatewayVoiceStateUpdate, GuildId, Token, UserId, VoiceServerUpdate,
+    VoiceState,
+};
+use discord_voice::{Voice, VoiceConfig, VoiceHandle, VoiceServer};
+use tokio::sync::{oneshot, watch};
+
+use crate::event::Event;
+
+/// 参加を待つ時間の既定値。
+pub(crate) const JOIN_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// VC に参加できなかった理由。
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum JoinError {
+    /// メインの Gateway が止まっている。
+    #[error("the gateway is not running")]
+    Gateway(#[source] HandleError),
+    /// Discord から音声サーバーの割り当て (`VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE`) が
+    /// 届かなかった (チャンネルに入る権限がない、チャンネルが満員など)。
+    #[error("timed out waiting for discord to assign a voice server")]
+    Timeout,
+    /// 同じサーバーで、ほかの参加か退出が始まった。
+    #[error("the join was superseded by another join or leave in the same guild")]
+    Cancelled,
+}
+
+/// 自分の VC の状態 (サーバーごと)。
+#[derive(Default)]
+struct GuildVoice {
+    channel_id: Option<ChannelId>,
+    session_id: Option<String>,
+    /// `VOICE_SERVER_UPDATE` の `endpoint` (None なら割り当て直し中) と `token`。
+    server: Option<(Option<String>, Token)>,
+    /// 参加を待っている `join`。
+    waiter: Option<oneshot::Sender<(String, VoiceServer)>>,
+    /// 接続している VC。
+    handle: Option<VoiceHandle>,
+}
+
+impl GuildVoice {
+    /// 待っている `join` に、そろった情報を渡す。
+    fn try_complete(&mut self) {
+        let (Some(session_id), Some((Some(endpoint), token))) = (&self.session_id, &self.server)
+        else {
+            return;
+        };
+        if let Some(waiter) = self.waiter.take() {
+            let _ = waiter.send((
+                session_id.clone(),
+                VoiceServer::new(endpoint.clone(), token.clone()),
+            ));
+        }
+    }
+}
+
+/// 接続中の VC に伝えること (ロックを外してから送る)。
+enum Notify {
+    Server(VoiceHandle, Option<VoiceServer>),
+    Session(VoiceHandle, String, ChannelId),
+}
+
+/// VC の段取りの状態。Gateway のイベントを見て進める。
+pub(crate) struct VoiceRouter {
+    /// 自分 (bot) の ID。Ready で分かる。
+    me: watch::Sender<Option<UserId>>,
+    guilds: Mutex<HashMap<GuildId, GuildVoice>>,
+}
+
+impl VoiceRouter {
+    pub(crate) fn new() -> Self {
+        Self {
+            me: watch::Sender::new(None),
+            guilds: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<GuildId, GuildVoice>> {
+        self.guilds
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Gateway のイベントを見る。
+    pub(crate) async fn observe(&self, event: &Event) {
+        let notify = match event {
+            Event::Ready(ready) => {
+                self.me.send_replace(Some(ready.user.id));
+                None
+            }
+            Event::Dispatch(DispatchEvent::VoiceStateUpdate(state)) => self.on_voice_state(state),
+            Event::Dispatch(DispatchEvent::VoiceServerUpdate(update)) => {
+                self.on_voice_server(update)
+            }
+            _ => None,
+        };
+        // 接続のタスクが終わっていたら伝えられないが、それでよい
+        match notify {
+            Some(Notify::Server(handle, server)) => {
+                let _ = handle.update_server(server).await;
+            }
+            Some(Notify::Session(handle, session_id, channel_id)) => {
+                let _ = handle.update_session(session_id, channel_id).await;
+            }
+            None => {}
+        }
+    }
+
+    fn on_voice_state(&self, state: &VoiceState) -> Option<Notify> {
+        let guild_id = state.guild_id?;
+        if Some(state.user_id) != *self.me.borrow() {
+            return None;
+        }
+        let mut guilds = self.lock();
+        let g = guilds.get_mut(&guild_id)?;
+        let changed = g.session_id.as_deref() != Some(state.session_id.as_str())
+            || g.channel_id != state.channel_id;
+        g.session_id = Some(state.session_id.clone());
+        g.channel_id = state.channel_id;
+        if g.waiter.is_some() {
+            g.try_complete();
+            return None;
+        }
+        match (state.channel_id, &g.handle) {
+            // 抜けた (蹴られた)。接続は Discord に閉じられて終わる
+            (None, _) => {
+                guilds.remove(&guild_id);
+                None
+            }
+            (Some(channel_id), Some(handle)) if changed => Some(Notify::Session(
+                handle.clone(),
+                state.session_id.clone(),
+                channel_id,
+            )),
+            _ => None,
+        }
+    }
+
+    fn on_voice_server(&self, update: &VoiceServerUpdate) -> Option<Notify> {
+        let mut guilds = self.lock();
+        let g = guilds.get_mut(&update.guild_id)?;
+        let token = Token::new(&update.token);
+        g.server = Some((update.endpoint.clone(), token.clone()));
+        if g.waiter.is_some() {
+            g.try_complete();
+            return None;
+        }
+        let handle = g.handle.clone()?;
+        let server = update
+            .endpoint
+            .clone()
+            .map(|endpoint| VoiceServer::new(endpoint, token));
+        Some(Notify::Server(handle, server))
+    }
+
+    /// VC に参加する。
+    pub(crate) async fn join(
+        &self,
+        gateway: &GatewayHandle,
+        guild_id: GuildId,
+        channel_id: ChannelId,
+        wait: Duration,
+    ) -> Result<Voice, JoinError> {
+        let (tx, rx) = oneshot::channel();
+        let previous = {
+            let mut guilds = self.lock();
+            let g = guilds.entry(guild_id).or_default();
+            // 前の参加を待っていたら、その `join` は Cancelled になる
+            g.waiter = Some(tx);
+            g.session_id = None;
+            g.server = None;
+            g.channel_id = Some(channel_id);
+            g.handle.take()
+        };
+        if let Some(previous) = previous {
+            previous.shutdown();
+        }
+        gateway
+            .update_voice_state(GatewayVoiceStateUpdate {
+                guild_id,
+                channel_id: Some(channel_id),
+                self_mute: false,
+                self_deaf: false,
+            })
+            .await
+            .map_err(JoinError::Gateway)?;
+
+        let joined = tokio::time::timeout(wait, async {
+            let (session_id, server) = rx.await.map_err(|_| JoinError::Cancelled)?;
+            let me = self
+                .me
+                .subscribe()
+                .wait_for(Option::is_some)
+                .await
+                .map_err(|_| JoinError::Cancelled)?
+                .expect("waited for some");
+            Ok::<_, JoinError>((me, session_id, server))
+        })
+        .await;
+        let (me, session_id, server) = match joined {
+            Ok(Ok(v)) => v,
+            Ok(Err(e)) => return Err(e),
+            Err(_) => {
+                let mut guilds = self.lock();
+                if guilds
+                    .get(&guild_id)
+                    .is_some_and(|g| g.waiter.as_ref().is_some_and(oneshot::Sender::is_closed))
+                {
+                    guilds.remove(&guild_id);
+                }
+                return Err(JoinError::Timeout);
+            }
+        };
+
+        let voice = Voice::spawn(VoiceConfig::new(
+            guild_id, channel_id, me, session_id, server,
+        ));
+        let mut guilds = self.lock();
+        let g = guilds.entry(guild_id).or_default();
+        if g.waiter.is_some() {
+            // 待っているあいだに、別の参加が始まった
+            voice.handle.shutdown();
+            return Err(JoinError::Cancelled);
+        }
+        g.handle = Some(voice.handle.clone());
+        Ok(voice)
+    }
+
+    /// VC から抜ける。
+    pub(crate) async fn leave(
+        &self,
+        gateway: &GatewayHandle,
+        guild_id: GuildId,
+    ) -> Result<(), HandleError> {
+        if let Some(g) = self.lock().remove(&guild_id)
+            && let Some(handle) = g.handle
+        {
+            handle.shutdown();
+        }
+        gateway
+            .update_voice_state(GatewayVoiceStateUpdate {
+                guild_id,
+                channel_id: None,
+                self_mute: false,
+                self_deaf: false,
+            })
+            .await
+    }
+}

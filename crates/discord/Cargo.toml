@@ -11,12 +11,13 @@ workspace = true
 discord-model.workspace = true
 discord-gateway.workspace = true
 discord-rest.workspace = true
-# discord-voice.workspace = true  # VC を足すとき
+discord-voice.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+discord-voice = { workspace = true, features = ["testing"] }
 futures-util.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread"] }

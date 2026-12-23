@@ -1,11 +1,11 @@
 //! app が Discord bot を扱うための窓口。
 //!
 //! app は Discord に関することをこの crate 越しにだけ扱い、下位の crate
-//! (discord-gateway / discord-rest / 後で discord-voice) を直接は触らない。
+//! (discord-gateway / discord-rest / discord-voice) を直接は触らない。
 //!
 //! # 責務
 //! - bot を起動する: トークンと intents を受け取り、下位 crate を組み立てて繋ぐ。
-//! - app に見せる口を用意する: イベントの受信、REST の操作、(後で) VC への参加。
+//! - app に見せる口を用意する: イベントの受信、REST の操作、VC への参加。
 //!   イベントは、受け取ったときに discord-model の型 ([`DispatchEvent`]) にしてから渡す。
 //! - 複数の下位 crate をまたがないとできない段取りをまとめる。
 //!   例: VC 参加 = Gateway に Voice State Update を送る →
@@ -25,6 +25,16 @@
 //! 2. 複数の下位 crate をまたぐ段取り。
 //!
 //! どちらでもないものは、下位 crate か app に置く。
+//!
+//! # VC
+//! [`Discord::join`] で VC に入る。Gateway に Voice State Update を送り、自分の
+//! `VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE` がそろうのを待ってから、discord-voice で
+//! 接続する。返ってくる [`Voice`] で音声 (Opus) を送り受けする。接続したあとに音声サーバーが
+//! 変わったら (`VOICE_SERVER_UPDATE` がまた届いたら)、接続に伝えて繋ぎ直させる。
+//! [`Discord::leave`] で抜ける。
+//!
+//! イベントは裏のタスクが受け取ってから [`Events`] に流すので、イベントの処理の中で
+//! `join` を待っても止まらない。
 //!
 //! # 使い方
 //! ```no_run
@@ -57,10 +67,16 @@ use std::time::Duration;
 
 use discord_gateway::{Gateway, GatewayConfig};
 use discord_model::Token;
+use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+
+use discord_model::{ChannelId, GuildId};
 use discord_rest::endpoints::GetBotGateway;
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 mod event;
+mod voice;
 
 pub use discord_gateway::{
     Activity, ActivityKind, Command, Error as GatewayError, GatewayHandle, HandleError, Intents,
@@ -70,6 +86,12 @@ pub use discord_model as model;
 // イベントの型は model にあるが、match でいつも書くので、ここからも使えるようにしておく
 pub use discord_model::{DispatchEvent, DispatchEventName};
 pub use event::{Disconnected, Dispatch, Event, Events, Undecodable};
+pub use voice::JoinError;
+// VC の接続は discord-voice の型をそのまま見せる
+pub use discord_voice::{
+    Disconnected as VoiceDisconnected, Error as VoiceError, HandleError as VoiceHandleError, Voice,
+    VoiceAudio, VoiceEvent, VoiceEvents, VoiceHandle, VoiceReady,
+};
 // エンドポイントは discord-rest にだけ置く (Discord への操作は必ずそこを通す)。
 // そのため Route / Body / Auth は出さない。Request は、エンドポイントを受け取る
 // 関数の型の境界に書けるように出している
@@ -173,12 +195,18 @@ impl Builder {
             task,
         } = Gateway::spawn(config);
 
+        let voice = Arc::new(voice::VoiceRouter::new());
+        let (tx, rx) = mpsc::unbounded_channel();
+        let backlog = Arc::new(AtomicUsize::new(0));
+        tokio::spawn(event::pump(events, tx, backlog.clone(), voice.clone()));
+
         Ok(Bot {
             discord: Discord {
                 rest,
                 gateway: handle,
+                voice,
             },
-            events: Events::new(events),
+            events: Events::new(rx, backlog),
             task,
         })
     }
@@ -196,10 +224,20 @@ pub struct Bot {
 }
 
 /// Discord を操作する口。Clone は安い。
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Discord {
     rest: Rest,
     gateway: GatewayHandle,
+    voice: Arc<voice::VoiceRouter>,
+}
+
+impl std::fmt::Debug for Discord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Discord")
+            .field("rest", &self.rest)
+            .field("gateway", &self.gateway)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Discord {
@@ -213,6 +251,22 @@ impl Discord {
     #[must_use]
     pub fn gateway(&self) -> &GatewayHandle {
         &self.gateway
+    }
+
+    /// VC に入る。同じサーバーの VC にすでに入っていたら、その接続は閉じて入り直す。
+    ///
+    /// Discord から音声サーバーが割り当てられるまで (最長 10 秒) 待ってから、接続を始めて返す。
+    /// 返った時点ではまだ繋がっていない。繋がったら [`VoiceEvent::Ready`] が届く。
+    /// 接続のタスクが回復できずに終わったら (蹴られたなど)、入り直すにはもう一度 `join` する。
+    pub async fn join(&self, guild_id: GuildId, channel_id: ChannelId) -> Result<Voice, JoinError> {
+        self.voice
+            .join(&self.gateway, guild_id, channel_id, voice::JOIN_TIMEOUT)
+            .await
+    }
+
+    /// VC から抜ける (接続を閉じ、Gateway に Voice State Update を送る)。
+    pub async fn leave(&self, guild_id: GuildId) -> Result<(), HandleError> {
+        self.voice.leave(&self.gateway, guild_id).await
     }
 
     /// Gateway を正常に閉じる。`Bot::task` が `Ok(())` で終わる。

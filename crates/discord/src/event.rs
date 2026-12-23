@@ -3,9 +3,16 @@
 //! discord-gateway は Dispatch を「名前と生の JSON」のまま流す (使わないイベントを読まずに
 //! 済ませるため)。app はイベントをどれも型で扱いたいので、ここで受け取ったときに
 //! [`DispatchEvent`] にしてから渡す。
+//! 受け取りは裏のタスク ([`pump`]) がして、VC への参加の段取りにも見せる。
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use discord_gateway::Event as GatewayEvent;
 use discord_model::{DispatchEvent, Ready};
+use tokio::sync::mpsc;
+
+use crate::voice::VoiceRouter;
 
 pub use discord_gateway::{Disconnected, Dispatch};
 
@@ -70,29 +77,64 @@ impl Event {
     }
 }
 
+/// この件数ごとに警告する。
+const BACKLOG_WARN_STEP: usize = 1000;
+
+/// Gateway のイベントを型にして、app の受け口に流すタスク。
+///
+/// VC への参加 ([`Discord::join`](crate::Discord::join)) の待ち合わせにも、ここで見せる。
+/// app がイベントを読んでいなくても (例えばイベントの処理の中で `join` を待っていても)
+/// 参加の段取りが進むよう、app の受け口とは別のタスクにしている。
+pub(crate) async fn pump(
+    mut gateway: discord_gateway::Events,
+    tx: mpsc::UnboundedSender<Event>,
+    backlog: Arc<AtomicUsize>,
+    voice: Arc<VoiceRouter>,
+) {
+    while let Some(event) = gateway.recv().await {
+        let Some(event) = Event::from_gateway(event) else {
+            continue;
+        };
+        voice.observe(&event).await;
+        let pending = backlog.fetch_add(1, Ordering::Relaxed) + 1;
+        if tx.send(event).is_err() {
+            // app が受け口を捨てた。VC の段取りのために読み続ける
+            backlog.fetch_sub(1, Ordering::Relaxed);
+            continue;
+        }
+        if pending.is_multiple_of(BACKLOG_WARN_STEP) {
+            tracing::warn!(
+                pending,
+                "gateway events are piling up; is the receiver stuck?"
+            );
+        }
+    }
+}
+
 /// Gateway から届くイベントの受け口。
 #[derive(Debug)]
 pub struct Events {
-    inner: discord_gateway::Events,
+    rx: mpsc::UnboundedReceiver<Event>,
+    backlog: Arc<AtomicUsize>,
 }
 
 impl Events {
-    pub(crate) fn new(inner: discord_gateway::Events) -> Self {
-        Self { inner }
+    pub(crate) fn new(rx: mpsc::UnboundedReceiver<Event>, backlog: Arc<AtomicUsize>) -> Self {
+        Self { rx, backlog }
     }
 
     /// 次のイベントを待つ。Gateway のタスクが終わると `None`。
     pub async fn recv(&mut self) -> Option<Event> {
-        loop {
-            if let Some(event) = Event::from_gateway(self.inner.recv().await?) {
-                return Some(event);
-            }
-        }
+        let event = self.rx.recv().await?;
+        let _ = self
+            .backlog
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
+        Some(event)
     }
 
     /// まだ受け取っていないイベントの数。
     #[must_use]
     pub fn pending(&self) -> usize {
-        self.inner.pending()
+        self.backlog.load(Ordering::Relaxed)
     }
 }
