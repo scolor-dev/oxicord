@@ -19,6 +19,10 @@
 //! Voice Gateway には `Send Events` / `Receive Events` の表がないので、voice-connections.mdx と
 //! DAVE の whitepaper (rikka/spec/dave-protocol/protocol.md) の `json` の例をすべて、
 //! 同じように受け持ち済み・除外・未着手 (`example: 見出し`) のどれかに入れる。
+//!
+//! Webhook Events (webhook-events.mdx) も同じで、表をすべてと `json` の例をすべて入れる
+//! (`domains/webhook.rs`, `pending/docs/webhook.txt`)。名前には `Webhook Events: ` を前に付ける。
+//! 例は封筒 (`version`, `application_id`, `type`, `event`) ごと読み、中身を型で確かめる。
 
 mod docs;
 mod docs_registry;

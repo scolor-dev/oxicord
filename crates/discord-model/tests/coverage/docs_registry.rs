@@ -5,7 +5,7 @@
 
 use discord_model::{
     DispatchEvent, DispatchEventName, GatewayCommand, Known, Opcode, VoiceCommand, VoiceOpcode,
-    VoiceServerMessage,
+    VoiceServerMessage, WebhookEvent, WebhookEventPayload, WebhookPayloadType,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -54,16 +54,30 @@ pub type Fixup = (fn(&mut Value), &'static str);
 
 /// 1 つの例 (`json` のコードブロック) の確かめ方。
 pub struct ExampleCheck {
-    /// 例の `op`。
-    pub op: u8,
-    /// `op` と `d` のほかに、封筒にあってよい項目 (`seq` など)。
-    pub envelope: &'static [&'static str],
-    /// `d` を型で読み書きする。
+    /// 例の封筒の形。
+    pub format: ExampleFormat,
+    /// 中身 (`d` か `event.data`) を型で読み書きする。
     pub run: fn(&Value) -> Vec<String>,
     /// 例が省略しているところを埋める (例のままでは型として正しくないとき)。
     pub fixup: Option<Fixup>,
-    /// サーバーから届くものなら、[`VoiceServerMessage`] でも知っているものとして読めるか。
-    pub voice_server_message: bool,
+}
+
+/// 例の封筒の形。
+pub enum ExampleFormat {
+    /// Gateway・Voice Gateway の `{ op, d }`。
+    Gateway {
+        /// 例の `op`。
+        op: u8,
+        /// `op` と `d` のほかに、封筒にあってよい項目 (`seq` など)。
+        envelope: &'static [&'static str],
+        /// サーバーから届くものなら、[`VoiceServerMessage`] でも知っているものとして読めるか。
+        voice_server_message: bool,
+    },
+    /// Webhook Events の `{ version, application_id, type, event: { type, timestamp, data } }`。
+    Webhook {
+        /// `event.type` (イベントの種類)。
+        event: &'static str,
+    },
 }
 
 #[derive(Default)]
@@ -194,11 +208,13 @@ impl DocsRegistry {
         self.examples.push((
             title,
             ExampleCheck {
-                op: T::OPCODE.value(),
-                envelope: &[],
+                format: ExampleFormat::Gateway {
+                    op: T::OPCODE.value(),
+                    envelope: &[],
+                    voice_server_message: false,
+                },
                 run: check_object::<T>,
                 fixup: None,
-                voice_server_message: false,
             },
         ));
     }
@@ -214,11 +230,13 @@ impl DocsRegistry {
         self.examples.push((
             title,
             ExampleCheck {
-                op: opcode.value(),
-                envelope: &["seq"],
+                format: ExampleFormat::Gateway {
+                    op: opcode.value(),
+                    envelope: &["seq"],
+                    voice_server_message: true,
+                },
                 run: check_object::<T>,
                 fixup: None,
-                voice_server_message: true,
             },
         ));
     }
@@ -239,11 +257,30 @@ impl DocsRegistry {
         self.examples.push((
             title,
             ExampleCheck {
-                op: opcode.value(),
-                envelope,
+                format: ExampleFormat::Gateway {
+                    op: opcode.value(),
+                    envelope,
+                    voice_server_message: false,
+                },
                 run: check_object::<T>,
                 fixup: None,
-                voice_server_message: false,
+            },
+        ));
+    }
+
+    /// Webhook Events の例 (見出し `title`) を、イベントの種類 `event` と中身の型 `T` で受け持つ。
+    /// 封筒を [`WebhookEventPayload`] で、中身を [`WebhookEvent`] でも知っているものとして読めるか確かめる。
+    pub fn webhook_example<T: DeserializeOwned + Serialize>(
+        &mut self,
+        title: &'static str,
+        event: &'static str,
+    ) {
+        self.examples.push((
+            title,
+            ExampleCheck {
+                format: ExampleFormat::Webhook { event },
+                run: check_object::<T>,
+                fixup: None,
             },
         ));
     }
@@ -405,30 +442,78 @@ impl DocsRegistry {
         if let Some((fixup, _)) = check.fixup {
             fixup(&mut example);
         }
-        let mut problems = Vec::new();
         let Some(object) = example.as_object() else {
             return vec!["the example is not an object".into()];
         };
-        for key in object.keys() {
-            if key != "op" && key != "d" && !check.envelope.contains(&key.as_str()) {
-                problems.push(format!("unexpected key in the envelope: {key}"));
+        match check.format {
+            ExampleFormat::Gateway {
+                op,
+                envelope,
+                voice_server_message,
+            } => {
+                let mut problems = Vec::new();
+                for key in object.keys() {
+                    if key != "op" && key != "d" && !envelope.contains(&key.as_str()) {
+                        problems.push(format!("unexpected key in the envelope: {key}"));
+                    }
+                }
+                let example_op = object.get("op").and_then(Value::as_u64);
+                if example_op != Some(u64::from(op)) {
+                    problems.push(format!(
+                        "the example's op is {example_op:?}, but the type's is {op}"
+                    ));
+                }
+                let d = object.get("d").cloned().unwrap_or(Value::Null);
+                problems.extend((check.run)(&d));
+                if voice_server_message {
+                    match VoiceServerMessage::from_value(op, d) {
+                        Ok(m) if m.is_known() => {}
+                        Ok(_) => problems.push("VoiceServerMessage treats it as unknown".into()),
+                        Err(e) => problems.push(format!("VoiceServerMessage fails to decode: {e}")),
+                    }
+                }
+                problems
             }
+            ExampleFormat::Webhook { event } => Self::check_webhook_example(&example, event, check),
         }
-        let op = object.get("op").and_then(Value::as_u64);
-        if op != Some(u64::from(check.op)) {
+    }
+
+    /// Webhook Events の例を確かめる (封筒・イベントの種類・中身)。
+    fn check_webhook_example(example: &Value, event: &str, check: &ExampleCheck) -> Vec<String> {
+        // 封筒は data を JSON の値で持つので、封筒の読み落としだけが見つかる
+        let mut problems: Vec<String> = check_object::<WebhookEventPayload>(example)
+            .into_iter()
+            .map(|p| format!("envelope: {p}"))
+            .collect();
+        let payload: WebhookEventPayload = match serde_json::from_value(example.clone()) {
+            Ok(p) => p,
+            Err(e) => {
+                problems.push(format!("envelope fails to decode: {e}"));
+                return problems;
+            }
+        };
+        if payload.kind != WebhookPayloadType::Event {
+            problems.push(format!("the type is {:?}, not Event", payload.kind));
+        }
+        let Some(body) = payload.event else {
+            problems.push("no event".into());
+            return problems;
+        };
+        if body.kind.as_str() != event {
             problems.push(format!(
-                "the example's op is {op:?}, but the type's is {}",
-                check.op
+                "the event type is {}, not {event}",
+                body.kind.as_str()
             ));
         }
-        let d = object.get("d").cloned().unwrap_or(Value::Null);
-        problems.extend((check.run)(&d));
-        if check.voice_server_message {
-            match VoiceServerMessage::from_value(check.op, d) {
-                Ok(m) if m.is_known() => {}
-                Ok(_) => problems.push("VoiceServerMessage treats it as unknown".into()),
-                Err(e) => problems.push(format!("VoiceServerMessage fails to decode: {e}")),
-            }
+        if body.timestamp().is_none() {
+            problems.push(format!("cannot read the timestamp {:?}", body.timestamp));
+        }
+        let data = body.data.clone().unwrap_or(Value::Null);
+        problems.extend((check.run)(&data));
+        match WebhookEvent::from_value(event, data) {
+            Ok(e) if e.is_known() => {}
+            Ok(_) => problems.push(format!("WebhookEvent treats {event} as unknown")),
+            Err(e) => problems.push(format!("WebhookEvent fails to decode: {e}")),
         }
         problems
     }

@@ -1,6 +1,6 @@
 //! 公式ドキュメント (rikka/spec/discord-docs/*.mdx) の表を読み、サンプルの JSON を作る。
 //!
-//! 公式の仕様 (`OpenAPI`) にない Gateway の型を確かめるために使う。
+//! 公式の仕様 (`OpenAPI`) にない Gateway の型 (と Webhook Events の型) を確かめるために使う。
 //!
 //! # 読むもの
 //! - 表 (`| Field | Type | Description |` など)。名前は表の直前の見出し。
@@ -10,6 +10,10 @@
 //! - 見出しの下の、最初の `json` のコードブロック (送るもの・受け取るものの例)。
 //! - [`EXAMPLE_FILES`] のファイルでは、`json` のコードブロックすべて ([`Docs::examples`])。
 //!   Voice Gateway には `Send Events` / `Receive Events` の表がないので、例ごとに確かめる。
+//!   Webhook Events も同じ (表はあるが、例ごとに封筒ごと確かめる)。
+//!
+//! [`PREFIXES`] のファイルの表と例の名前には、ファイルごとの前置きを付ける
+//! (webhook-events.mdx の `Payload Structure` が gateway-events.mdx の表と同じ名前なので)。
 //!
 //! # 型の書き方の読み方
 //! `snowflake`, `string`, `integer`, `float` / `double`, `boolean`, `ISO8601 timestamp`,
@@ -37,7 +41,19 @@ pub const FILES: &[(&str, &str)] = &[
         "/developers/topics/voice-connections",
         "voice-connections.mdx",
     ),
+    ("/developers/events/webhook-events", "webhook-events.mdx"),
 ];
+
+/// 表と例の名前に前置きを付けるファイル (ファイル名, 前置き)。
+pub const PREFIXES: &[(&str, &str)] = &[("webhook-events.mdx", "Webhook Events: ")];
+
+/// ファイル `file` (rikka/spec か rikka/spec/discord-docs からのパス) の表・例の名前。
+fn qualified(file: &str, name: &str) -> String {
+    PREFIXES
+        .iter()
+        .find(|(f, _)| file.rsplit('/').next() == Some(*f))
+        .map_or_else(|| name.to_owned(), |(_, prefix)| format!("{prefix}{name}"))
+}
 
 /// `json` のコードブロック (例) をすべて集めるファイル (rikka/spec からのパス)。
 /// 例ごとに、受け持ち済み・除外・未着手のどれかに入れる。
@@ -46,6 +62,7 @@ pub const FILES: &[(&str, &str)] = &[
 pub const EXAMPLE_FILES: &[&str] = &[
     "discord-docs/voice-connections.mdx",
     "dave-protocol/protocol.md",
+    "discord-docs/webhook-events.mdx",
 ];
 
 /// `json` のコードブロック (例)。名前は直前の見出し。
@@ -174,10 +191,11 @@ impl Docs {
                     file,
                     text: body.join("\n"),
                 };
-                let previous = self.examples.insert(heading.clone(), example);
+                let name = qualified(file, &heading);
+                let previous = self.examples.insert(name.clone(), example);
                 assert!(
                     previous.is_none(),
-                    "two examples are under the heading {heading:?}"
+                    "two examples are under the heading {name:?}"
                 );
             }
         }
@@ -255,6 +273,7 @@ impl Docs {
         rows: Vec<Vec<String>>,
         pending: &mut Vec<(usize, String)>,
     ) {
+        let name = &qualified(file, name);
         for (_, anchor) in pending.drain(..) {
             self.anchors
                 .entry((file, anchor))

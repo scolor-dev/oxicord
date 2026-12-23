@@ -8,6 +8,7 @@ mod guild_admin;
 mod interaction;
 mod message;
 mod voice;
+mod webhook;
 
 use crate::docs_registry::DocsRegistry;
 use crate::registry::Registry;
@@ -20,8 +21,9 @@ pub fn register(r: &mut Registry) {
     guild_admin::register(r);
 }
 
-/// 公式ドキュメント (spec/discord-docs) の表とイベントの対応表。
+/// 公式ドキュメント (spec/discord-docs) の表・イベント・例の対応表。
 pub fn register_docs(r: &mut DocsRegistry) {
     gateway::register(r);
     voice::register(r);
+    webhook::register(r);
 }
