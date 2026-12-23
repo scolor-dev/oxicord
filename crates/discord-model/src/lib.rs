@@ -7,6 +7,7 @@
 //!   イベント ([`DispatchEvent`])、op コード・close code・Intents。
 //! - Voice Gateway でやり取りする中身の型 (送るもの・受け取るもの・DAVE のバイナリの
 //!   メッセージ)、op コード・close code・暗号化モード。
+//! - Webhook Events (Discord から HTTP で届くイベント) の中身の型 ([`WebhookEvent`])。
 //! - 両方で同じ扱いが要る値 (bot のトークンの整え方と伏せ字)。
 //!
 //! # 責務でないもの
@@ -14,6 +15,7 @@
 //! - 状態の保持やキャッシュ。
 //! - 通信路の封筒 (Gateway の `{ op, d, s, t }`、Voice Gateway の `{ op, d, seq }`、
 //!   REST のエラー本文など)。それは discord-gateway / discord-voice / discord-rest がそれぞれ持つ。
+//! - HTTP で届くものの署名の確かめ (discord-webhook-server の役目)。
 //!
 //! # 省かれうる項目の書き方
 //! - `Option` には `#[serde(default)]` を付けない。serde は項目がないときも
@@ -52,6 +54,7 @@ mod token;
 mod user;
 mod voice;
 mod voice_gateway;
+mod webhook_event;
 
 pub use admin::*;
 pub use application::*;
@@ -91,6 +94,10 @@ pub use user::{
 };
 pub use voice::{UpdateVoiceState, VoiceState};
 pub use voice_gateway::*;
+pub use webhook_event::{
+    ApplicationAuthorized, ApplicationDeauthorized, GameDirectMessage, LobbyMessageDelete,
+    WebhookEvent, WebhookEventBody, WebhookEventPayload, WebhookPayloadType,
+};
 
 /// `#[serde(default = "crate::default_true")]` 用。省かれたら true とみなす項目に使う。
 pub(crate) const fn default_true() -> bool {

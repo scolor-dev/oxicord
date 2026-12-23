@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     AllowedMentions, ApplicationId, AttachmentRequest, Channel, ChannelId, Component, CreatePoll,
     Embed, LobbyId, MessageFlags, MessageId, MessageLobbyMember, MessageReference, MessageType,
-    Nonce, Nullable, SharedClientTheme, StickerId, User, UserId,
+    Nonce, Nullable, SharedClientTheme, StickerId, Timestamp, User, UserId,
 };
 
 /// ロビー。
@@ -197,6 +197,12 @@ pub struct LobbyMessage {
     /// 送ったアプリ。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application_id: Option<ApplicationId>,
+    /// 送った時刻 (Webhook Events の `LOBBY_MESSAGE_UPDATE` の例にだけある)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<Timestamp>,
+    /// 編集した時刻 (Webhook Events の `LOBBY_MESSAGE_UPDATE` の例にだけある)。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edited_timestamp: Option<Timestamp>,
 }
 
 /// ロビーにつないだチャンネルへの招待 (1 回だけ使え、1 時間で切れる)。
