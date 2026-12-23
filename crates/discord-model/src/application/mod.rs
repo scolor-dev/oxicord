@@ -3,6 +3,7 @@
 mod activity;
 mod connection;
 mod entitlement;
+mod identity;
 mod lobby;
 mod oauth2;
 mod role_connection;
@@ -22,6 +23,11 @@ pub use connection::{
 pub use entitlement::{
     CreateTestEntitlement, Entitlement, EntitlementFulfillmentStatus, EntitlementOwnerType,
     EntitlementType,
+};
+pub use identity::{
+    ApplicationIdentities, ApplicationIdentity, ApplicationIdentityProfile,
+    DeleteApplicationIdentity, DynamicField, DynamicFieldType, DynamicFieldValue,
+    PrimaryProfileData, ProfileData, ProfileMedia, UpdateApplicationIdentityProfile,
 };
 pub use lobby::{
     CreateLobbyMessage, CreateOrJoinLobby, EditLobby, EditLobbyMember, LinkLobbyChannel, Lobby,

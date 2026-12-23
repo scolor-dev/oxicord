@@ -170,6 +170,17 @@ pub struct EditCurrentMember {
     pub bio: Nullable<String>,
 }
 
+/// 自分のニックネームを変える (`PATCH /guilds/{id}/members/@me/nick`。非推奨。
+/// 代わりに [`EditCurrentMember`] を使う)。
+///
+/// 成功したときの応答も同じ形 (変えたあとのニックネーム) として読む。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct EditCurrentUserNick {
+    /// ニックネーム (`CHANGE_NICKNAME`)。null で消す。
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub nick: Nullable<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

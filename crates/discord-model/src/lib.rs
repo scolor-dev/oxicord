@@ -76,7 +76,9 @@ pub use id::*;
 pub use interaction::*;
 pub use locale::Locale;
 pub use macros::Known;
-pub use member::{AddGuildMember, EditCurrentMember, EditMember, Member, MemberFlags};
+pub use member::{
+    AddGuildMember, EditCurrentMember, EditCurrentUserNick, EditMember, Member, MemberFlags,
+};
 pub use message::*;
 pub use nullable::Nullable;
 pub use permissions::{ComputedPermissions, Permissions};
