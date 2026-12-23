@@ -1,0 +1,112 @@
+//! 接続を操作するハンドル。
+
+use std::sync::Arc;
+
+use discord_model::ChannelId;
+use tokio::sync::{mpsc, watch};
+
+use crate::config::VoiceServer;
+
+/// 送る音声のキューの長さ (フレーム数。50 で 1 秒分)。いっぱいなら
+/// [`VoiceHandle::send_opus`] が空くまで待つ。
+pub(crate) const FRAME_QUEUE: usize = 50;
+pub(crate) const COMMAND_QUEUE: usize = 16;
+
+#[derive(Debug)]
+pub(crate) enum Command {
+    /// 音声サーバーが変わった (None なら割り当て直し中)。
+    Server(Option<VoiceServer>),
+    /// 自分のセッション (`VOICE_STATE_UPDATE`) が変わった。
+    Session {
+        session_id: String,
+        channel_id: ChannelId,
+    },
+    /// キューにある音声を捨てる。
+    Clear,
+}
+
+/// 接続のタスクが終わっている。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum HandleError {
+    #[error("voice task has stopped")]
+    Closed,
+}
+
+/// VC の接続を操作するハンドル。Clone して配れる。
+///
+/// すべてのハンドルが drop されると接続は終わる。
+#[derive(Debug, Clone)]
+pub struct VoiceHandle {
+    frames: mpsc::Sender<Vec<u8>>,
+    commands: mpsc::Sender<Command>,
+    shutdown: Arc<watch::Sender<bool>>,
+}
+
+impl VoiceHandle {
+    pub(crate) fn new(
+        frames: mpsc::Sender<Vec<u8>>,
+        commands: mpsc::Sender<Command>,
+        shutdown: watch::Sender<bool>,
+    ) -> Self {
+        Self {
+            frames,
+            commands,
+            shutdown: Arc::new(shutdown),
+        }
+    }
+
+    /// Opus のフレーム (48 kHz・2 ch・20 ms) を 1 つ送る。
+    ///
+    /// キューに入れて返る。キューから 20 ms ごとに 1 つずつ送り、キューが空になったら
+    /// 無音のフレームを 5 つ送って止める。キュー (1 秒分) がいっぱいなら空くまで待つ。
+    /// 接続できていないあいだに入れたフレームは、繋がってから送る。
+    pub async fn send_opus(&self, frame: Vec<u8>) -> Result<(), HandleError> {
+        self.frames
+            .send(frame)
+            .await
+            .map_err(|_| HandleError::Closed)
+    }
+
+    /// まだ送っていないフレームを捨てる (話している途中で止めるとき)。
+    pub async fn clear(&self) -> Result<(), HandleError> {
+        self.command(Command::Clear).await
+    }
+
+    /// 音声サーバーが変わった (`VOICE_SERVER_UPDATE` がまた届いた)。新しいサーバーに
+    /// 繋ぎ直す。None (`endpoint` が null) なら切断して、次の指定を待つ。
+    pub async fn update_server(&self, server: Option<VoiceServer>) -> Result<(), HandleError> {
+        self.command(Command::Server(server)).await
+    }
+
+    /// 自分のセッションかチャンネルが変わった (自分の `VOICE_STATE_UPDATE` がまた届いた)。
+    /// 次に新しく接続するときから使う。
+    pub async fn update_session(
+        &self,
+        session_id: impl Into<String>,
+        channel_id: ChannelId,
+    ) -> Result<(), HandleError> {
+        self.command(Command::Session {
+            session_id: session_id.into(),
+            channel_id,
+        })
+        .await
+    }
+
+    /// 接続を閉じてタスクを終わらせる。
+    pub fn shutdown(&self) {
+        self.shutdown.send_replace(true);
+    }
+
+    /// 接続のタスクが終わっているか。
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        self.commands.is_closed()
+    }
+
+    async fn command(&self, command: Command) -> Result<(), HandleError> {
+        self.commands
+            .send(command)
+            .await
+            .map_err(|_| HandleError::Closed)
+    }
+}
