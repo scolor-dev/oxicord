@@ -667,12 +667,7 @@ fn codes(r: &mut DocsRegistry) {
 
     r.values::<Opcode>("Gateway Opcodes");
     r.rows("Gateway Close Event Codes", close_codes);
-    for table in ["Voice Opcodes", "Voice Close Event Codes"] {
-        r.exclude_table(
-            table,
-            "ボイスの Gateway のもの。discord-voice (あとで) が受け持つ",
-        );
-    }
+    // Voice Opcodes / Voice Close Event Codes は domains/voice.rs
     r.exclude_table(
         "HTTP Response Codes",
         "REST の HTTP の状態コード。discord-rest が StatusCode で扱う",

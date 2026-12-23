@@ -15,6 +15,10 @@
 //! あるものすべてを、受け持ち済み・除外・未着手のどれかに入れる。項目の表は、全項目を
 //! 入れたサンプルに加えて、null になりうる項目を null にしたもの・省かれうる項目を
 //! 省いたものも読めることを確かめる。
+//!
+//! Voice Gateway には `Send Events` / `Receive Events` の表がないので、voice-connections.mdx と
+//! DAVE の whitepaper (rikka/spec/dave-protocol/protocol.md) の `json` の例をすべて、
+//! 同じように受け持ち済み・除外・未着手 (`example: 見出し`) のどれかに入れる。
 
 mod docs;
 mod docs_registry;
@@ -169,6 +173,12 @@ fn progress() {
         d.events.len(),
         d.excluded_events.len(),
     );
+    println!(
+        "docs examples: {} / checked: {} / excluded: {}",
+        DOCS.examples.len(),
+        d.examples.len(),
+        d.excluded_examples.len(),
+    );
     println!("docs pending: {}", by_domain.values().sum::<usize>());
     for (domain, n) in by_domain {
         println!("  pending in docs/{domain}: {n}");
@@ -199,6 +209,16 @@ fn every_docs_item_is_accounted_for() {
             .or_default()
             .push("excluded");
     }
+    for (name, _) in &r.examples {
+        seen.entry(format!("example: {name}"))
+            .or_default()
+            .push("checked");
+    }
+    for (name, _) in &r.excluded_examples {
+        seen.entry(format!("example: {name}"))
+            .or_default()
+            .push("excluded");
+    }
     for (name, _) in docs_pending() {
         seen.entry(name).or_default().push("pending");
     }
@@ -209,6 +229,7 @@ fn every_docs_item_is_accounted_for() {
             docs.insert(format!("event: {name}"));
         }
     }
+    docs.extend(DOCS.examples.keys().map(|n| format!("example: {n}")));
     let mut problems = Vec::new();
     for name in &docs {
         match seen.get(name) {
@@ -261,6 +282,11 @@ fn checked_docs_items_match_the_docs() {
         };
         for p in r.check_event(&DOCS, title, url, check) {
             report.push(format!("event {title}: {p}"));
+        }
+    }
+    for (title, check) in &r.examples {
+        for p in DocsRegistry::check_example(&DOCS, title, check) {
+            report.push(format!("example {title}: {p}"));
         }
     }
     assert!(report.is_empty(), "\n{}\n", report.join("\n"));

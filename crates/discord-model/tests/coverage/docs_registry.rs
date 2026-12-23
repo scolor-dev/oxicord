@@ -3,7 +3,10 @@
 //! 仕様 (`OpenAPI`) の [`Registry`](crate::registry::Registry) と同じ考え方で、
 //! ドキュメントのすべての表とイベントを「受け持ち済み・除外・未着手」のどれかに入れる。
 
-use discord_model::{DispatchEvent, DispatchEventName, GatewayCommand, Known, Opcode};
+use discord_model::{
+    DispatchEvent, DispatchEventName, GatewayCommand, Known, Opcode, VoiceCommand, VoiceOpcode,
+    VoiceServerMessage,
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -46,12 +49,32 @@ pub struct EventCheck {
     pub run: fn(&Value) -> Vec<String>,
 }
 
+/// 例が省略しているところを埋める関数と、その理由。
+pub type Fixup = (fn(&mut Value), &'static str);
+
+/// 1 つの例 (`json` のコードブロック) の確かめ方。
+pub struct ExampleCheck {
+    /// 例の `op`。
+    pub op: u8,
+    /// `op` と `d` のほかに、封筒にあってよい項目 (`seq` など)。
+    pub envelope: &'static [&'static str],
+    /// `d` を型で読み書きする。
+    pub run: fn(&Value) -> Vec<String>,
+    /// 例が省略しているところを埋める (例のままでは型として正しくないとき)。
+    pub fixup: Option<Fixup>,
+    /// サーバーから届くものなら、[`VoiceServerMessage`] でも知っているものとして読めるか。
+    pub voice_server_message: bool,
+}
+
 #[derive(Default)]
 pub struct DocsRegistry {
     pub tables: Vec<(&'static str, TableCheck)>,
     pub events: Vec<(&'static str, EventCheck)>,
     pub excluded_tables: Vec<(&'static str, &'static str)>,
     pub excluded_events: Vec<(&'static str, &'static str)>,
+    /// 例 (見出しの名前で)。
+    pub examples: Vec<(&'static str, ExampleCheck)>,
+    pub excluded_examples: Vec<(&'static str, &'static str)>,
     /// ほかのドキュメント (このリポジトリにないもの) へのリンクのサンプル。
     pub links: Vec<(&'static str, SampleFn)>,
     /// 表の項目のサンプルを、型の欄から作らずに決めるもの (表, 項目, 関数)。
@@ -163,6 +186,70 @@ impl DocsRegistry {
     /// 表 `table` の項目 `field` のサンプルを決める (型の欄から作れないとき)。
     pub fn sample(&mut self, table: &'static str, field: &'static str, sample: SampleFn) {
         self.overrides.push((table, field, sample));
+    }
+
+    /// Voice Gateway に送るものの例 (見出し `title`) を、Rust の型 `T` で受け持つ。
+    /// op コードは `T::OPCODE` で、例の `op` と同じか確かめる。
+    pub fn voice_send<T: VoiceCommand + DeserializeOwned>(&mut self, title: &'static str) {
+        self.examples.push((
+            title,
+            ExampleCheck {
+                op: T::OPCODE.value(),
+                envelope: &[],
+                run: check_object::<T>,
+                fixup: None,
+                voice_server_message: false,
+            },
+        ));
+    }
+
+    /// Voice Gateway から届くものの例を、op コードと Rust の型 `T` で受け持つ。
+    /// [`VoiceServerMessage`] でも、知っているものとして読めるか確かめる。
+    /// 届くものには、Buffered Resume のためのシーケンス番号 (`seq`) が付きうる。
+    pub fn voice_receive<T: DeserializeOwned + Serialize>(
+        &mut self,
+        title: &'static str,
+        opcode: VoiceOpcode,
+    ) {
+        self.examples.push((
+            title,
+            ExampleCheck {
+                op: opcode.value(),
+                envelope: &["seq"],
+                run: check_object::<T>,
+                fixup: None,
+                voice_server_message: true,
+            },
+        ));
+    }
+
+    /// 例が省略しているところを埋めてから確かめる (直前に足した例に付ける)。
+    pub fn fixup(&mut self, fixup: fn(&mut Value), reason: &'static str) {
+        let (_, check) = self.examples.last_mut().expect("no example to fix up");
+        check.fixup = Some((fixup, reason));
+    }
+
+    /// メインの Gateway のものの例 (Voice のドキュメントにあるもの) を、op コードと型 `T` で受け持つ。
+    pub fn gateway_example<T: DeserializeOwned + Serialize>(
+        &mut self,
+        title: &'static str,
+        opcode: Opcode,
+        envelope: &'static [&'static str],
+    ) {
+        self.examples.push((
+            title,
+            ExampleCheck {
+                op: opcode.value(),
+                envelope,
+                run: check_object::<T>,
+                fixup: None,
+                voice_server_message: false,
+            },
+        ));
+    }
+
+    pub fn exclude_example(&mut self, title: &'static str, reason: &'static str) {
+        self.excluded_examples.push((title, reason));
     }
 
     pub fn exclude_table(&mut self, table: &'static str, reason: &'static str) {
@@ -302,6 +389,46 @@ impl DocsRegistry {
             }
             (None, EventKind::Op(_)) => problems.push("no example with the op code".into()),
             (None, EventKind::Dispatch) => {}
+        }
+        problems
+    }
+
+    /// 例を確かめる。
+    pub fn check_example(docs: &Docs, title: &str, check: &ExampleCheck) -> Vec<String> {
+        let Some(example) = docs.examples.get(title) else {
+            return vec!["not in the docs".into()];
+        };
+        let mut example = match example.value() {
+            Ok(v) => v,
+            Err(e) => return vec![e],
+        };
+        if let Some((fixup, _)) = check.fixup {
+            fixup(&mut example);
+        }
+        let mut problems = Vec::new();
+        let Some(object) = example.as_object() else {
+            return vec!["the example is not an object".into()];
+        };
+        for key in object.keys() {
+            if key != "op" && key != "d" && !check.envelope.contains(&key.as_str()) {
+                problems.push(format!("unexpected key in the envelope: {key}"));
+            }
+        }
+        let op = object.get("op").and_then(Value::as_u64);
+        if op != Some(u64::from(check.op)) {
+            problems.push(format!(
+                "the example's op is {op:?}, but the type's is {}",
+                check.op
+            ));
+        }
+        let d = object.get("d").cloned().unwrap_or(Value::Null);
+        problems.extend((check.run)(&d));
+        if check.voice_server_message {
+            match VoiceServerMessage::from_value(check.op, d) {
+                Ok(m) if m.is_known() => {}
+                Ok(_) => problems.push("VoiceServerMessage treats it as unknown".into()),
+                Err(e) => problems.push(format!("VoiceServerMessage fails to decode: {e}")),
+            }
         }
         problems
     }

@@ -14,6 +14,9 @@ discord-model の型が、Discord が公式に提供している型を取りこ�
 | `discord-docs/` のそのほかの `*.mdx` (`guild.mdx` など 26 個) | <https://github.com/discord/discord-api-docs> の `developers/resources/*.mdx`、`developers/interactions/application-commands.mdx`、`developers/interactions/receiving-and-responding.mdx`、`developers/topics/oauth2.mdx` | commit `f97af6638fef` (2026-12-18) |
 
 仕様 (`OpenAPI`) には Gateway の型がないので、Gateway の型は公式ドキュメントの表と突き合わせる。
+Voice Gateway の型も同じで、voice-connections.mdx と opcodes-and-status-codes.mdx の Voice の表に加え、
+voice-connections.mdx と DAVE の whitepaper の `json` の例をすべて突き合わせる
+(DAVE の op コードの正確な形は whitepaper にしか書かれていない)。
 
 DAVE の whitepaper のライセンスは CC BY-NC-SA 4.0 (営利目的の利用は不可・改変したものは同じライセンス)。
 ここには手を加えずに置いている。
@@ -38,5 +41,11 @@ DAVE の whitepaper のライセンスは CC BY-NC-SA 4.0 (営利目的の利用
    「どこにも入っていない」と出るので、`tests/coverage/domains/gateway.rs` に登録する
    (作業中は `tests/coverage/pending/docs/gateway.txt` に `table: 名前` / `event: 名前` で書く)。
    変わった項目は「not read」などと出るので、型を直す。
-3. `cargo test -p discord-rest --test endpoints` を実行する。監査ログの理由に対応する
+   Voice のもの (voice-connections.mdx の表と例、opcodes-and-status-codes.mdx の Voice の表) は
+   `tests/coverage/domains/voice.rs` に登録する (作業中は `tests/coverage/pending/docs/voice.txt` に
+   `table: 名前` / `example: 見出し` で書く)。
+3. DAVE の whitepaper も、同じく commit を決めて
+   `https://raw.githubusercontent.com/discord/dave-protocol/<commit>/protocol.md` で置き換え、上の版を書き換えて
+   `cargo test -p discord-model --test coverage` を実行する (例と op コードの節を確かめる)。
+4. `cargo test -p discord-rest --test endpoints` を実行する。監査ログの理由に対応する
    エンドポイントが変わったら、そのエンドポイントを直す。

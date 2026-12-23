@@ -8,6 +8,8 @@
 //!   - 値の表 (それ以外): `Value` / `ID` / `Code` / `Status` の列が値 (`1 << n` も読む)。
 //! - `List of Intents` のコードブロック (Intent の名前とビットと、そのイベント)。
 //! - 見出しの下の、最初の `json` のコードブロック (送るもの・受け取るものの例)。
+//! - [`EXAMPLE_FILES`] のファイルでは、`json` のコードブロックすべて ([`Docs::examples`])。
+//!   Voice Gateway には `Send Events` / `Receive Events` の表がないので、例ごとに確かめる。
 //!
 //! # 型の書き方の読み方
 //! `snowflake`, `string`, `integer`, `float` / `double`, `boolean`, `ISO8601 timestamp`,
@@ -31,7 +33,48 @@ pub const FILES: &[(&str, &str)] = &[
         "/developers/topics/opcodes-and-status-codes",
         "opcodes-and-status-codes.mdx",
     ),
+    (
+        "/developers/topics/voice-connections",
+        "voice-connections.mdx",
+    ),
 ];
+
+/// `json` のコードブロック (例) をすべて集めるファイル (rikka/spec からのパス)。
+/// 例ごとに、受け持ち済み・除外・未着手のどれかに入れる。
+///
+/// DAVE の whitepaper は、例だけを読む (表は読まない)。
+pub const EXAMPLE_FILES: &[&str] = &[
+    "discord-docs/voice-connections.mdx",
+    "dave-protocol/protocol.md",
+];
+
+/// `json` のコードブロック (例)。名前は直前の見出し。
+#[derive(Debug)]
+pub struct Example {
+    /// どのファイルの例か (rikka/spec からのパス)。
+    pub file: &'static str,
+    pub text: String,
+}
+
+impl Example {
+    /// JSON として読む。
+    ///
+    /// 例はところどころ `...` で省略している (`"d": { ..., "x": 1 }`、`[ ...1, 2...]`)。
+    /// `...` を取り除き、空になった行 (と `,` だけの行) を除いてから読む。
+    pub fn value(&self) -> Result<Value, String> {
+        let text: String = self
+            .text
+            .replace("...", "")
+            .lines()
+            .filter(|l| {
+                let t = l.trim();
+                !t.is_empty() && t != "," && !t.starts_with("//")
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        serde_json::from_str(&text).map_err(|e| format!("not valid JSON ({}): {e}", self.file))
+    }
+}
 
 /// `List of Intents` のコードブロックから作る表の名前。
 pub const INTENTS_TABLE: &str = "List of Intents";
@@ -87,6 +130,8 @@ pub struct Docs {
     anchors: HashMap<(&'static str, String), String>,
     pub headings: Vec<Heading>,
     lines: HashMap<&'static str, Vec<String>>,
+    /// [`EXAMPLE_FILES`] の例 (見出しで引く)。
+    pub examples: BTreeMap<String, Example>,
 }
 
 impl Docs {
@@ -96,6 +141,7 @@ impl Docs {
             anchors: HashMap::new(),
             headings: Vec::new(),
             lines: HashMap::new(),
+            examples: BTreeMap::new(),
         };
         for (_, file) in FILES {
             let path = format!(
@@ -106,7 +152,35 @@ impl Docs {
                 .unwrap_or_else(|e| panic!("failed to read {path}: {e}"));
             docs.parse(file, &text);
         }
+        for file in EXAMPLE_FILES {
+            let path = format!("{}/../../spec/{file}", env!("CARGO_MANIFEST_DIR"));
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("failed to read {path}: {e}"));
+            docs.collect_examples(file, &text);
+        }
         docs
+    }
+
+    /// `json` のコードブロックをすべて、直前の見出しの名前で集める。
+    fn collect_examples(&mut self, file: &'static str, text: &str) {
+        let mut heading = String::new();
+        let mut lines = text.lines();
+        while let Some(line) = lines.next() {
+            if let Some((_, title)) = parse_heading(line.trim_end()) {
+                heading = title.to_owned();
+            } else if line.trim() == "```json" {
+                let body: Vec<&str> = lines.by_ref().take_while(|l| l.trim() != "```").collect();
+                let example = Example {
+                    file,
+                    text: body.join("\n"),
+                };
+                let previous = self.examples.insert(heading.clone(), example);
+                assert!(
+                    previous.is_none(),
+                    "two examples are under the heading {heading:?}"
+                );
+            }
+        }
     }
 
     fn parse(&mut self, file: &'static str, text: &str) {

@@ -7,6 +7,7 @@ mod gateway;
 mod guild_admin;
 mod interaction;
 mod message;
+mod voice;
 
 use crate::docs_registry::DocsRegistry;
 use crate::registry::Registry;
@@ -22,4 +23,5 @@ pub fn register(r: &mut Registry) {
 /// 公式ドキュメント (spec/discord-docs) の表とイベントの対応表。
 pub fn register_docs(r: &mut DocsRegistry) {
     gateway::register(r);
+    voice::register(r);
 }
