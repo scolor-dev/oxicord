@@ -5,6 +5,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
+use crate::shard::ShardId;
+
 pub(crate) use discord_model::{Hello, Resume};
 
 /// op コード。値は discord-model の [`Opcode`](discord_model::Opcode) から。
@@ -63,10 +65,13 @@ pub(crate) struct ReadySession {
 }
 
 /// Identify の中身。接続元の情報は OS と、ライブラリの名前 (rikka)。
+///
+/// シャードは数が 2 以上のときだけ入れる (`[0, 1]` は付けないのと同じ)。
 pub(crate) fn identify(
     token: &Token,
     intents: Intents,
     presence: Option<&UpdatePresence>,
+    shard: Option<ShardId>,
 ) -> Identify {
     let properties = ConnectionProperties {
         os: std::env::consts::OS.to_owned(),
@@ -75,6 +80,7 @@ pub(crate) fn identify(
     };
     Identify {
         presence: presence.cloned(),
+        shard: shard.filter(|s| s.total() > 1).map(|s| [s.id(), s.total()]),
         ..Identify::new(token.clone(), intents, properties)
     }
 }
@@ -112,10 +118,25 @@ mod tests {
     fn identify_omits_missing_presence() {
         let text = encode(
             opcode::IDENTIFY,
-            &identify(&Token::new("t"), Intents::GUILDS, None),
+            &identify(&Token::new("t"), Intents::GUILDS, None, None),
         )
         .unwrap();
         assert!(text.starts_with(r#"{"op":2,"d":{"token":"t","intents":1,"properties":"#));
         assert!(!text.contains("presence"));
+        assert!(!text.contains("shard"));
+    }
+
+    #[test]
+    fn identify_has_shard_only_when_sharded() {
+        let with = |shard| {
+            encode(
+                opcode::IDENTIFY,
+                &identify(&Token::new("t"), Intents::GUILDS, None, Some(shard)),
+            )
+            .unwrap()
+        };
+        assert!(with(ShardId::new(1, 2).unwrap()).contains(r#""shard":[1,2]"#));
+        // [0, 1] は付けないのと同じなので送らない
+        assert!(!with(ShardId::new(0, 1).unwrap()).contains("shard"));
     }
 }

@@ -1,19 +1,30 @@
+use std::fmt;
+
 use crate::close_code;
 
 /// Gateway タスクが返すエラー: 回復できない切断 (トークン不正、許可されていない Intent など)。
 ///
 /// それ以外の失敗 (通信の切断、タイムアウトなど) は中で繋ぎ直して回復を試み、
 /// ログに出すだけで外には出さない。トークンは含めない。
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("gateway closed with code {code} ({}): {reason}", close_code::describe(*code))]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {
     code: u16,
     reason: String,
+    shard: Option<u32>,
 }
 
 impl Error {
     pub(crate) fn fatal(code: u16, reason: String) -> Self {
-        Self { code, reason }
+        Self {
+            code,
+            reason,
+            shard: None,
+        }
+    }
+
+    pub(crate) fn with_shard(mut self, shard: Option<u32>) -> Self {
+        self.shard = shard;
+        self
     }
 
     /// Discord が閉じたときの close code (4004 など)。
@@ -27,7 +38,30 @@ impl Error {
     pub fn reason(&self) -> &str {
         &self.reason
     }
+
+    /// 閉じられたシャードの番号。シャードを指定していない接続なら None。
+    #[must_use]
+    pub fn shard(&self) -> Option<u32> {
+        self.shard
+    }
 }
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(shard) = self.shard {
+            write!(f, "shard {shard}: ")?;
+        }
+        write!(
+            f,
+            "gateway closed with code {} ({}): {}",
+            self.code,
+            close_code::describe(self.code),
+            self.reason
+        )
+    }
+}
+
+impl std::error::Error for Error {}
 
 /// 1 回の接続の中で起きたエラー。[`ConnectionError::Fatal`] 以外は繋ぎ直す。
 ///

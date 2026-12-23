@@ -4,17 +4,22 @@
 //! - 接続・Identify・heartbeat・Resume・再接続。close code ごとの判断も含む。
 //! - 受け取った Dispatch を型付きのイベントにして流す。
 //! - Gateway に送るコマンド (Voice State Update, Presence Update など) を受け付ける。
+//! - シャーディング: 複数の接続 (シャード) をまとめて動かす ([`ShardGroup`])。
+//!   Identify の間隔の調整 (`max_concurrency`)、イベントのまとめ、サーバーの ID から
+//!   コマンドを送るシャードを選ぶこと。
 //!
 //! 外からは「コマンドを送るハンドル」と「イベントを受け取る口」だけが見える。
 //! 再接続は中で済ませ、外には接続状態の変化だけをイベントとして知らせる。
 //!
 //! # 責務でないもの
-//! - HTTP (discord-rest の役目)。接続先の URL は `GET /gateway/bot` で取り、
-//!   [`GatewayConfig::url`] で渡す (渡さなければ既定の URL を使う)。
+//! - HTTP (discord-rest の役目)。接続先の URL・推奨のシャード数・`max_concurrency` は
+//!   `GET /gateway/bot` で取り、[`GatewayConfig::url`] と [`Sharding`] で渡す
+//!   (URL を渡さなければ既定の URL を使う)。
 //! - VC の接続 (discord-voice の役目)。VC 参加に必要なイベントを流すところまで。
 //! - イベントを受けて何をするかの判断 (app の役目)。
 //! - キャッシュ。
-//! - シャーディング (1 つの接続だけを扱う)。
+//! - プロセスをまたいだシャードの調整 (Identify の間隔の共有など)。1 つのプロセスの中で
+//!   一部のシャードだけを動かすこと ([`Sharding::ids`]) まではできる。
 //!
 //! # 使い方
 //! ```no_run
@@ -36,19 +41,50 @@
 //! # Ok(()) }
 //! ```
 //!
+//! シャードを使うとき:
+//! ```no_run
+//! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
+//! use discord_gateway::{Event, GatewayConfig, Intents, ShardGroup, Sharding};
+//!
+//! let config = GatewayConfig::new("token", Intents::GUILDS | Intents::GUILD_VOICE_STATES);
+//! // シャードの数と max_concurrency は GET /gateway/bot で分かる
+//! let ShardGroup { handle, mut events, task } =
+//!     ShardGroup::spawn(config, Sharding::new(2).max_concurrency(1))?;
+//!
+//! while let Some(e) = events.recv().await {
+//!     if let Event::Ready(ready) = e.event {
+//!         println!("shard {} ready as {}", e.shard, ready.user.username);
+//!     }
+//! }
+//! // サーバーに向けたコマンドは、そのサーバーのシャードに送られる
+//! # let update: discord_gateway::UpdateVoiceState = todo!();
+//! handle.update_voice_state(update).await?;
+//! # handle.shutdown();
+//! task.await??;
+//! # Ok(()) }
+//! ```
+//!
 //! # 動き
 //! - Gateway は裏で動く 1 つの tokio タスクで、外とはチャネルだけでつながる。
 //! - イベントのチャネルは容量無制限 (受け取る側が詰まってもハートビートを止めないため)。
 //! - コマンドは Ready / Resumed の後に送る。Discord の送信制限は 60 秒に 120 回で、
 //!   ハートビートと Identify / Resume の分を残すため、コマンドは 60 秒に 115 回まで。
 //! - 再接続の待ち時間は 0, 1, 2, 4 … 60 秒 (30 秒以上続いた接続のあとは 0 に戻る)。
-//!   Identify は 5 秒に 1 回まで。
+//! - Identify は、`shard_id % max_concurrency` (rate limit key) が同じ接続どうしで
+//!   5 秒に 1 回まで ([`IdentifyLimiter`])。1 つの接続なら 5 秒に 1 回。待つのは Hello の
+//!   あとで、待つ間もハートビートは送る。Resume は待たない。
 //! - 接続は 30 秒、1 回の送信は 10 秒で見切って繋ぎ直す。
 //! - トークンや送信内容はログにもエラーにも出さない。
 //! - 通信の圧縮 (transport compression) は [`GatewayConfig::compression`] で選ぶ。
 //!   既定は圧縮しない。`zlib-stream` と `zstd-stream` に対応し、どちらも 1 つの接続で
 //!   1 つの展開の状態を使い続け、繋ぎ直すたびに作り直す。展開に失敗したら繋ぎ直す。
 //!   ペイロードの圧縮 (Identify の `compress: true`) は使わない。
+//! - シャードは 1 つずつがふつうの接続で、繋ぎ直しも圧縮の状態もシャードごと。
+//!   1 つのシャードが切れても、ほかのシャードには関係しない。どれかのシャードが
+//!   回復できない切断 (トークン不正など) で止まったときだけ、ほかのシャードも止める。
+//! - シャードのイベントは 1 つの受け口にまとめ、届いたシャードの番号を付ける
+//!   ([`ShardEvent`])。サーバーのないイベント (DM など) はシャード 0 に届く。
+//! - シャードの数が 1 のときは、Identify に `shard` を付けない (`[0, 1]` と同じ)。
 //!
 //! # feature
 //! - `zlib-stream` (既定で有効): [`Compression::ZlibStream`] を使えるようにする (flate2)。
@@ -64,18 +100,23 @@ mod config;
 mod connection;
 mod error;
 mod event;
+mod group;
 mod heartbeat;
 mod payload;
 mod ratelimit;
 mod session;
+mod shard;
 
 #[cfg(test)]
 mod tests;
 
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
+use tracing::Instrument;
 
-pub use channel::Events;
+use crate::channel::EventSender;
+
+pub use channel::{Events, ShardEvent, ShardEvents};
 pub use command::{Command, GatewayHandle, HandleError, UpdateVoiceState};
 pub use compression::Compression;
 pub use config::{DEFAULT_URL, GatewayConfig};
@@ -87,6 +128,8 @@ pub use discord_model::{
 };
 pub use error::Error;
 pub use event::{Disconnected, Dispatch, Event};
+pub use group::{ShardGroup, ShardGroupHandle, Sharding};
+pub use shard::{IdentifyLimiter, ShardError, ShardId, shard_for};
 
 /// コマンドのキューの長さ。いっぱいなら [`GatewayHandle::send`] が空くまで待つ。
 const COMMAND_QUEUE: usize = 64;
@@ -108,15 +151,34 @@ impl Gateway {
     #[must_use]
     pub fn spawn(config: GatewayConfig) -> Self {
         let (event_tx, events) = channel::channel();
-        let (command_tx, command_rx) = mpsc::channel(COMMAND_QUEUE);
-        let (shutdown_tx, shutdown_rx) = watch::channel(false);
-        let (latency_tx, latency_rx) = watch::channel(None);
-        let runner = connection::Runner::new(config, event_tx, command_rx, shutdown_rx, latency_tx);
-        let task = tokio::spawn(runner.run());
+        let (handle, run) = runner(config, EventSender::Single(event_tx));
         Self {
-            handle: GatewayHandle::new(command_tx, shutdown_tx, latency_rx),
-            events,
-            task,
+            handle,
+            events: Events(events),
+            task: tokio::spawn(run),
         }
     }
+}
+
+/// 1 つの接続を組み立てる。返す Future を spawn すると動き出す。
+fn runner(
+    config: GatewayConfig,
+    events: EventSender,
+) -> (
+    GatewayHandle,
+    impl Future<Output = Result<(), Error>> + Send + 'static,
+) {
+    let (command_tx, command_rx) = mpsc::channel(COMMAND_QUEUE);
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let (latency_tx, latency_rx) = watch::channel(None);
+    // シャードのときは、ログにシャードの番号を付ける
+    let span = match config.shard {
+        Some(shard) => tracing::info_span!("shard", id = shard.id()),
+        None => tracing::Span::none(),
+    };
+    let runner = connection::Runner::new(config, events, command_rx, shutdown_rx, latency_tx);
+    (
+        GatewayHandle::new(command_tx, shutdown_tx, latency_rx),
+        runner.run().instrument(span),
+    )
 }

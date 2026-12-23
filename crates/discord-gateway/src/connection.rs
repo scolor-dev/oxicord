@@ -12,6 +12,9 @@
 //!
 //! 通信を圧縮するときは、接続ごとに新しい展開の状態 ([`Inflater`]) を作り、Hello から
 //! 切れるまでの binary メッセージをすべてそれに通す。
+//!
+//! Identify は [`IdentifyLimiter`] で時刻を予約してから送る (同じ鍵のシャードどうしで
+//! 5 秒あける)。待つのは Hello のあとで、待つ間もハートビートは送る。Resume は待たない。
 
 use std::time::Duration;
 
@@ -38,6 +41,7 @@ use crate::heartbeat::{Heartbeat, jitter};
 use crate::payload::{self, Hello, Incoming, ReadySession, Resume, opcode};
 use crate::ratelimit::RateLimiter;
 use crate::session::Session;
+use crate::shard::{IdentifyLimiter, ShardId};
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 type Sink = SplitSink<Ws, WsMessage>;
@@ -100,6 +104,8 @@ struct Connected {
     heartbeat: Heartbeat,
     /// Ready / Resumed を受け取った時刻。
     authenticated_at: Option<Instant>,
+    /// 予約した Identify の時刻。まだ送っていなければ Some。
+    identify_at: Option<Instant>,
 }
 
 /// 受信ループで待っていたもののうち、先に来たもの。
@@ -108,6 +114,7 @@ enum Wake {
     HeartbeatDue,
     Command(Option<Command>),
     RateLimitFreed,
+    IdentifyDue,
 }
 
 /// 終了指示の受け口。
@@ -138,7 +145,8 @@ pub(crate) struct Runner {
     latency: watch::Sender<Option<Duration>>,
     limiter: RateLimiter,
     backoff: Backoff,
-    last_identify: Option<Instant>,
+    identify: IdentifyLimiter,
+    shard: Option<ShardId>,
 }
 
 impl Runner {
@@ -150,6 +158,12 @@ impl Runner {
         latency: watch::Sender<Option<Duration>>,
     ) -> Self {
         let backoff = Backoff::new(config.timings.backoff_unit, config.timings.backoff_max);
+        // 渡されなければ、この接続だけで使う (5 秒に 1 回)
+        let identify = config.identify_limiter.clone().unwrap_or_else(|| {
+            IdentifyLimiter::with_interval(1, config.timings.identify_interval)
+                .expect("max_concurrency is not zero")
+        });
+        let shard = config.shard;
         Self {
             config,
             session: Session::default(),
@@ -159,12 +173,14 @@ impl Runner {
             latency,
             limiter: RateLimiter::new(),
             backoff,
-            last_identify: None,
+            identify,
+            shard,
         }
     }
 
     pub async fn run(mut self) -> Result<(), Error> {
-        let result = self.reconnect_loop().await;
+        let shard = self.shard.map(ShardId::id);
+        let result = self.reconnect_loop().await.map_err(|e| e.with_shard(shard));
         match &result {
             Ok(()) => tracing::info!("gateway shut down"),
             Err(e) => tracing::error!(error = %e, "gateway stopped"),
@@ -176,7 +192,9 @@ impl Runner {
     async fn reconnect_loop(&mut self) -> Result<(), Error> {
         let mut min_delay = Duration::ZERO;
         loop {
-            let delay = self.delay_before_connecting(min_delay);
+            // 再接続の待ち時間と min_delay (op 9 の待ち時間) の長い方 (二重には待たない)。
+            // Identify の間隔は、Hello のあとに IdentifyLimiter で空ける
+            let delay = self.backoff.next_delay().max(min_delay);
             if !delay.is_zero() {
                 tracing::debug!(?delay, "waiting before connecting");
                 if self.shutdown.or_shutdown(sleep(delay)).await.is_none() {
@@ -224,21 +242,6 @@ impl Runner {
         }
     }
 
-    /// 次に接続するまで待つ時間。
-    ///
-    /// 再接続の待ち時間と `min_delay` (op 9 の待ち時間) の長い方 (二重には待たない)。
-    /// Identify するなら、前回の Identify から決まった間隔も空ける。
-    fn delay_before_connecting(&mut self, min_delay: Duration) -> Duration {
-        let delay = self.backoff.next_delay().max(min_delay);
-        match self.last_identify {
-            Some(last) if !self.session.can_resume() => {
-                let ready_at = last + self.config.timings.identify_interval;
-                delay.max(ready_at.saturating_duration_since(Instant::now()))
-            }
-            _ => delay,
-        }
-    }
-
     /// 1 回接続し、切れるまで受信する。閉じるのはここだけ。
     async fn connect_once(&mut self) -> Attempt {
         let ws = match self.connect().await {
@@ -265,11 +268,8 @@ impl Runner {
 
         let mut connected = None;
         let result = match self.handshake(&mut sink, &mut stream, &mut inflater).await {
-            Ok(Some(heartbeat)) => {
-                let connected = connected.insert(Connected {
-                    heartbeat,
-                    authenticated_at: None,
-                });
+            Ok(Some(c)) => {
+                let connected = connected.insert(c);
                 self.receive(&mut sink, &mut stream, &mut inflater, connected)
                     .await
             }
@@ -318,13 +318,14 @@ impl Runner {
         Ok(Some(ws))
     }
 
-    /// Hello を待ってハートビートを始め、Identify / Resume を送る。終了指示を受けたら None。
+    /// Hello を待ってハートビートを始め、Identify / Resume を送る (Identify は時刻を
+    /// 予約し、まだなら受信ループで待ってから送る)。終了指示を受けたら None。
     async fn handshake(
         &mut self,
         sink: &mut Sink,
         stream: &mut Stream,
         inflater: &mut Inflater,
-    ) -> Result<Option<Heartbeat>, ConnectionError> {
+    ) -> Result<Option<Connected>, ConnectionError> {
         let waiting = timeout(
             self.config.timings.hello_timeout,
             read_hello(stream, inflater),
@@ -339,8 +340,12 @@ impl Runner {
         let heartbeat = Heartbeat::new(Duration::from_millis(hello.heartbeat_interval));
         tracing::debug!(interval_ms = hello.heartbeat_interval, "received Hello");
 
-        self.authenticate(sink).await?;
-        Ok(Some(heartbeat))
+        let identify_at = self.authenticate(sink).await?;
+        Ok(Some(Connected {
+            heartbeat,
+            authenticated_at: None,
+            identify_at,
+        }))
     }
 
     /// 接続が終わるまで受信する。閉じるのは呼び出し側。
@@ -362,6 +367,8 @@ impl Runner {
             let rate_limited = authenticated && !has_capacity;
             let next_free = self.limiter.next_free();
             let heartbeat_due = connected.heartbeat.deadline();
+            let identify_pending = connected.identify_at.is_some();
+            let identify_due = connected.identify_at.unwrap_or(heartbeat_due);
 
             // 待つところだけを終了指示と競わせる。受け取ったものの処理 (送信を含む) は
             // 途中で止めない
@@ -372,6 +379,7 @@ impl Runner {
                     () = sleep_until(heartbeat_due) => Wake::HeartbeatDue,
                     command = commands.recv(), if command_ready => Wake::Command(command),
                     () = sleep_until(next_free), if rate_limited => Wake::RateLimitFreed,
+                    () = sleep_until(identify_due), if identify_pending => Wake::IdentifyDue,
                 }
             };
             let Some(wake) = self.shutdown.or_shutdown(waiting).await else {
@@ -414,31 +422,48 @@ impl Runner {
                     self.send(sink, command.opcode(), &command).await?;
                 }
                 Wake::RateLimitFreed => {}
+                Wake::IdentifyDue => {
+                    connected.identify_at = None;
+                    self.send_identify(sink).await?;
+                }
             }
         }
     }
 
-    async fn authenticate(&mut self, sink: &mut Sink) -> Result<(), ConnectionError> {
-        let token = &self.config.token;
-        let text = match (&self.session.id, self.session.seq) {
-            (Some(session_id), Some(seq)) => {
-                tracing::info!("resuming session");
-                let resume = Resume {
-                    token: token.clone(),
-                    session_id: session_id.clone(),
-                    seq,
-                };
-                payload::encode(opcode::RESUME, &resume)?
-            }
-            _ => {
-                tracing::info!(intents = ?self.config.intents, "identifying");
-                self.session.clear();
-                self.last_identify = Some(Instant::now());
-                let identify =
-                    payload::identify(token, self.config.intents, self.config.presence.as_ref());
-                payload::encode(opcode::IDENTIFY, &identify)?
-            }
-        };
+    /// Resume できるなら Resume を送る。できなければ Identify の時刻を予約し、
+    /// 来ていればすぐ送る。まだならその時刻を返す (受信ループで待ってから送る)。
+    async fn authenticate(&mut self, sink: &mut Sink) -> Result<Option<Instant>, ConnectionError> {
+        if let (Some(session_id), Some(seq)) = (&self.session.id, self.session.seq) {
+            tracing::info!("resuming session");
+            let resume = Resume {
+                token: self.config.token.clone(),
+                session_id: session_id.clone(),
+                seq,
+            };
+            let text = payload::encode(opcode::RESUME, &resume)?;
+            self.send_raw(sink, text).await?;
+            return Ok(None);
+        }
+        self.session.clear();
+        let at = self.identify.reserve(self.shard.map_or(0, ShardId::id));
+        let wait = at.saturating_duration_since(Instant::now());
+        if !wait.is_zero() {
+            tracing::info!(?wait, "waiting for the identify rate limit");
+            return Ok(Some(at));
+        }
+        self.send_identify(sink).await?;
+        Ok(None)
+    }
+
+    async fn send_identify(&mut self, sink: &mut Sink) -> Result<(), ConnectionError> {
+        tracing::info!(intents = ?self.config.intents, shard = ?self.shard, "identifying");
+        let identify = payload::identify(
+            &self.config.token,
+            self.config.intents,
+            self.config.presence.as_ref(),
+            self.shard,
+        );
+        let text = payload::encode(opcode::IDENTIFY, &identify)?;
         self.send_raw(sink, text).await
     }
 

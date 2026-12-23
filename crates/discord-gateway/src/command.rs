@@ -1,6 +1,6 @@
 //! Gateway に送るコマンドと、それを送るハンドル。
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use discord_model::{
@@ -47,9 +47,14 @@ impl Command {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum HandleError {
     #[error("gateway task has stopped")]
     Closed,
+    /// 送り先のシャードを、この [`ShardGroup`](crate::ShardGroup) では動かしていない
+    /// ([`Sharding::ids`](crate::Sharding::ids) で一部だけを動かしているとき)。
+    #[error("shard {0} is not run by this shard group")]
+    ShardNotRunning(u32),
 }
 
 /// Gateway へコマンドを送るハンドル。Clone して配れる。
@@ -113,6 +118,24 @@ impl GatewayHandle {
     /// 接続を正常に閉じて Gateway タスクを終了させる。どの状態でもすぐに受け付ける。
     pub fn shutdown(&self) {
         self.shutdown.send_replace(true);
+    }
+
+    /// 終了だけを指示できる弱い参照。これを持っていても「すべてのハンドルが drop された」
+    /// の判定には数えない (シャードをまとめるタスクが、ほかのシャードを止めるのに使う)。
+    pub(crate) fn stopper(&self) -> Stopper {
+        Stopper(Arc::downgrade(&self.shutdown))
+    }
+}
+
+/// [`GatewayHandle::stopper`] の戻り値。
+pub(crate) struct Stopper(Weak<watch::Sender<bool>>);
+
+impl Stopper {
+    /// まだ動いていれば終了を指示する。
+    pub fn shutdown(&self) {
+        if let Some(tx) = self.0.upgrade() {
+            tx.send_replace(true);
+        }
     }
 }
 

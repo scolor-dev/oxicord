@@ -4,6 +4,7 @@ use std::time::Duration;
 use discord_model::{Intents, Token, UpdatePresence};
 
 use crate::compression::Compression;
+use crate::shard::{IdentifyLimiter, ShardId};
 
 /// 最初に接続する URL。`GET /gateway/bot` の結果を使うのが正式だが、これで繋がる。
 pub const DEFAULT_URL: &str = "wss://gateway.discord.gg";
@@ -16,6 +17,8 @@ pub struct GatewayConfig {
     pub(crate) url: String,
     pub(crate) presence: Option<UpdatePresence>,
     pub(crate) compression: Compression,
+    pub(crate) shard: Option<ShardId>,
+    pub(crate) identify_limiter: Option<IdentifyLimiter>,
     pub(crate) timings: Timings,
 }
 
@@ -27,6 +30,8 @@ impl GatewayConfig {
             url: DEFAULT_URL.to_owned(),
             presence: None,
             compression: Compression::None,
+            shard: None,
+            identify_limiter: None,
             timings: Timings::default(),
         }
     }
@@ -52,6 +57,26 @@ impl GatewayConfig {
         self
     }
 
+    /// この接続のシャード (Identify の `shard`)。既定はシャーディングしない (`[0, 1]` と同じ)。
+    ///
+    /// 数が 1 のとき (`[0, 1]`) は、付けないのと同じなので Identify に入れない。
+    /// 複数のシャードをまとめて動かすなら [`ShardGroup`](crate::ShardGroup) を使う。
+    #[must_use]
+    pub fn shard(mut self, shard: ShardId) -> Self {
+        self.shard = Some(shard);
+        self
+    }
+
+    /// Identify の間隔を調整するもの。同じ bot の接続どうしで同じものを共有する。
+    ///
+    /// 既定では接続ごとに 1 つ作る (`max_concurrency` 1、5 秒に 1 回)。
+    /// [`ShardGroup`](crate::ShardGroup) は、渡されなければすべてのシャードで共有するものを作る。
+    #[must_use]
+    pub fn identify_limiter(mut self, limiter: IdentifyLimiter) -> Self {
+        self.identify_limiter = Some(limiter);
+        self
+    }
+
     #[must_use]
     pub fn intents(&self) -> Intents {
         self.intents
@@ -67,6 +92,8 @@ impl fmt::Debug for GatewayConfig {
             .field("url", &self.url)
             .field("presence", &self.presence)
             .field("compression", &self.compression)
+            .field("shard", &self.shard)
+            .field("identify_limiter", &self.identify_limiter)
             .finish_non_exhaustive()
     }
 }
@@ -80,7 +107,8 @@ pub(crate) struct Timings {
     pub send_timeout: Duration,
     /// 接続してから Hello を待つ時間。
     pub hello_timeout: Duration,
-    /// Identify どうしの最小間隔 (Discord の上限は 5 秒に 1 回)。
+    /// Identify どうしの最小間隔 (Discord の上限は、同じ鍵のシャードで 5 秒に 1 回)。
+    /// [`IdentifyLimiter`] を渡されたときは、そちらの間隔を使う。
     pub identify_interval: Duration,
     /// op 9 (Invalid Session) のあと待つ時間の範囲 (Discord の推奨は 1〜5 秒)。
     pub invalid_session_delay: (Duration, Duration),
@@ -98,7 +126,7 @@ impl Default for Timings {
             connect_timeout: Duration::from_secs(30),
             send_timeout: Duration::from_secs(10),
             hello_timeout: Duration::from_secs(20),
-            identify_interval: Duration::from_secs(5),
+            identify_interval: crate::shard::IDENTIFY_INTERVAL,
             invalid_session_delay: (Duration::from_secs(1), Duration::from_secs(5)),
             backoff_unit: Duration::from_secs(1),
             backoff_max: Duration::from_secs(60),
