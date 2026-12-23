@@ -4,11 +4,14 @@
 //! 済ませるため)。app はイベントをどれも型で扱いたいので、ここで受け取ったときに
 //! [`DispatchEvent`] にしてから渡す。
 //! 受け取りは裏のタスク ([`pump`]) がして、VC への参加の段取りにも見せる。
+//!
+//! どのシャードから届いたかは、[`Events::recv`] では省き、[`Events::recv_with_shard`] で
+//! 分かる (1 つの接続なら、いつもシャード 0)。
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use discord_gateway::Event as GatewayEvent;
+use discord_gateway::{Event as GatewayEvent, ShardEvents};
 use discord_model::{DispatchEvent, Ready};
 use tokio::sync::mpsc;
 
@@ -17,14 +20,17 @@ use crate::voice::VoiceRouter;
 pub use discord_gateway::{Disconnected, Dispatch};
 
 /// Gateway から届くイベント。
+///
+/// シャードを使うとき、接続まわり (`Ready` / `Resumed` / `Disconnected`) はシャードごとに
+/// 届く。どのシャードのものかは [`Events::recv_with_shard`] で分かる。
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum Event {
-    /// 新しいセッションが始まった (Identify が通った)。
+    /// 新しいセッションが始まった (Identify が通った)。シャードごとに届く。
     Ready(Box<Ready>),
     /// 切れたセッションを Resume できた。取りこぼしたイベントはこの前に届いている。
     Resumed,
-    /// 接続が切れた。Gateway は自分で繋ぎ直す。
+    /// 接続が切れた。Gateway は自分で繋ぎ直す (ほかのシャードは関係ない)。
     Disconnected(Disconnected),
     /// それ以外の Dispatch (op 0) を型にしたもの。
     ///
@@ -36,6 +42,14 @@ pub enum Event {
     /// Discord が項目の形を変えたときなどに起きる。ログにも警告を出す。
     /// 中身は [`Dispatch::raw`] で見られる。
     Undecodable(Undecodable),
+}
+
+/// どのシャードから届いたかを付けたイベント ([`Events::recv_with_shard`] で受け取る)。
+#[derive(Debug, Clone)]
+pub struct ShardEvent {
+    /// 届いたシャードの番号 (0 から)。サーバーのないイベント (DM など) はシャード 0 に届く。
+    pub shard: u32,
+    pub event: Event,
 }
 
 /// 型にできなかった Dispatch。
@@ -86,18 +100,18 @@ const BACKLOG_WARN_STEP: usize = 1000;
 /// app がイベントを読んでいなくても (例えばイベントの処理の中で `join` を待っていても)
 /// 参加の段取りが進むよう、app の受け口とは別のタスクにしている。
 pub(crate) async fn pump(
-    mut gateway: discord_gateway::Events,
-    tx: mpsc::UnboundedSender<Event>,
+    mut gateway: ShardEvents,
+    tx: mpsc::UnboundedSender<ShardEvent>,
     backlog: Arc<AtomicUsize>,
     voice: Arc<VoiceRouter>,
 ) {
-    while let Some(event) = gateway.recv().await {
+    while let Some(discord_gateway::ShardEvent { shard, event }) = gateway.recv().await {
         let Some(event) = Event::from_gateway(event) else {
             continue;
         };
         voice.observe(&event).await;
         let pending = backlog.fetch_add(1, Ordering::Relaxed) + 1;
-        if tx.send(event).is_err() {
+        if tx.send(ShardEvent { shard, event }).is_err() {
             // app が受け口を捨てた。VC の段取りのために読み続ける
             backlog.fetch_sub(1, Ordering::Relaxed);
             continue;
@@ -114,17 +128,24 @@ pub(crate) async fn pump(
 /// Gateway から届くイベントの受け口。
 #[derive(Debug)]
 pub struct Events {
-    rx: mpsc::UnboundedReceiver<Event>,
+    rx: mpsc::UnboundedReceiver<ShardEvent>,
     backlog: Arc<AtomicUsize>,
 }
 
 impl Events {
-    pub(crate) fn new(rx: mpsc::UnboundedReceiver<Event>, backlog: Arc<AtomicUsize>) -> Self {
+    pub(crate) fn new(rx: mpsc::UnboundedReceiver<ShardEvent>, backlog: Arc<AtomicUsize>) -> Self {
         Self { rx, backlog }
     }
 
-    /// 次のイベントを待つ。Gateway のタスクが終わると `None`。
+    /// 次のイベントを待つ。Gateway のタスク (すべてのシャード) が終わると `None`。
+    ///
+    /// どのシャードから届いたかは省く。知りたいときは [`recv_with_shard`](Self::recv_with_shard)。
     pub async fn recv(&mut self) -> Option<Event> {
+        Some(self.recv_with_shard().await?.event)
+    }
+
+    /// 次のイベントを、届いたシャードの番号と一緒に待つ。
+    pub async fn recv_with_shard(&mut self) -> Option<ShardEvent> {
         let event = self.rx.recv().await?;
         let _ = self
             .backlog

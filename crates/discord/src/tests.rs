@@ -418,3 +418,209 @@ async fn join_times_out_without_a_voice_server() {
     next_op(&mut gw, 4).await;
     bot.discord.shutdown();
 }
+
+// ---- シャード ----
+
+type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
+
+fn gateway_bot_sharded(url: &str, remaining: u32, shards: u32, max_concurrency: u32) -> String {
+    json!({
+        "url": url,
+        "shards": shards,
+        "session_start_limit": {"total": 1000, "remaining": remaining, "reset_after": 3_600_000, "max_concurrency": max_concurrency}
+    })
+    .to_string()
+}
+
+/// サーバーの ID のうち、シャードを決める部分 (`>> 22`) が `n` になるもの。
+fn guild(n: u64) -> model::GuildId {
+    model::GuildId::new(n << 22)
+}
+
+/// 偽の REST と Gateway でシャードを起動し、すべてのシャードを Ready まで進める。
+/// Gateway の接続をシャードの番号の順に返す。
+async fn ready_sharded_bot(
+    builder: impl FnOnce(Builder) -> Builder,
+    rest_body: impl FnOnce(&str) -> String,
+    count: usize,
+) -> (Bot, Vec<Ws>) {
+    let ws = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws_url = format!("ws://{}", ws.local_addr().unwrap());
+    let (http, base) = http_server().await;
+    let rest_side = tokio::spawn(serve_http_once(http, "200 OK", rest_body(&ws_url)));
+    let mut bot = builder(builder_with(base)).start().await.unwrap();
+    rest_side.await.unwrap();
+
+    let mut conns = Vec::new();
+    for _ in 0..count {
+        let (tcp, _) = timeout(WAIT, ws.accept()).await.unwrap().unwrap();
+        conns.push(accept_async(tcp).await.unwrap());
+    }
+    let mut shards = Vec::new();
+    for mut conn in conns {
+        conn.send(WsMessage::text(
+            json!({"op":10,"d":{"heartbeat_interval":45000}}).to_string(),
+        ))
+        .await
+        .unwrap();
+        let identify = next_op(&mut conn, 2).await;
+        shards.push((identify["shard"].clone(), conn));
+    }
+    shards.sort_by_key(|(shard, _)| shard[0].as_u64());
+    let mut conns = Vec::new();
+    for (i, (shard, mut conn)) in shards.into_iter().enumerate() {
+        assert_eq!(shard, json!([i, count]));
+        dispatch(
+            &mut conn,
+            1,
+            "READY",
+            json!({
+                "v":10,"user":{"id":"1","username":"rikka","bot":true},"guilds":[],
+                "session_id":format!("s{i}"),"resume_gateway_url":ws_url,"application":{"id":"3"}
+            }),
+        )
+        .await;
+        let e = timeout(WAIT, bot.events.recv_with_shard())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(e.shard as usize, i);
+        assert!(matches!(e.event, Event::Ready(_)));
+        conns.push(conn);
+    }
+    (bot, conns)
+}
+
+#[tokio::test]
+async fn joins_through_the_shard_of_the_guild() {
+    use discord_voice::testing::FakeVoiceServer;
+
+    // max_concurrency 2 なので、2 つのシャードは待たずに Identify する
+    let (mut bot, mut gws) = ready_sharded_bot(
+        |b| b.shards(Shards::Fixed(2)),
+        |url| gateway_bot_sharded(url, 999, 1, 2),
+        2,
+    )
+    .await;
+    assert_eq!(bot.discord.shards().total(), 2);
+    let [gw0, gw1] = &mut gws[..] else {
+        unreachable!()
+    };
+
+    // guild(3) は (3 % 2 =) シャード 1
+    let voice_server = FakeVoiceServer::new().await;
+    let channel = model::ChannelId::new(6);
+    let discord = bot.discord.clone();
+    let joining = tokio::spawn(async move { discord.join(guild(3), channel).await });
+    let d = next_op(gw1, 4).await;
+    assert_eq!(d["guild_id"], guild(3).to_string());
+    assert_eq!(d["channel_id"], "6");
+
+    // 参加の結果も、そのシャードから届く
+    dispatch(
+        gw1,
+        2,
+        "VOICE_STATE_UPDATE",
+        json!({"guild_id":guild(3).to_string(),"channel_id":"6","user_id":"1","session_id":"vs",
+               "deaf":false,"mute":false,"self_deaf":false,"self_mute":false,
+               "self_video":false,"suppress":false,"request_to_speak_timestamp":null}),
+    )
+    .await;
+    dispatch(
+        gw1,
+        3,
+        "VOICE_SERVER_UPDATE",
+        json!({"token":"vt","guild_id":guild(3).to_string(),"endpoint":voice_server.endpoint}),
+    )
+    .await;
+    let voice = timeout(WAIT, joining).await.unwrap().unwrap().unwrap();
+    let mut conn = voice_server.accept().await;
+    let identify = conn.handshake(&voice_server, 42, 0).await;
+    assert_eq!(identify["server_id"], guild(3).to_string());
+    assert_eq!(identify["session_id"], "vs");
+
+    // app にはシャードの番号付きで届く
+    for _ in 0..2 {
+        let e = timeout(WAIT, bot.events.recv_with_shard())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(e.shard, 1);
+        assert!(matches!(e.event, Event::Dispatch(_)));
+    }
+
+    // 抜けるのも同じシャードから
+    bot.discord.leave(guild(3)).await.unwrap();
+    assert_eq!(next_op(gw1, 4).await["channel_id"], Value::Null);
+    assert_eq!(conn.wait_closed().await, Some(1000));
+    drop(voice);
+
+    // guild(4) はシャード 0。どちらのシャードにも、ほかのものは届いていない
+    bot.discord.leave(guild(4)).await.unwrap();
+    assert_eq!(next_op(gw0, 4).await["guild_id"], guild(4).to_string());
+    assert!(std::ptr::eq(
+        bot.discord.gateway(),
+        bot.discord.gateway_for(None)
+    ));
+    assert!(std::ptr::eq(
+        bot.discord.gateway_for(guild(5)),
+        bot.discord.shards().shard(1).unwrap()
+    ));
+
+    // シャード 0 のイベントはシャード 0 として届く。recv はシャードを省く
+    dispatch(
+        gw0,
+        2,
+        "TYPING_START",
+        json!({"channel_id":"7","user_id":"5","timestamp":1_700_000_000}),
+    )
+    .await;
+    let e = timeout(WAIT, bot.events.recv()).await.unwrap().unwrap();
+    assert!(matches!(e, Event::Dispatch(DispatchEvent::TypingStart(_))));
+
+    bot.discord.shutdown();
+    timeout(WAIT, bot.task).await.unwrap().unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn starts_the_recommended_number_of_shards() {
+    let (bot, _gws) = ready_sharded_bot(
+        |b| b.shards(Shards::Recommended),
+        |url| gateway_bot_sharded(url, 999, 3, 16),
+        3,
+    )
+    .await;
+    assert_eq!(bot.discord.shards().total(), 3);
+    bot.discord.shutdown();
+    timeout(WAIT, bot.task).await.unwrap().unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn refuses_to_start_when_identifies_are_fewer_than_shards() {
+    let (http, base) = http_server().await;
+    let server = tokio::spawn(serve_http_once(
+        http,
+        "200 OK",
+        gateway_bot_sharded("ws://127.0.0.1:1", 1, 1, 1),
+    ));
+    let err = builder_with(base)
+        .shards(Shards::Fixed(2))
+        .start()
+        .await
+        .err()
+        .unwrap();
+    assert!(matches!(err, StartError::SessionLimit { .. }), "{err:?}");
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn rejects_zero_shards_before_requesting() {
+    // REST は呼ばない (繋がらない先にしておく)
+    let mut b = builder(TOKEN).shards(Shards::Fixed(0));
+    b.api_base = Some("http://127.0.0.1:1".to_owned());
+    let err = b.start().await.err().unwrap();
+    assert!(
+        matches!(err, StartError::Shards(ShardError::NoShards)),
+        "{err:?}"
+    );
+}

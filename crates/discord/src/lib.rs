@@ -11,6 +11,9 @@
 //!   例: VC 参加 = Gateway に Voice State Update を送る →
 //!   `VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE` が揃うのを待つ →
 //!   discord-voice に渡して接続する。
+//! - シャードの数を決める: [`Shards`] の指定と `GET /gateway/bot` の推奨の数・
+//!   `max_concurrency` から決めて、discord-gateway のシャードをまとめて起動する。
+//!   サーバーに向けたコマンド (VC の参加・退出など) は、そのサーバーのシャードに送る。
 //!
 //! # 責務でないもの
 //! - プロトコルそのもの。接続・heartbeat・レート制限・暗号化などは下位 crate の役目。
@@ -35,6 +38,18 @@
 //!
 //! イベントは裏のタスクが受け取ってから [`Events`] に流すので、イベントの処理の中で
 //! `join` を待っても止まらない。
+//!
+//! # シャード
+//! 既定は 1 つの接続 ([`Shards::Single`])。[`Builder::shards`] で
+//! [`Shards::Fixed`] (数を決める) か [`Shards::Recommended`] (Discord の推奨の数) を選ぶ。
+//! Identify は `max_concurrency` に合わせて間隔を空けるので、起動は少しずつ進む
+//! (`max_concurrency` が 1 なら、シャード 1 つにつき 5 秒)。
+//!
+//! - イベントはすべてのシャードから 1 つの [`Events`] に届く。どのシャードからかは
+//!   [`Events::recv_with_shard`] で分かる。`Ready` / `Resumed` / `Disconnected` はシャードごと。
+//! - [`Discord::join`] / [`Discord::leave`] は、そのサーバーのシャードに送る。ほかのコマンドは
+//!   [`Discord::shards`] (送り先を選ぶ) か [`Discord::gateway_for`] で送る。
+//! - [`Discord::gateway`] はシャード 0 (DM などサーバーのないイベントが届くシャード)。
 //!
 //! # 使い方
 //! ```no_run
@@ -62,10 +77,29 @@
 //! task.await??;
 //! # Ok(()) }
 //! ```
+//!
+//! シャードを 2 つにするときは、起動のときに数を指定するだけ:
+//! ```no_run
+//! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
+//! use discord::{Event, Shards};
+//!
+//! let discord::Bot { discord, mut events, task } = discord::builder("token")
+//!     .shards(Shards::Fixed(2))
+//!     .start()
+//!     .await?;
+//! while let Some(e) = events.recv_with_shard().await {
+//!     if let Event::Ready(_) = e.event {
+//!         println!("shard {} is ready", e.shard);
+//!     }
+//! }
+//! # discord.shutdown();
+//! task.await??;
+//! # Ok(()) }
+//! ```
 
 use std::time::Duration;
 
-use discord_gateway::{Gateway, GatewayConfig};
+use discord_gateway::{GatewayConfig, ShardGroup, Sharding};
 use discord_model::Token;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
@@ -80,12 +114,13 @@ mod voice;
 
 pub use discord_gateway::{
     Activity, ActivityKind, Command, Compression, Error as GatewayError, GatewayHandle,
-    HandleError, Intents, RequestGuildMembers, Status, UpdatePresence, UpdateVoiceState,
+    HandleError, Intents, RequestGuildMembers, ShardError, ShardGroupHandle, Status,
+    UpdatePresence, UpdateVoiceState, shard_for,
 };
 pub use discord_model as model;
 // イベントの型は model にあるが、match でいつも書くので、ここからも使えるようにしておく
 pub use discord_model::{DispatchEvent, DispatchEventName};
-pub use event::{Disconnected, Dispatch, Event, Events, Undecodable};
+pub use event::{Disconnected, Dispatch, Event, Events, ShardEvent, Undecodable};
 pub use voice::JoinError;
 // VC の接続は discord-voice の型をそのまま見せる
 pub use discord_voice::{
@@ -107,8 +142,22 @@ pub fn builder(token: impl Into<Token>) -> Builder {
         intents: Intents::GUILDS,
         presence: None,
         compression: Compression::None,
+        shards: Shards::Single,
         api_base: None,
     }
+}
+
+/// シャードをいくつ使うか。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Shards {
+    /// 1 つの接続 (シャーディングしない)。既定。
+    #[default]
+    Single,
+    /// 決めた数 (1 以上)。Discord の推奨より多くてもよい。
+    Fixed(u32),
+    /// Discord の推奨の数 (`GET /gateway/bot` の `shards`)。
+    Recommended,
 }
 
 /// 起動の設定。
@@ -117,6 +166,7 @@ pub struct Builder {
     intents: Intents,
     presence: Option<UpdatePresence>,
     compression: Compression,
+    shards: Shards,
     /// REST の接続先 (テスト用)。
     api_base: Option<String>,
 }
@@ -128,6 +178,7 @@ impl std::fmt::Debug for Builder {
             .field("intents", &self.intents)
             .field("presence", &self.presence)
             .field("compression", &self.compression)
+            .field("shards", &self.shards)
             .finish_non_exhaustive()
     }
 }
@@ -154,11 +205,23 @@ impl Builder {
         self
     }
 
+    /// シャードの数 (既定は 1 つの接続)。
+    #[must_use]
+    pub fn shards(mut self, shards: Shards) -> Self {
+        self.shards = shards;
+        self
+    }
+
     /// 起動する。
     ///
-    /// REST で Gateway の接続先と Identify の残り回数を確かめてから Gateway を起動する。
-    /// トークンが不正ならここでエラーになる (Gateway を起動して 4004 で切られる前に分かる)。
+    /// REST で Gateway の接続先・推奨のシャード数・Identify の残り回数を確かめてから
+    /// Gateway (シャード) を起動する。トークンが不正ならここでエラーになる (Gateway を
+    /// 起動して 4004 で切られる前に分かる)。
     pub async fn start(self) -> Result<Bot, StartError> {
+        // REST を呼ぶ前に分かる誤りは先に返す
+        if let Shards::Fixed(n) = self.shards {
+            Sharding::new(n).validate().map_err(StartError::Shards)?;
+        }
         let rest = match &self.api_base {
             Some(base) => Rest::with_base(self.token.clone(), base.clone()),
             None => Rest::new(self.token.clone()),
@@ -176,24 +239,45 @@ impl Builder {
             }
         })?;
         let limit = &info.session_start_limit;
+        let shards = match self.shards {
+            Shards::Single => 1,
+            Shards::Fixed(n) => n,
+            // 0 が返ってきても 1 つは動かす
+            Shards::Recommended => info.shards.max(1),
+        };
         tracing::info!(
             remaining = limit.remaining,
             total = limit.total,
+            max_concurrency = limit.max_concurrency,
             recommended_shards = info.shards,
+            shards,
             "identify limit"
         );
-        // 使い切っているのに Identify すると、トークンがリセットされることがある
-        if limit.remaining == 0 {
+        // 起動だけでシャードの数だけ Identify する。足りなければ途中で使い切るので始めない
+        // (使い切っているのに Identify すると、トークンがリセットされることがある)
+        if limit.remaining < shards {
             return Err(StartError::SessionLimit {
                 resets_in: Duration::from_millis(limit.reset_after),
             });
         }
-        if info.shards > 1 {
+        // 繋ぎ直し (Identify からのやり直し) でも減るので、残りが少なければ知らせる
+        if limit.remaining < shards.saturating_mul(10).max(limit.total / 10) {
             tracing::warn!(
-                recommended = info.shards,
-                "discord recommends sharding, but rikka uses a single connection"
+                remaining = limit.remaining,
+                total = limit.total,
+                resets_in = ?Duration::from_millis(limit.reset_after),
+                "few identifies are left"
             );
         }
+        if shards < info.shards {
+            tracing::warn!(
+                recommended = info.shards,
+                shards,
+                "running fewer shards than discord recommends"
+            );
+        }
+        // 0 が返ってきたら 1 とみなす (0 では Identify できない)
+        let sharding = Sharding::new(shards).max_concurrency(limit.max_concurrency.max(1));
 
         let mut config = GatewayConfig::new(self.token, self.intents)
             .url(info.url)
@@ -201,11 +285,11 @@ impl Builder {
         if let Some(presence) = self.presence {
             config = config.presence(presence);
         }
-        let Gateway {
+        let ShardGroup {
             handle,
             events,
             task,
-        } = Gateway::spawn(config);
+        } = ShardGroup::spawn(config, sharding).map_err(StartError::Shards)?;
 
         let voice = Arc::new(voice::VoiceRouter::new());
         let (tx, rx) = mpsc::unbounded_channel();
@@ -215,7 +299,7 @@ impl Builder {
         Ok(Bot {
             discord: Discord {
                 rest,
-                gateway: handle,
+                shards: handle,
                 voice,
             },
             events: Events::new(rx, backlog),
@@ -228,10 +312,12 @@ impl Builder {
 pub struct Bot {
     /// Discord を操作する口。Clone して配れる。
     pub discord: Discord,
-    /// Gateway から届くイベント。
+    /// Gateway から届くイベント (すべてのシャードの分)。
     pub events: Events,
     /// Gateway のタスク。回復できない切断 (トークン不正、許可されていない intents など) で
-    /// 終わると Err を返す。正常に止めたときは `Ok(())`。
+    /// 終わると Err を返す。シャードを使うときは、どれか 1 つがそうなるとほかも止めて
+    /// Err を返す ([`GatewayError::shard`] でどのシャードか分かる)。
+    /// 正常に止めたときは `Ok(())`。
     pub task: JoinHandle<Result<(), GatewayError>>,
 }
 
@@ -239,7 +325,7 @@ pub struct Bot {
 #[derive(Clone)]
 pub struct Discord {
     rest: Rest,
-    gateway: GatewayHandle,
+    shards: ShardGroupHandle,
     voice: Arc<voice::VoiceRouter>,
 }
 
@@ -247,7 +333,7 @@ impl std::fmt::Debug for Discord {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Discord")
             .field("rest", &self.rest)
-            .field("gateway", &self.gateway)
+            .field("shards", &self.shards)
             .finish_non_exhaustive()
     }
 }
@@ -259,10 +345,29 @@ impl Discord {
         &self.rest
     }
 
-    /// Gateway へのコマンド (プレゼンス、VC の参加・退出など)。
+    /// シャード 0 へのコマンド (プレゼンス、VC の参加・退出など)。
+    ///
+    /// 1 つの接続ならこれだけでよい。シャードを使うときは、サーバーに向けたコマンドは
+    /// [`gateway_for`](Self::gateway_for) か [`shards`](Self::shards) で送る
+    /// (ほかのシャードに送っても Discord は受け付けない)。
     #[must_use]
     pub fn gateway(&self) -> &GatewayHandle {
-        &self.gateway
+        self.shards.shard(0).expect("every shard is running")
+    }
+
+    /// サーバーのイベントが届くシャードへのコマンド。サーバーのないもの (`None`) はシャード 0。
+    #[must_use]
+    pub fn gateway_for(&self, guild_id: impl Into<Option<GuildId>>) -> &GatewayHandle {
+        self.shards
+            .for_guild(guild_id)
+            .expect("every shard is running")
+    }
+
+    /// すべてのシャード。[`ShardGroupHandle::send`] はコマンドの送り先を選んで送る
+    /// (プレゼンスはすべてのシャードへ)。
+    #[must_use]
+    pub fn shards(&self) -> &ShardGroupHandle {
+        &self.shards
     }
 
     /// VC に入る。同じサーバーの VC にすでに入っていたら、その接続は閉じて入り直す。
@@ -272,18 +377,23 @@ impl Discord {
     /// 接続のタスクが回復できずに終わったら (蹴られたなど)、入り直すにはもう一度 `join` する。
     pub async fn join(&self, guild_id: GuildId, channel_id: ChannelId) -> Result<Voice, JoinError> {
         self.voice
-            .join(&self.gateway, guild_id, channel_id, voice::JOIN_TIMEOUT)
+            .join(
+                self.gateway_for(guild_id),
+                guild_id,
+                channel_id,
+                voice::JOIN_TIMEOUT,
+            )
             .await
     }
 
     /// VC から抜ける (接続を閉じ、Gateway に Voice State Update を送る)。
     pub async fn leave(&self, guild_id: GuildId) -> Result<(), HandleError> {
-        self.voice.leave(&self.gateway, guild_id).await
+        self.voice.leave(self.gateway_for(guild_id), guild_id).await
     }
 
-    /// Gateway を正常に閉じる。`Bot::task` が `Ok(())` で終わる。
+    /// Gateway (すべてのシャード) を正常に閉じる。`Bot::task` が `Ok(())` で終わる。
     pub fn shutdown(&self) {
-        self.gateway.shutdown();
+        self.shards.shutdown();
     }
 }
 
@@ -300,9 +410,12 @@ pub enum StartError {
     /// トークンとは関係ない。
     #[error("failed to set up the rest client")]
     Build(#[source] RestBuildError),
-    /// Identify の回数 (24 時間ごと) を使い切っている。
+    /// Identify の回数 (24 時間ごと) の残りが、起動するシャードの数より少ない。
     #[error("identify limit is exhausted; it resets in {resets_in:?}")]
     SessionLimit { resets_in: Duration },
+    /// シャードの指定が正しくない (数が 0 など)。
+    #[error("invalid sharding")]
+    Shards(#[source] ShardError),
     /// REST での確認に失敗した。
     #[error("failed to fetch gateway info")]
     Rest(#[source] RestError),

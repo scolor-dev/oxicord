@@ -4,6 +4,8 @@
 //!     DISCORD_TOKEN=... GUILD_ID=... VOICE_CHANNEL_ID=... cargo run -p discord --example voice_echo
 //!
 //! `ECHO_SECS` (既定 60 秒) たつか Ctrl-C で VC から抜けて終わる。
+//! `SHARDS` (数か `recommended`。既定は 1 つの接続) でシャードを使うと、`GUILD_ID` の
+//! シャードを通って VC に入る。
 //! 受け取った人ごとのフレームの数、E2EE (DAVE) のバージョンとプライバシーコードを表示する。
 //! ログは `RUST_LOG` で細かさを変えられる (既定は info)。
 
@@ -11,7 +13,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use discord::model::{ChannelId, GuildId, UserId};
-use discord::{Intents, VoiceEvent};
+use discord::{Intents, Shards, VoiceEvent};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -28,6 +30,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(60);
+    let shards = match std::env::var("SHARDS").as_deref() {
+        Err(_) | Ok("") => Shards::Single,
+        Ok("recommended") => Shards::Recommended,
+        Ok(n) => Shards::Fixed(n.parse().map_err(|_| format!("invalid SHARDS: {n}"))?),
+    };
 
     let discord::Bot {
         discord,
@@ -35,12 +42,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         task,
     } = discord::builder(token)
         .intents(Intents::GUILDS | Intents::GUILD_VOICE_STATES)
+        .shards(shards)
         .start()
         .await?;
-    // Gateway のイベントは使わないが、読んでおく
+    // すべてのシャードの Ready を待つ (シャードの Identify は間隔が空くので、
+    // 入るサーバーのシャードがまだ繋がっていないことがある)
+    let mut ready = std::collections::BTreeSet::new();
+    while ready.len() < discord.shards().total() as usize {
+        match events.recv_with_shard().await {
+            Some(e) if matches!(e.event, discord::Event::Ready(_)) => {
+                println!("shard {} ready", e.shard);
+                ready.insert(e.shard);
+            }
+            Some(_) => {}
+            None => return Err("gateway stopped before ready".into()),
+        }
+    }
+    // Gateway のイベントはこのあと使わないが、読んでおく
     tokio::spawn(async move { while events.recv().await.is_some() {} });
 
-    println!("joining {channel_id} in {guild_id} ...");
+    println!(
+        "joining {channel_id} in {guild_id} through shard {} of {} ...",
+        discord.shards().shard_for(guild_id),
+        discord.shards().total()
+    );
     let mut voice = discord.join(guild_id, channel_id).await?;
     println!("joined; echoing for {secs} s (Ctrl-C to stop)");
 
