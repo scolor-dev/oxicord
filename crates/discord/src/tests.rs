@@ -157,6 +157,41 @@ async fn starts_gateway_at_the_url_from_rest() {
 }
 
 #[tokio::test]
+async fn passes_compression_to_gateway() {
+    let ws = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws_url = format!("ws://{}", ws.local_addr().unwrap());
+    let (http, base) = http_server().await;
+    let rest_side = tokio::spawn(serve_http_once(http, "200 OK", gateway_bot(&ws_url, 999)));
+
+    let Bot {
+        discord,
+        events: _events,
+        task,
+    } = builder_with(base)
+        .compression(Compression::ZstdStream)
+        .start()
+        .await
+        .unwrap();
+    rest_side.await.unwrap();
+
+    let (tcp, _) = timeout(WAIT, ws.accept()).await.unwrap().unwrap();
+    let mut path = String::new();
+    let _conn = tokio_tungstenite::accept_hdr_async(
+        tcp,
+        |req: &tokio_tungstenite::tungstenite::handshake::server::Request, res| {
+            path = req.uri().to_string();
+            Ok(res)
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(path, "/?v=10&encoding=json&compress=zstd-stream");
+
+    discord.shutdown();
+    timeout(WAIT, task).await.unwrap().unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn rejects_invalid_token_before_connecting() {
     let (http, base) = http_server().await;
     let server = tokio::spawn(serve_http_once(

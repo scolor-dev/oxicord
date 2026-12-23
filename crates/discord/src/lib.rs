@@ -79,8 +79,8 @@ mod event;
 mod voice;
 
 pub use discord_gateway::{
-    Activity, ActivityKind, Command, Error as GatewayError, GatewayHandle, HandleError, Intents,
-    RequestGuildMembers, Status, UpdatePresence, UpdateVoiceState,
+    Activity, ActivityKind, Command, Compression, Error as GatewayError, GatewayHandle,
+    HandleError, Intents, RequestGuildMembers, Status, UpdatePresence, UpdateVoiceState,
 };
 pub use discord_model as model;
 // イベントの型は model にあるが、match でいつも書くので、ここからも使えるようにしておく
@@ -106,6 +106,7 @@ pub fn builder(token: impl Into<Token>) -> Builder {
         token: token.into(),
         intents: Intents::GUILDS,
         presence: None,
+        compression: Compression::None,
         api_base: None,
     }
 }
@@ -115,6 +116,7 @@ pub struct Builder {
     token: Token,
     intents: Intents,
     presence: Option<UpdatePresence>,
+    compression: Compression,
     /// REST の接続先 (テスト用)。
     api_base: Option<String>,
 }
@@ -125,6 +127,7 @@ impl std::fmt::Debug for Builder {
             .field("token", &self.token)
             .field("intents", &self.intents)
             .field("presence", &self.presence)
+            .field("compression", &self.compression)
             .finish_non_exhaustive()
     }
 }
@@ -141,6 +144,13 @@ impl Builder {
     #[must_use]
     pub fn presence(mut self, presence: UpdatePresence) -> Self {
         self.presence = Some(presence);
+        self
+    }
+
+    /// Gateway の通信の圧縮 (既定は圧縮しない)。受信の通信量が減る。
+    #[must_use]
+    pub fn compression(mut self, compression: Compression) -> Self {
+        self.compression = compression;
         self
     }
 
@@ -185,7 +195,9 @@ impl Builder {
             );
         }
 
-        let mut config = GatewayConfig::new(self.token, self.intents).url(info.url);
+        let mut config = GatewayConfig::new(self.token, self.intents)
+            .url(info.url)
+            .compression(self.compression);
         if let Some(presence) = self.presence {
             config = config.presence(presence);
         }
