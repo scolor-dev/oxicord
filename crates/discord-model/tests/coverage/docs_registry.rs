@@ -78,6 +78,8 @@ pub enum ExampleFormat {
         /// `event.type` (イベントの種類)。
         event: &'static str,
     },
+    /// 封筒のない、型そのもの (`OAuth2` のトークンの応答など)。
+    Plain,
 }
 
 #[derive(Default)]
@@ -285,6 +287,18 @@ impl DocsRegistry {
         ));
     }
 
+    /// 封筒のない例 (見出し `title`) を、Rust の型 `T` で受け持つ。
+    pub fn example<T: DeserializeOwned + Serialize>(&mut self, title: &'static str) {
+        self.examples.push((
+            title,
+            ExampleCheck {
+                format: ExampleFormat::Plain,
+                run: check_object::<T>,
+                fixup: None,
+            },
+        ));
+    }
+
     pub fn exclude_example(&mut self, title: &'static str, reason: &'static str) {
         self.excluded_examples.push((title, reason));
     }
@@ -442,6 +456,10 @@ impl DocsRegistry {
         if let Some((fixup, _)) = check.fixup {
             fixup(&mut example);
         }
+        // 封筒のない例は、配列 (一覧の応答) でもよい
+        if matches!(check.format, ExampleFormat::Plain) {
+            return (check.run)(&example);
+        }
         let Some(object) = example.as_object() else {
             return vec!["the example is not an object".into()];
         };
@@ -475,6 +493,7 @@ impl DocsRegistry {
                 problems
             }
             ExampleFormat::Webhook { event } => Self::check_webhook_example(&example, event, check),
+            ExampleFormat::Plain => unreachable!("handled above"),
         }
     }
 

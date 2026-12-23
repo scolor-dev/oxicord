@@ -11,9 +11,14 @@
 //! - [`EXAMPLE_FILES`] のファイルでは、`json` のコードブロックすべて ([`Docs::examples`])。
 //!   Voice Gateway には `Send Events` / `Receive Events` の表がないので、例ごとに確かめる。
 //!   Webhook Events も同じ (表はあるが、例ごとに封筒ごと確かめる)。
+//!   `OAuth2` (oauth2.mdx) は、トークンの URL の応答の例を確かめる (仕様にないので)。
+//!
+//! [`SECTIONED`] のファイルでは、エンドポイントの節 (`## `) の中の表と例の名前を
+//! `節: 見出し` にする (どの節にも `Path Parameters` などがあるので)。
 //!
 //! [`PREFIXES`] のファイルの表と例の名前には、ファイルごとの前置きを付ける
-//! (webhook-events.mdx の `Payload Structure` が gateway-events.mdx の表と同じ名前なので)。
+//! (webhook-events.mdx の `Payload Structure` が gateway-events.mdx の表と同じ名前なので。
+//! oauth2.mdx も、ほかと分けるために付ける)。
 //!
 //! # 型の書き方の読み方
 //! `snowflake`, `string`, `integer`, `float` / `double`, `boolean`, `ISO8601 timestamp`,
@@ -42,10 +47,36 @@ pub const FILES: &[(&str, &str)] = &[
         "voice-connections.mdx",
     ),
     ("/developers/events/webhook-events", "webhook-events.mdx"),
+    ("/developers/topics/oauth2", "oauth2.mdx"),
+    ("/developers/resources/sku", "sku.mdx"),
+    (
+        "/developers/resources/application-identity-profile",
+        "application-identity-profile.mdx",
+    ),
 ];
 
 /// 表と例の名前に前置きを付けるファイル (ファイル名, 前置き)。
-pub const PREFIXES: &[(&str, &str)] = &[("webhook-events.mdx", "Webhook Events: ")];
+pub const PREFIXES: &[(&str, &str)] = &[
+    ("webhook-events.mdx", "Webhook Events: "),
+    ("oauth2.mdx", "OAuth2: "),
+    ("sku.mdx", "SKU: "),
+    ("application-identity-profile.mdx", "Application Identity: "),
+];
+
+/// エンドポイントの節 (`## `) ごとに同じ名前の表・例 (`Path Parameters` など) が並ぶファイル。
+/// `## ` の節の中の表と例の名前を `節: 見出し` にする (前置きはその前に付く)。
+pub const SECTIONED: &[&str] = &["application-identity-profile.mdx"];
+
+/// 節で分けるファイルなら、`## ` の節の中の見出し `name` を `節: 見出し` にする。
+fn sectioned(file: &str, section: Option<&str>, name: &str) -> String {
+    let file = file.rsplit('/').next().unwrap_or(file);
+    match section {
+        Some(section) if SECTIONED.contains(&file) && section != name => {
+            format!("{section}: {name}")
+        }
+        _ => name.to_owned(),
+    }
+}
 
 /// ファイル `file` (rikka/spec か rikka/spec/discord-docs からのパス) の表・例の名前。
 fn qualified(file: &str, name: &str) -> String {
@@ -63,6 +94,9 @@ pub const EXAMPLE_FILES: &[&str] = &[
     "discord-docs/voice-connections.mdx",
     "dave-protocol/protocol.md",
     "discord-docs/webhook-events.mdx",
+    "discord-docs/oauth2.mdx",
+    "discord-docs/sku.mdx",
+    "discord-docs/application-identity-profile.mdx",
 ];
 
 /// `json` のコードブロック (例)。名前は直前の見出し。
@@ -181,10 +215,15 @@ impl Docs {
     /// `json` のコードブロックをすべて、直前の見出しの名前で集める。
     fn collect_examples(&mut self, file: &'static str, text: &str) {
         let mut heading = String::new();
+        let mut section: Option<String> = None;
         let mut lines = text.lines();
         while let Some(line) = lines.next() {
-            if let Some((_, title)) = parse_heading(line.trim_end()) {
-                heading = title.to_owned();
+            if let Some((level, title)) = parse_heading(line.trim_end()) {
+                heading = sectioned(file, section.as_deref(), title);
+                if level == 2 {
+                    section = Some(title.to_owned());
+                    heading = title.to_owned();
+                }
             } else if line.trim() == "```json" {
                 let body: Vec<&str> = lines.by_ref().take_while(|l| l.trim() != "```").collect();
                 let example = Example {
@@ -207,6 +246,8 @@ impl Docs {
         let mut pending: Vec<(usize, String)> = Vec::new();
         let mut manual: Vec<String> = Vec::new();
         let mut heading = String::new();
+        // 今の `## ` の節 (SECTIONED のファイルで、表の名前に使う)
+        let mut section: Option<String> = None;
         let mut i = 0;
         while i < lines.len() {
             let line = lines[i].trim_end();
@@ -219,7 +260,10 @@ impl Docs {
                 pending.retain(|(l, _)| *l < level);
                 pending.push((level, slug(title)));
                 pending.extend(manual.drain(..).map(|id| (level, id)));
-                heading = title.to_owned();
+                if level == 2 {
+                    section = Some(title.to_owned());
+                }
+                heading = sectioned(file, section.as_deref(), title);
                 self.headings.push(Heading {
                     file,
                     level,
@@ -405,6 +449,8 @@ pub fn parse_value(cell: &str) -> Value {
 
 /// 項目の名前の欄 (`name?`, `content ***`, `added_members?\*`) → (名前, 省かれうるか)。
 pub fn parse_field(cell: &str) -> (String, bool) {
+    // Markdown の `\_` (application-identity-profile.mdx の `user\_id` など) は `_` にする
+    let cell = cell.replace("\\_", "_");
     let name: String = cell
         .chars()
         .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '$')

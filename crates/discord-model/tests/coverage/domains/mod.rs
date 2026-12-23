@@ -7,6 +7,8 @@ mod gateway;
 mod guild_admin;
 mod interaction;
 mod message;
+mod oauth2;
+mod resources;
 mod voice;
 mod webhook;
 
@@ -26,4 +28,6 @@ pub fn register_docs(r: &mut DocsRegistry) {
     gateway::register(r);
     voice::register(r);
     webhook::register(r);
+    oauth2::register(r);
+    resources::register(r);
 }
