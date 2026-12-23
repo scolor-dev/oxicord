@@ -12,12 +12,18 @@
 //!
 //!     DISCORD_TOKEN=... SHARDS=2 cargo run -p discord --example connect
 //!
+//! `GATEWAY_ENCODING` (`json` か `etf`) でペイロードの形を、`GATEWAY_COMPRESS`
+//! (`zlib-stream` か `zstd-stream`) で通信の圧縮を選べる。既定は JSON で圧縮しない。
+//!
+//!     DISCORD_TOKEN=... GATEWAY_ENCODING=etf GATEWAY_COMPRESS=zlib-stream SHARDS=2 \
+//!         cargo run -p discord --example connect
+//!
 //! ログは `RUST_LOG` で細かさを変えられる (既定は info。シャードの番号もログに出る)。
 
 use std::time::Duration;
 
 use discord::endpoints::GetMyUser;
-use discord::{DispatchEvent, Event, Intents, Shards};
+use discord::{Compression, DispatchEvent, Encoding, Event, Intents, Shards};
 
 /// `SHARDS` を読む。なければ 1 つの接続。
 fn shards_from_env() -> Result<Shards, Box<dyn std::error::Error>> {
@@ -25,6 +31,25 @@ fn shards_from_env() -> Result<Shards, Box<dyn std::error::Error>> {
         Err(_) | Ok("") => Shards::Single,
         Ok("recommended") => Shards::Recommended,
         Ok(n) => Shards::Fixed(n.parse().map_err(|_| format!("invalid SHARDS: {n}"))?),
+    })
+}
+
+/// `GATEWAY_ENCODING` を読む。なければ JSON。
+fn encoding_from_env() -> Result<Encoding, Box<dyn std::error::Error>> {
+    Ok(match std::env::var("GATEWAY_ENCODING").as_deref() {
+        Err(_) | Ok("" | "json") => Encoding::Json,
+        Ok("etf") => Encoding::Etf,
+        Ok(other) => return Err(format!("unknown GATEWAY_ENCODING: {other}").into()),
+    })
+}
+
+/// `GATEWAY_COMPRESS` を読む。なければ圧縮しない。
+fn compression_from_env() -> Result<Compression, Box<dyn std::error::Error>> {
+    Ok(match std::env::var("GATEWAY_COMPRESS").as_deref() {
+        Err(_) | Ok("") => Compression::None,
+        Ok("zlib-stream") => Compression::ZlibStream,
+        Ok("zstd-stream") => Compression::ZstdStream,
+        Ok(other) => return Err(format!("unknown GATEWAY_COMPRESS: {other}").into()),
     })
 }
 
@@ -37,7 +62,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
     let token = std::env::var("DISCORD_TOKEN")?;
     let shards = shards_from_env()?;
-    println!("shards: {shards:?}");
+    let encoding = encoding_from_env()?;
+    let compression = compression_from_env()?;
+    println!("shards: {shards:?}, encoding: {encoding:?}, compression: {compression:?}");
     let intents = Intents::GUILDS | Intents::GUILD_VOICE_STATES | Intents::GUILD_MESSAGES;
     let discord::Bot {
         discord,
@@ -46,6 +73,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } = discord::builder(token)
         .intents(intents)
         .shards(shards)
+        .encoding(encoding)
+        .compression(compression)
         .start()
         .await?;
     println!("running {} shard(s)", discord.shards().total());

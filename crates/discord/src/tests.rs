@@ -191,6 +191,133 @@ async fn passes_compression_to_gateway() {
     timeout(WAIT, task).await.unwrap().unwrap().unwrap();
 }
 
+/// テストで Discord の役をして、JSON の値を ETF にする (map のキーは atom、
+/// 17 桁以上の数字の文字列は 64 ビットの整数、null は atom の nil)。
+fn discord_etf(value: &Value) -> Vec<u8> {
+    fn atom(out: &mut Vec<u8>, name: &str) {
+        out.push(119); // SMALL_ATOM_UTF8_EXT
+        out.push(u8::try_from(name.len()).unwrap());
+        out.extend_from_slice(name.as_bytes());
+    }
+    fn write(out: &mut Vec<u8>, value: &Value) {
+        match value {
+            Value::Null => atom(out, "nil"),
+            Value::Bool(b) => atom(out, if *b { "true" } else { "false" }),
+            Value::String(s) if s.len() >= 17 && s.bytes().all(|b| b.is_ascii_digit()) => {
+                out.extend_from_slice(&[110, 8, 0]); // SMALL_BIG_EXT
+                out.extend_from_slice(&s.parse::<u64>().unwrap().to_le_bytes());
+            }
+            Value::String(s) => {
+                out.push(109); // BINARY_EXT
+                out.extend_from_slice(&u32::try_from(s.len()).unwrap().to_be_bytes());
+                out.extend_from_slice(s.as_bytes());
+            }
+            Value::Number(n) => {
+                out.push(98); // INTEGER_EXT
+                let n = i32::try_from(n.as_i64().unwrap()).unwrap();
+                out.extend_from_slice(&n.to_be_bytes());
+            }
+            Value::Array(items) => {
+                out.push(108); // LIST_EXT
+                out.extend_from_slice(&u32::try_from(items.len()).unwrap().to_be_bytes());
+                for item in items {
+                    write(out, item);
+                }
+                out.push(106); // NIL_EXT
+            }
+            Value::Object(map) => {
+                out.push(116); // MAP_EXT
+                out.extend_from_slice(&u32::try_from(map.len()).unwrap().to_be_bytes());
+                for (key, value) in map {
+                    atom(out, key);
+                    write(out, value);
+                }
+            }
+        }
+    }
+    let mut out = vec![131];
+    write(&mut out, value);
+    out
+}
+
+/// ETF を選ぶと `encoding=etf` で繋ぎ、ETF で届いた Dispatch も型にして渡す。
+#[tokio::test]
+async fn passes_etf_encoding_and_types_etf_dispatches() {
+    const SNOWFLAKE: u64 = 1_100_000_000_000_000_001;
+    let ws = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws_url = format!("ws://{}", ws.local_addr().unwrap());
+    let (http, base) = http_server().await;
+    let rest_side = tokio::spawn(serve_http_once(http, "200 OK", gateway_bot(&ws_url, 999)));
+
+    let Bot {
+        discord,
+        mut events,
+        task,
+    } = builder_with(base)
+        .encoding(Encoding::Etf)
+        .compression(Compression::None)
+        .start()
+        .await
+        .unwrap();
+    rest_side.await.unwrap();
+
+    let (tcp, _) = timeout(WAIT, ws.accept()).await.unwrap().unwrap();
+    let mut path = String::new();
+    let mut conn = tokio_tungstenite::accept_hdr_async(
+        tcp,
+        |req: &tokio_tungstenite::tungstenite::handshake::server::Request, res| {
+            path = req.uri().to_string();
+            Ok(res)
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(path, "/?v=10&encoding=etf");
+
+    let send = |v: Value| WsMessage::binary(discord_etf(&v));
+    conn.send(send(json!({"op":10,"d":{"heartbeat_interval":45000}})))
+        .await
+        .unwrap();
+    // Identify は ETF (binary) で届く。キーとトークンは binary の文字列
+    let identify = loop {
+        match timeout(WAIT, conn.next()).await.unwrap().unwrap().unwrap() {
+            WsMessage::Binary(data) => break data,
+            WsMessage::Text(t) => panic!("identify was sent as text: {t}"),
+            _ => {}
+        }
+    };
+    assert_eq!(identify[..2], [131, 116]);
+    let has = |needle: &[u8]| identify.windows(needle.len()).any(|w| w == needle);
+    assert!(has(b"\x6d\x00\x00\x00\x05token"));
+    assert!(has(TOKEN.as_bytes()));
+
+    conn.send(send(json!({"op":0,"t":"READY","s":1,"d":{
+        "v":10,"user":{"id":SNOWFLAKE.to_string(),"username":"rikka","bot":true},"guilds":[],
+        "session_id":"s","resume_gateway_url":ws_url,"application":{"id":"3"}
+    }})))
+    .await
+    .unwrap();
+    let event = timeout(WAIT, events.recv()).await.unwrap().unwrap();
+    assert!(
+        matches!(&event, Event::Ready(r) if r.user.id == model::UserId::new(SNOWFLAKE)),
+        "{event:?}"
+    );
+
+    conn.send(send(json!({"op":0,"t":"TYPING_START","s":2,"d":{
+        "channel_id":"7","user_id":SNOWFLAKE.to_string(),"timestamp":1_700_000_000
+    }})))
+    .await
+    .unwrap();
+    let event = timeout(WAIT, events.recv()).await.unwrap().unwrap();
+    assert!(
+        matches!(&event, Event::Dispatch(DispatchEvent::TypingStart(t)) if t.user_id == model::UserId::new(SNOWFLAKE)),
+        "{event:?}"
+    );
+
+    discord.shutdown();
+    timeout(WAIT, task).await.unwrap().unwrap().unwrap();
+}
+
 #[tokio::test]
 async fn rejects_invalid_token_before_connecting() {
     let (http, base) = http_server().await;

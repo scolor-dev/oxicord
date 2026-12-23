@@ -51,6 +51,11 @@
 //!   [`Discord::shards`] (送り先を選ぶ) か [`Discord::gateway_for`] で送る。
 //! - [`Discord::gateway`] はシャード 0 (DM などサーバーのないイベントが届くシャード)。
 //!
+//! # Gateway の通信
+//! [`Builder::compression`] で通信の圧縮 (zlib-stream / zstd-stream) を、[`Builder::encoding`] で
+//! ペイロードの形 (JSON / ETF) を選べる。どれを選んでも、届くイベントは同じ。
+//! ペイロードの圧縮 (Identify の `compress`) には対応しない。
+//!
 //! # 使い方
 //! ```no_run
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
@@ -113,7 +118,7 @@ mod event;
 mod voice;
 
 pub use discord_gateway::{
-    Activity, ActivityKind, Command, Compression, Error as GatewayError, GatewayHandle,
+    Activity, ActivityKind, Command, Compression, Encoding, Error as GatewayError, GatewayHandle,
     HandleError, Intents, RequestGuildMembers, ShardError, ShardGroupHandle, Status,
     UpdatePresence, UpdateVoiceState, shard_for,
 };
@@ -142,6 +147,7 @@ pub fn builder(token: impl Into<Token>) -> Builder {
         intents: Intents::GUILDS,
         presence: None,
         compression: Compression::None,
+        encoding: Encoding::Json,
         shards: Shards::Single,
         api_base: None,
     }
@@ -166,6 +172,7 @@ pub struct Builder {
     intents: Intents,
     presence: Option<UpdatePresence>,
     compression: Compression,
+    encoding: Encoding,
     shards: Shards,
     /// REST の接続先 (テスト用)。
     api_base: Option<String>,
@@ -178,6 +185,7 @@ impl std::fmt::Debug for Builder {
             .field("intents", &self.intents)
             .field("presence", &self.presence)
             .field("compression", &self.compression)
+            .field("encoding", &self.encoding)
             .field("shards", &self.shards)
             .finish_non_exhaustive()
     }
@@ -202,6 +210,16 @@ impl Builder {
     #[must_use]
     pub fn compression(mut self, compression: Compression) -> Self {
         self.compression = compression;
+        self
+    }
+
+    /// Gateway のペイロードの形 (既定は JSON)。[`Encoding::Etf`] にすると ETF でやり取りする。
+    ///
+    /// どちらでも、届くイベント ([`Event`]) は同じ。圧縮 ([`compression`](Self::compression)) や
+    /// シャードとも一緒に使える。
+    #[must_use]
+    pub fn encoding(mut self, encoding: Encoding) -> Self {
+        self.encoding = encoding;
         self
     }
 
@@ -281,7 +299,8 @@ impl Builder {
 
         let mut config = GatewayConfig::new(self.token, self.intents)
             .url(info.url)
-            .compression(self.compression);
+            .compression(self.compression)
+            .encoding(self.encoding);
         if let Some(presence) = self.presence {
             config = config.presence(presence);
         }
