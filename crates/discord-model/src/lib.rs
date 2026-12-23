@@ -5,13 +5,15 @@
 //!   Interaction, `ApplicationCommand`, `VoiceState`, プレゼンスなど) と、その (デ)シリアライズ。
 //! - Gateway でやり取りする JSON の中身 (`d`) の型: 送るもの (Identify など)、受け取る
 //!   イベント ([`DispatchEvent`])、op コード・close code・Intents。
+//! - Voice Gateway でやり取りする中身の型 (送るもの・受け取るもの・DAVE のバイナリの
+//!   メッセージ)、op コード・close code・暗号化モード。
 //! - 両方で同じ扱いが要る値 (bot のトークンの整え方と伏せ字)。
 //!
 //! # 責務でないもの
 //! - 通信。この crate は I/O を一切しない。
 //! - 状態の保持やキャッシュ。
-//! - 通信路の封筒 (Gateway の `{ op, d, s, t }`、REST のエラー本文など)。
-//!   それは discord-gateway / discord-rest がそれぞれ持つ。
+//! - 通信路の封筒 (Gateway の `{ op, d, s, t }`、Voice Gateway の `{ op, d, seq }`、
+//!   REST のエラー本文など)。それは discord-gateway / discord-voice / discord-rest がそれぞれ持つ。
 //!
 //! # 省かれうる項目の書き方
 //! - `Option` には `#[serde(default)]` を付けない。serde は項目がないときも
@@ -49,6 +51,7 @@ mod timestamp;
 mod token;
 mod user;
 mod voice;
+mod voice_gateway;
 
 pub use admin::*;
 pub use application::*;
@@ -87,6 +90,7 @@ pub use user::{
     UpdateCurrentUser, User, UserFlags,
 };
 pub use voice::{UpdateVoiceState, VoiceState};
+pub use voice_gateway::*;
 
 /// `#[serde(default = "crate::default_true")]` 用。省かれたら true とみなす項目に使う。
 pub(crate) const fn default_true() -> bool {
