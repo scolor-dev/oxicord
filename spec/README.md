@@ -10,6 +10,7 @@ discord-model の型が、Discord が公式に提供している型を取りこ�
 | `discord-docs/gateway.mdx` | <https://github.com/discord/discord-api-docs> の `developers/events/gateway.mdx` | commit `f97af6638fef` (2026-12-18) |
 | `discord-docs/opcodes-and-status-codes.mdx` | <https://github.com/discord/discord-api-docs> の `developers/topics/opcodes-and-status-codes.mdx` | commit `f97af6638fef` (2026-12-18) |
 | `discord-docs/voice-connections.mdx` | <https://github.com/discord/discord-api-docs> の `developers/topics/voice-connections.mdx` | commit `f97af6638fef` (2026-12-18) |
+| `discord-docs/webhook-events.mdx` | <https://github.com/discord/discord-api-docs> の `developers/events/webhook-events.mdx` | commit `f97af6638fef` (2026-12-18) |
 | `dave-protocol/protocol.md` | <https://github.com/discord/dave-protocol> の `protocol.md` (DAVE の whitepaper、プロトコル 1.1.4) | commit `1b2b706ad4a5` (2025-08-14) |
 | `discord-docs/` のそのほかの `*.mdx` (`guild.mdx` など 26 個) | <https://github.com/discord/discord-api-docs> の `developers/resources/*.mdx`、`developers/interactions/application-commands.mdx`、`developers/interactions/receiving-and-responding.mdx`、`developers/topics/oauth2.mdx` | commit `f97af6638fef` (2026-12-18) |
 
