@@ -1,0 +1,4 @@
+# 仕様 (OpenAPI) になく、公式ドキュメントにだけあるエンドポイントのうち、まだ作っていないもの。
+# 1 行に 1 つ、`メソッド パス` (パスの値は `{}`) で書く。`#` から後ろは注釈。
+# 作ったら tests/endpoints/domains/*.rs に Registry::docs_only で登録し、ここから消す。
+# 作らないものは Registry::docs_only_exclude に理由を書く。

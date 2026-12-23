@@ -2,7 +2,7 @@
 
 use discord_rest::endpoints::*;
 
-use crate::registry::Registry;
+use crate::registry::{DocsAuth, Registry};
 
 pub fn register(r: &mut Registry) {
     users(r);
@@ -129,6 +129,12 @@ fn members(r: &mut Registry) {
     });
     r.op("update_my_guild_member", |s| {
         UpdateMyGuildMember::new(s.path("guild_id"), s.body()).reason(s.reason())
+    });
+    // 仕様になく、guild.mdx にだけある (非推奨)
+    #[allow(deprecated)]
+    r.docs_only("PATCH /guilds/{}/members/@me/nick", DocsAuth::Bot, || {
+        UpdateMyGuildMemberNick::new(discord_model::GuildId::new(1), Default::default())
+            .reason("理由")
     });
     r.op("add_guild_member_role", |s| {
         AddGuildMemberRole::new(s.path("guild_id"), s.path("user_id"), s.path("role_id"))

@@ -14,10 +14,25 @@ use crate::spec;
 
 type CheckFn = Box<dyn Fn(&Op) -> Vec<String> + Send + Sync>;
 
+type DocsOnlyFn = Box<dyn Fn() -> Vec<String> + Send + Sync>;
+
 #[derive(Default)]
 pub struct Registry {
     pub checks: Vec<(&'static str, CheckFn)>,
     pub excluded: Vec<(&'static str, &'static str)>,
+    /// 仕様にないエンドポイント (`POST /oauth2/token` の形, 確かめる関数)。
+    pub docs_only: Vec<(&'static str, DocsOnlyFn)>,
+    /// 受け持たない、仕様にないエンドポイント (`PUT /path/{}` の形, 理由)。
+    pub docs_only_excluded: Vec<(&'static str, &'static str)>,
+}
+
+/// ドキュメントが書いている、仕様にないエンドポイントの認証。
+#[derive(Debug, Clone, Copy)]
+pub enum DocsAuth {
+    /// bot のトークン。
+    Bot,
+    /// アプリがクライアントの ID と秘密で名乗る (`OAuth2` のトークンの URL。Basic か本文)。
+    Client,
 }
 
 impl Registry {
@@ -51,6 +66,60 @@ impl Registry {
             id,
             Box::new(move |op| check::<R>(op, build, ResponseKind::Raw)),
         ));
+    }
+
+    /// 仕様になくドキュメントにだけあるエンドポイント `route` (`POST /oauth2/token` の形。
+    /// パスの値は `{}`) を、`build` が作るエンドポイント `R` で受け持つ。`auth` はドキュメントが
+    /// 書いている認証。
+    ///
+    /// 仕様の例がないので、確かめるのはメソッドとパスの形・認証・監査ログの理由だけ。
+    /// `build` は、ドキュメントが `X-Audit-Log-Reason` に対応すると書いていれば理由を入れる。
+    /// 本文と応答は、エンドポイントごとのテスト (偽の HTTP サーバー) で確かめる。
+    pub fn docs_only<R: Request + 'static>(
+        &mut self,
+        route: &'static str,
+        auth: DocsAuth,
+        build: fn() -> R,
+    ) {
+        self.docs_only.push((
+            route,
+            Box::new(move || {
+                let request = build();
+                let r = request.route();
+                let actual = format!("{} {}", r.method(), docs::normalize(r.template()));
+                let mut problems = Vec::new();
+                if actual != route {
+                    problems.push(format!("the endpoint is {actual}"));
+                }
+                let sent = request.auth();
+                let ok = match auth {
+                    DocsAuth::Bot => sent == Auth::Bot,
+                    DocsAuth::Client => matches!(sent, Auth::Basic { .. } | Auth::None),
+                };
+                if !ok {
+                    problems.push(format!("auth is {sent:?}, but the docs say {auth:?}"));
+                }
+                let (method, path) = route.split_once(' ').expect("METHOD /path");
+                let documented = ROUTES
+                    .get(&(method.to_owned(), path.to_owned()))
+                    .is_some_and(|d| d.audit_log_reason);
+                match (documented, request.audit_log_reason()) {
+                    (true, None) => problems.push(
+                        "the docs support X-Audit-Log-Reason, but no reason was given".to_owned(),
+                    ),
+                    (false, Some(_)) => problems.push(
+                        "sends X-Audit-Log-Reason, but the docs do not support it".to_owned(),
+                    ),
+                    _ => {}
+                }
+                problems
+            }),
+        ));
+    }
+
+    /// 仕様になくドキュメントにだけあるエンドポイント `route` は受け持たない (理由を書く)。
+    pub fn docs_only_exclude(&mut self, route: &'static str, reason: &'static str) {
+        self.docs_only_excluded.push((route, reason));
     }
 
     /// 仕様の操作 `id` は受け持たない (理由を書く)。

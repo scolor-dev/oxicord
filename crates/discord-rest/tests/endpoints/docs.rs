@@ -2,6 +2,8 @@
 //!
 //! 仕様 (`OpenAPI`) は `X-Audit-Log-Reason` に対応するかを書いていないので、
 //! ドキュメントの「This endpoint supports the `X-Audit-Log-Reason` header.」で決める。
+//!
+//! 仕様にないエンドポイント ([`DOCS_ONLY`]) も、ここで読んだものから探す。
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -14,6 +16,47 @@ pub struct DocRoute {
     pub title: String,
     pub file: String,
     pub audit_log_reason: bool,
+}
+
+/// ドキュメントにあって仕様 (`OpenAPI`) にないエンドポイント (`POST /oauth2/token` の形)。
+///
+/// 節の `<Route>` のほか、oauth2.mdx の `OAuth2 URLs` の表の API の URL
+/// (`https://discord.com/api/...`) も入れる。表にはメソッドがないが、本文がどちらも
+/// 「`POST` request to the token (revocation) URL」と書いているので `POST` にする。
+pub static DOCS_ONLY: LazyLock<std::collections::BTreeSet<String>> = LazyLock::new(|| {
+    let spec: std::collections::BTreeSet<(String, String)> = crate::ops::OPS
+        .values()
+        .map(|op| (op.method.clone(), normalize(op.path)))
+        .collect();
+    let mut out: std::collections::BTreeSet<String> = ROUTES
+        .keys()
+        .filter(|key| !spec.contains(*key))
+        .map(|(method, path)| format!("{method} {path}"))
+        .collect();
+    out.extend(oauth2_urls().into_iter().map(|path| format!("POST {path}")));
+    out
+});
+
+/// oauth2.mdx の `OAuth2 URLs` の表の、API の URL のパス (`/oauth2/token` など)。
+fn oauth2_urls() -> Vec<String> {
+    const API: &str = "https://discord.com/api";
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../spec/discord-docs/oauth2.mdx"
+    );
+    let text = std::fs::read_to_string(path).expect("read oauth2.mdx");
+    let table = text
+        .split_once("###### OAuth2 URLs")
+        .expect("OAuth2 URLs table")
+        .1;
+    table
+        .lines()
+        .skip_while(|l| !l.starts_with('|'))
+        .take_while(|l| l.starts_with('|'))
+        .filter_map(|l| l.trim_start_matches('|').split('|').next())
+        .filter_map(|url| url.trim().strip_prefix(API))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// 仕様のパスを、ドキュメントと比べる形にする (`/guilds/{guild_id}` → `/guilds/{}`)。
@@ -126,6 +169,15 @@ fn unlink(s: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+#[test]
+fn finds_routes_that_only_the_docs_have() {
+    assert!(DOCS_ONLY.contains("POST /oauth2/token"), "{:?}", *DOCS_ONLY);
+    assert!(DOCS_ONLY.contains("POST /oauth2/token/revoke"));
+    // 仕様にあるものは入らない
+    assert!(!DOCS_ONLY.contains("GET /oauth2/@me"));
+    assert!(!DOCS_ONLY.contains("PATCH /guilds/{}"));
 }
 
 #[test]

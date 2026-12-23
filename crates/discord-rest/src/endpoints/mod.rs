@@ -2,6 +2,8 @@
 //!
 //! Discord の公式仕様 (rikka/spec/discord-openapi.json) のすべての操作を、ここに置くか、
 //! 置かない理由を書くか、未着手として書く (`tests/endpoints` が確かめる)。
+//! 仕様になく公式ドキュメント (rikka/spec/discord-docs/*.mdx) にだけあるエンドポイント
+//! (`OAuth2` のトークンの URL など) も、同じように置くか未着手として書く。
 //!
 //! # 構造体の書き方
 //! - 名前は仕様の `operationId` を Rust の書き方にしたもの (`get_guild` → `GetGuild`)。
@@ -44,7 +46,8 @@
 //!      書いているものだけ。`audit_log_reason!` で `reason` メソッドも作る。
 //! 2. ここで `pub use` する。
 //! 3. `tests/endpoints/domains/<分野>.rs` に登録し、`tests/endpoints/pending/<分野>.txt`
-//!    から消す。
+//!    から消す。仕様にないものは `Registry::docs_only` で登録し、
+//!    `tests/endpoints/docs_only_pending.txt` から消す。
 //!
 //! 送信・レート制限・エラー処理 ([`crate::Rest::send`]) には手を入れない。
 

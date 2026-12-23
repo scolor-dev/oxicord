@@ -1,10 +1,11 @@
 //! 分野: application (アプリケーション・OAuth2・エンタイトルメント・SKU・サブスクリプション・
 //! ロビー・ロール連携・Social SDK)
 
-use discord_model::SkuId;
+use discord_model::{ApplicationId, SkuId, UserId};
 use discord_rest::endpoints::*;
+use discord_rest::oauth2::OAuth2Client;
 
-use crate::registry::{Registry, Sampler};
+use crate::registry::{DocsAuth, Registry, Sampler};
 
 pub fn register(r: &mut Registry) {
     applications(r);
@@ -14,6 +15,7 @@ pub fn register(r: &mut Registry) {
     lobbies(r);
     oauth2(r);
     partner_sdk(r);
+    identities(r);
     subscriptions(r);
 }
 
@@ -161,6 +163,17 @@ fn oauth2(r: &mut Registry) {
     r.op("get_my_oauth2_application", |_| GetMyOauth2Application);
     r.op("get_public_keys", |_| GetPublicKeys);
     r.op("get_openid_connect_userinfo", |_| GetOpenidConnectUserinfo);
+
+    // 仕様になく、oauth2.mdx の OAuth2 URLs の表にだけある
+    r.docs_only("POST /oauth2/token", DocsAuth::Client, || {
+        CreateOauth2Token::refresh_token(
+            OAuth2Client::new(ApplicationId::new(1), "secret"),
+            "refresh",
+        )
+    });
+    r.docs_only("POST /oauth2/token/revoke", DocsAuth::Client, || {
+        RevokeOauth2Token::new(OAuth2Client::new(ApplicationId::new(1), "secret"), "token")
+    });
 }
 
 fn partner_sdk(r: &mut Registry) {
@@ -184,7 +197,49 @@ fn partner_sdk(r: &mut Registry) {
     });
 }
 
+/// Social SDK のアプリの身元 (仕様になく、application-identity-profile.mdx にだけある)。
+fn identities(r: &mut Registry) {
+    const APP: ApplicationId = ApplicationId::new(1);
+    const USER: UserId = UserId::new(2);
+    r.docs_only(
+        "PATCH /applications/{}/users/{}/identities/{}/profile",
+        DocsAuth::Bot,
+        || UpdateApplicationIdentityProfile::new(APP, USER, "ext", Default::default()),
+    );
+    r.docs_only(
+        "GET /applications/{}/users/{}/identities/{}/profile",
+        DocsAuth::Bot,
+        || GetApplicationIdentityProfile::new(APP, USER, "ext"),
+    );
+    r.docs_only(
+        "GET /users/{}/application-identities/{}",
+        DocsAuth::Bot,
+        || GetApplicationIdentitiesByUserId::new(USER, APP),
+    );
+    r.docs_only(
+        "GET /applications/{}/application-identities/{}/{}",
+        DocsAuth::Bot,
+        || GetApplicationIdentitiesByExternalId::new(APP, "STEAM", "ext").provider_id("p".into()),
+    );
+    r.docs_only(
+        "POST /users/{}/application-identities/{}/{}/{}/delete",
+        DocsAuth::Bot,
+        || DeleteApplicationIdentity::new(USER, APP, "STEAM", "ext"),
+    );
+}
+
 fn subscriptions(r: &mut Registry) {
+    // 仕様になく、sku.mdx にだけある
+    r.docs_only("GET /applications/{}/skus", DocsAuth::Bot, || {
+        ListSkus::new(ApplicationId::new(1))
+    });
+    // 仕様になく、application-commands.mdx にだけある
+    r.docs_only_exclude(
+        "PUT /applications/{}/guilds/{}/commands/permissions",
+        "Batch Edit Application Command Permissions。公式ドキュメントが、Permissions v2 で \
+         無効になったと書いている (代わりにコマンドごとの Edit Application Command Permissions を使う)",
+    );
+
     r.op("get_sku_subscriptions", |s| {
         GetSkuSubscriptions::new(s.path("sku_id"))
             .before(s.query("before"))

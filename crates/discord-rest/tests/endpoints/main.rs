@@ -19,6 +19,10 @@
 //! - 除外: `domains/*.rs` の `exclude` に理由を書く。
 //! - 未着手: `pending/*.txt` に書く (作業中だけ。最終的には空にする)。
 //!
+//! 仕様になく公式ドキュメントにだけあるエンドポイント ([`docs::DOCS_ONLY`]。`OAuth2` の
+//! トークンの URL など) も、受け持ち済み (`Registry::docs_only`)・除外
+//! (`Registry::docs_only_exclude`)・未着手 (`docs_only_pending.txt`) のどれかに入れる。
+//!
 //! 仕様の例は discord-model の `tests/coverage/spec.rs` で作る (同じファイルを読みこむ)。
 
 #[path = "../../../discord-model/tests/coverage/spec.rs"]
@@ -102,6 +106,61 @@ fn accounting_problems(r: &Registry, pending: &[(String, String)]) -> Vec<String
     problems
 }
 
+/// `docs_only_pending.txt` のエンドポイント (`GET /path/{}` の形)。`#` から後ろは注釈。
+fn docs_only_pending() -> Vec<String> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/endpoints/docs_only_pending.txt"
+    );
+    std::fs::read_to_string(path)
+        .expect("read docs_only_pending.txt")
+        .lines()
+        .map(|l| l.split('#').next().unwrap_or("").trim().to_owned())
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
+#[test]
+fn every_docs_only_route_is_accounted_for() {
+    let r = registry();
+    let mut seen: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for (route, _) in &r.docs_only {
+        seen.entry((*route).to_owned()).or_default().push("checked");
+    }
+    for (route, _) in &r.docs_only_excluded {
+        seen.entry((*route).to_owned())
+            .or_default()
+            .push("excluded");
+    }
+    for route in docs_only_pending() {
+        seen.entry(route).or_default().push("pending");
+    }
+    let mut problems = Vec::new();
+    for route in docs::DOCS_ONLY.iter() {
+        match seen.get(route) {
+            None => problems.push(format!("{route}: not checked, excluded or pending")),
+            Some(places) if places.len() > 1 => problems.push(format!(
+                "{route}: listed more than once ({})",
+                places.join(", ")
+            )),
+            Some(_) => {}
+        }
+    }
+    for route in seen.keys() {
+        if !docs::DOCS_ONLY.contains(route) {
+            problems.push(format!(
+                "{route}: not a docs-only route (in the spec, removed or misspelled?)"
+            ));
+        }
+    }
+    for (route, check) in &r.docs_only {
+        for p in check() {
+            problems.push(format!("{route}: {p}"));
+        }
+    }
+    assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));
+}
+
 #[test]
 fn checked_operations_match_the_spec() {
     let r = registry();
@@ -136,6 +195,13 @@ fn progress() {
     for (area, n) in by_area {
         println!("  pending in {area}: {n}");
     }
+    println!(
+        "docs-only routes: {} / checked: {} / excluded: {} / pending: {}",
+        docs::DOCS_ONLY.len(),
+        r.docs_only.len(),
+        r.docs_only_excluded.len(),
+        docs_only_pending().len()
+    );
 }
 
 /// 確かめる仕組みそのものが、取りこぼしを見つけられること。
