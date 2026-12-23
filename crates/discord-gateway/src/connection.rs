@@ -10,8 +10,9 @@
 //! close code に応じて Resume か Identify からやり直す。回復できない close code
 //! (トークン不正など) だけはタスクを終える。
 //!
-//! 通信を圧縮するときは、接続ごとに新しい展開の状態 ([`Inflater`]) を作り、Hello から
-//! 切れるまでの binary メッセージをすべてそれに通す。
+//! 受け取りの状態 ([`Decoder`]) は接続ごとに作り、Hello から切れるまでの binary メッセージを
+//! すべてそれに通す (圧縮を展開し、ETF なら JSON に直す)。送るものは [`codec::message`] で
+//! 選んだ形 (JSON なら text、ETF なら binary) にする。
 //!
 //! Identify は [`IdentifyLimiter`] で時刻を予約してから送る (同じ鍵のシャードどうしで
 //! 5 秒あける)。待つのは Hello のあとで、待つ間もハートビートは送る。Resume は待たない。
@@ -32,8 +33,8 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 use crate::channel::EventSender;
 use crate::close_code::{CloseAction, classify};
+use crate::codec::{self, DecodeError, Decoder};
 use crate::command::Command;
-use crate::compression::Inflater;
 use crate::config::GatewayConfig;
 use crate::error::{ConnectionError, Error};
 use crate::event::{Disconnected, Dispatch, Event};
@@ -256,8 +257,8 @@ impl Runner {
         };
         let (mut sink, mut stream) = ws.split();
         // 展開の状態は接続ごとに作り直す (前の接続の続きとしては読めない)
-        let mut inflater = match Inflater::new(self.config.compression) {
-            Ok(inflater) => inflater,
+        let mut decoder = match Decoder::new(self.config.compression, self.config.encoding) {
+            Ok(decoder) => decoder,
             Err(e) => {
                 return Attempt {
                     result: Err(e.into()),
@@ -267,10 +268,10 @@ impl Runner {
         };
 
         let mut connected = None;
-        let result = match self.handshake(&mut sink, &mut stream, &mut inflater).await {
+        let result = match self.handshake(&mut sink, &mut stream, &mut decoder).await {
             Ok(Some(c)) => {
                 let connected = connected.insert(c);
-                self.receive(&mut sink, &mut stream, &mut inflater, connected)
+                self.receive(&mut sink, &mut stream, &mut decoder, connected)
                     .await
             }
             Ok(None) => Ok(Outcome::Shutdown),
@@ -301,7 +302,11 @@ impl Runner {
             (Some(url), true) => url.as_str(),
             _ => self.config.url.as_str(),
         };
-        let mut url = format!("{}/?v=10&encoding=json", base.trim_end_matches('/'));
+        let mut url = format!(
+            "{}/?v=10&encoding={}",
+            base.trim_end_matches('/'),
+            self.config.encoding.query()
+        );
         if let Some(compress) = self.config.compression.query() {
             url.push_str("&compress=");
             url.push_str(compress);
@@ -324,11 +329,11 @@ impl Runner {
         &mut self,
         sink: &mut Sink,
         stream: &mut Stream,
-        inflater: &mut Inflater,
+        decoder: &mut Decoder,
     ) -> Result<Option<Connected>, ConnectionError> {
         let waiting = timeout(
             self.config.timings.hello_timeout,
-            read_hello(stream, inflater),
+            read_hello(stream, decoder),
         );
         let Some(result) = self.shutdown.or_shutdown(waiting).await else {
             return Ok(None);
@@ -353,7 +358,7 @@ impl Runner {
         &mut self,
         sink: &mut Sink,
         stream: &mut Stream,
-        inflater: &mut Inflater,
+        decoder: &mut Decoder,
         connected: &mut Connected,
     ) -> Result<Outcome, ConnectionError> {
         // ハンドルがすべて drop されると None が返り続けるので、それ以降は待たない。
@@ -398,15 +403,26 @@ impl Runner {
                         }
                     }
                     WsMessage::Close(frame) => return self.on_close(frame),
-                    // 圧縮したペイロードは binary で届く。展開できなければ繋ぎ直す
-                    WsMessage::Binary(data) => {
-                        if let Some(text) = inflater.push(&data)?
-                            && let Some(outcome) =
+                    // 圧縮したペイロードと ETF は binary で届く。展開できなければ繋ぎ直す。
+                    // 展開はできたが中身を読めないものは、読めない JSON と同じく捨てる
+                    WsMessage::Binary(data) => match decoder.binary(&data) {
+                        Ok(Some(text)) => {
+                            if let Some(outcome) =
                                 self.handle_payload(&text, sink, connected).await?
-                        {
-                            return Ok(outcome);
+                            {
+                                return Ok(outcome);
+                            }
                         }
-                    }
+                        Ok(None) => {}
+                        Err(DecodeError::Payload(e)) => {
+                            tracing::warn!(
+                                error = &e as &dyn std::error::Error,
+                                len = data.len(),
+                                "ignoring unreadable payload"
+                            );
+                        }
+                        Err(e @ DecodeError::Decompress(_)) => return Err(e.into()),
+                    },
                     _ => {}
                 },
                 Wake::HeartbeatDue => {
@@ -440,8 +456,7 @@ impl Runner {
                 session_id: session_id.clone(),
                 seq,
             };
-            let text = payload::encode(opcode::RESUME, &resume)?;
-            self.send_raw(sink, text).await?;
+            self.send(sink, opcode::RESUME, &resume).await?;
             return Ok(None);
         }
         self.session.clear();
@@ -463,8 +478,7 @@ impl Runner {
             self.config.presence.as_ref(),
             self.shard,
         );
-        let text = payload::encode(opcode::IDENTIFY, &identify)?;
-        self.send_raw(sink, text).await
+        self.send(sink, opcode::IDENTIFY, &identify).await
     }
 
     /// 受信したペイロードを処理する。接続を終えるべきときは `Some` を返す。
@@ -599,22 +613,23 @@ impl Runner {
         op: u8,
         d: &T,
     ) -> Result<(), ConnectionError> {
-        let text = payload::encode(op, d)?;
-        self.send_raw(sink, text).await
+        let message = codec::message(self.config.encoding, op, d)?;
+        self.send_raw(sink, message).await
     }
 
     /// トークンを含みうるので、送信内容はログに出さない。
     ///
     /// 相手が受け取らず送信が詰まると、その間はハートビートの見張りも止まるので、
     /// 時間を区切って失敗にする (接続を捨てて繋ぎ直す)。
-    async fn send_raw(&mut self, sink: &mut Sink, text: String) -> Result<(), ConnectionError> {
+    async fn send_raw(
+        &mut self,
+        sink: &mut Sink,
+        message: WsMessage,
+    ) -> Result<(), ConnectionError> {
         self.limiter.record();
-        timeout(
-            self.config.timings.send_timeout,
-            sink.send(WsMessage::text(text)),
-        )
-        .await
-        .map_err(|_| ConnectionError::Timeout("sending"))??;
+        timeout(self.config.timings.send_timeout, sink.send(message))
+            .await
+            .map_err(|_| ConnectionError::Timeout("sending"))??;
         Ok(())
     }
 
@@ -635,15 +650,12 @@ impl Runner {
     }
 }
 
-async fn read_hello(
-    stream: &mut Stream,
-    inflater: &mut Inflater,
-) -> Result<Hello, ConnectionError> {
+async fn read_hello(stream: &mut Stream, decoder: &mut Decoder) -> Result<Hello, ConnectionError> {
     while let Some(message) = stream.next().await {
         let text = match message? {
             WsMessage::Text(text) => Some(String::from(text.as_str())),
-            // 圧縮するときは Hello も圧縮されて届く
-            WsMessage::Binary(data) => inflater.push(&data)?,
+            // 圧縮するときや ETF のときは Hello も binary で届く。Hello を読めなければ繋ぎ直す
+            WsMessage::Binary(data) => decoder.binary(&data)?,
             WsMessage::Close(frame) => {
                 // Hello の前に閉じられても、close code が致命的なら止める
                 if let Some(frame) = frame {

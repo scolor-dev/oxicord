@@ -12,20 +12,25 @@
 //! どちらも、接続ごとに新しい状態で始める ([`Inflater::new`] を接続ごとに呼ぶ)。
 //! 展開に失敗したら、その接続の状態はもう使えないので、接続を捨てて繋ぎ直す。
 //!
-//! ペイロードの圧縮 (Identify の `compress: true`) は使わない。transport compression と
-//! 同時には使えず、圧縮されるのも一部のペイロードだけなので。
+//! 展開して出てくるのはバイト列。それが JSON か ETF かは [`codec`](crate::codec) が決める。
+//!
+//! ペイロードの圧縮 (Identify の `compress: true`) には対応しない (使わないと決めている)。
+//! transport compression と同時には使えず、圧縮されるのも一部のペイロードだけで、
+//! ETF とも一緒に使えないので。
+
+use std::borrow::Cow;
 
 #[cfg(feature = "zlib-stream")]
 use flate2::{Decompress, FlushDecompress, Status};
 
 /// 1 つのペイロードの大きさの上限 (展開前にためる分と、展開後の分のそれぞれ)。
 /// WebSocket の 1 メッセージの上限 (tungstenite の既定) と同じ。壊れたデータや
-/// 圧縮爆弾でメモリを使い切らないため。
+/// 圧縮爆弾でメモリを使い切らないため。ETF から作る JSON の大きさの上限にも使う。
 #[cfg_attr(
-    not(any(feature = "zlib-stream", feature = "zstd-stream")),
+    not(any(feature = "zlib-stream", feature = "zstd-stream", feature = "etf")),
     allow(dead_code)
 )]
-const MAX_PAYLOAD: usize = 64 << 20;
+pub(crate) const MAX_PAYLOAD: usize = 64 << 20;
 
 /// Gateway の通信の圧縮のしかた。既定は圧縮しない。
 ///
@@ -80,9 +85,6 @@ pub(crate) enum DecompressError {
 
     #[error("payload exceeds {} bytes", MAX_PAYLOAD)]
     TooLarge,
-
-    #[error("decompressed payload is not UTF-8")]
-    Utf8(#[from] std::string::FromUtf8Error),
 }
 
 /// 1 つの接続の展開の状態。接続ごとに作り直す。
@@ -106,26 +108,20 @@ impl Inflater {
         })
     }
 
-    /// binary メッセージを 1 つ渡す。ペイロードがそろったら、その JSON を返す。
-    /// まだ途中なら None。圧縮を頼んでいないなら、捨てて None。
-    #[cfg_attr(
-        not(any(feature = "zlib-stream", feature = "zstd-stream")),
-        allow(unused_variables)
-    )]
-    pub fn push(&mut self, data: &[u8]) -> Result<Option<String>, DecompressError> {
+    /// 圧縮するか。
+    pub fn is_compressed(&self) -> bool {
+        !matches!(self, Inflater::None)
+    }
+
+    /// binary メッセージを 1 つ渡す。ペイロードがそろったら、展開したバイト列を返す。
+    /// まだ途中なら None。圧縮しないなら、受け取ったものをそのまま返す。
+    pub fn push<'a>(&mut self, data: &'a [u8]) -> Result<Option<Cow<'a, [u8]>>, DecompressError> {
         match self {
-            // 頼んでいないものは読まずに捨てる (接続は保つ)
-            Inflater::None => {
-                tracing::warn!("unexpected binary frame (compression is not requested)");
-                Ok(None)
-            }
+            Inflater::None => Ok(Some(Cow::Borrowed(data))),
             #[cfg(feature = "zlib-stream")]
-            Inflater::Zlib(z) => match z.push(data)? {
-                Some(bytes) => Ok(Some(String::from_utf8(bytes)?)),
-                None => Ok(None),
-            },
+            Inflater::Zlib(z) => Ok(z.push(data)?.map(Cow::Owned)),
             #[cfg(feature = "zstd-stream")]
-            Inflater::Zstd(z) => Ok(Some(String::from_utf8(z.push(data)?)?)),
+            Inflater::Zstd(z) => Ok(Some(Cow::Owned(z.push(data)?))),
         }
     }
 }
@@ -325,9 +321,10 @@ mod tests {
     }
 
     #[test]
-    fn ignores_binary_without_compression() {
+    fn passes_data_through_without_compression() {
         let mut inflater = Inflater::new(Compression::None).unwrap();
-        assert_eq!(inflater.push(b"abc").unwrap(), None);
+        assert!(!inflater.is_compressed());
+        assert_eq!(inflater.push(b"abc").unwrap().as_deref(), Some(&b"abc"[..]));
     }
 
     /// 前のペイロードと同じ内容を含む、展開に前の状態が要るペイロード。
@@ -364,7 +361,10 @@ mod tests {
                 let data = compressor.compress(payload.as_bytes());
                 assert!(data.ends_with(&[0, 0, 0xFF, 0xFF]));
                 sizes.push(data.len());
-                assert_eq!(inflater.push(&data).unwrap().as_deref(), Some(&*payload));
+                assert_eq!(
+                    inflater.push(&data).unwrap().as_deref(),
+                    Some(payload.as_bytes())
+                );
             }
             // 2 つ目からは前の内容を参照するので、ずっと小さい (状態を共有している証拠)
             assert!(sizes[1] * 4 < sizes[0], "{sizes:?}");
@@ -380,7 +380,10 @@ mod tests {
                 for part in rest.chunks(rest.len().div_ceil(3)) {
                     assert_eq!(inflater.push(part).unwrap(), None);
                 }
-                assert_eq!(inflater.push(last).unwrap().as_deref(), Some(&*payload));
+                assert_eq!(
+                    inflater.push(last).unwrap().as_deref(),
+                    Some(payload.as_bytes())
+                );
             }
         }
 
@@ -409,7 +412,10 @@ mod tests {
             let mut second = ZlibCompressor::new();
             let data = second.compress(payloads[2].as_bytes());
             let mut fresh = Inflater::new(Compression::ZlibStream).unwrap();
-            assert_eq!(fresh.push(&data).unwrap().as_deref(), Some(&*payloads[2]));
+            assert_eq!(
+                fresh.push(&data).unwrap().as_deref(),
+                Some(payloads[2].as_bytes())
+            );
             // 前の接続の状態のままでは読めない
             assert!(old.push(&data).is_err());
         }
@@ -436,7 +442,10 @@ mod tests {
             for payload in payloads() {
                 let data = compressor.compress(payload.as_bytes());
                 sizes.push(data.len());
-                assert_eq!(inflater.push(&data).unwrap().as_deref(), Some(&*payload));
+                assert_eq!(
+                    inflater.push(&data).unwrap().as_deref(),
+                    Some(payload.as_bytes())
+                );
             }
             assert!(sizes[1] * 4 < sizes[0], "{sizes:?}");
         }
@@ -448,7 +457,10 @@ mod tests {
             let mut inflater = Inflater::new(Compression::ZstdStream).unwrap();
             let payload: String = (0..20_000).map(|i| format!("{i},")).collect();
             let data = compressor.compress(payload.as_bytes());
-            assert_eq!(inflater.push(&data).unwrap().as_deref(), Some(&*payload));
+            assert_eq!(
+                inflater.push(&data).unwrap().as_deref(),
+                Some(payload.as_bytes())
+            );
         }
 
         #[test]
@@ -475,7 +487,10 @@ mod tests {
             let mut second = ZstdCompressor::new();
             let data = second.compress(payloads[2].as_bytes());
             let mut fresh = Inflater::new(Compression::ZstdStream).unwrap();
-            assert_eq!(fresh.push(&data).unwrap().as_deref(), Some(&*payloads[2]));
+            assert_eq!(
+                fresh.push(&data).unwrap().as_deref(),
+                Some(payloads[2].as_bytes())
+            );
             // 前の接続の状態のままでは、フレームの途中に新しいフレームの頭が来て読めない
             assert!(old.push(&data).is_err());
         }

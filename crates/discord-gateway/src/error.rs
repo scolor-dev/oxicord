@@ -82,6 +82,10 @@ pub(crate) enum ConnectionError {
     #[error("failed to decompress")]
     Decompress(#[from] crate::compression::DecompressError),
 
+    /// 受け取ったものを読めなかった (Hello を読めない、展開できないなど)。繋ぎ直す。
+    #[error("failed to decode")]
+    Decode(#[from] crate::codec::DecodeError),
+
     #[error("protocol error: {0}")]
     Protocol(&'static str),
 

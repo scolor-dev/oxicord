@@ -58,7 +58,7 @@ impl FakeGateway {
         })
         .await
         .unwrap();
-        (Conn { ws }, path)
+        (Conn { ws, etf: false }, path)
     }
 
     /// `duration` の間、繋ぎに来ないことを確かめる。
@@ -99,11 +99,45 @@ impl FakeGateway {
 
 struct Conn {
     ws: WebSocketStream<TcpStream>,
+    /// ETF でやり取りする (`encoding=etf`)。false なら JSON。
+    etf: bool,
 }
 
 impl Conn {
+    /// ペイロードを、この接続の形のバイト列にする (圧縮する前)。
+    fn encode(&self, v: &Value) -> Vec<u8> {
+        if self.etf {
+            #[cfg(feature = "etf")]
+            return crate::etf::testing::discord_etf(v);
+        }
+        v.to_string().into_bytes()
+    }
+
+    /// 受け取ったメッセージを JSON の値にする。ペイロードでなければ None。
+    fn decode(&self, message: &WsMessage) -> Option<Value> {
+        match message {
+            WsMessage::Text(text) => {
+                assert!(!self.etf, "client sent text over etf: {text}");
+                Some(serde_json::from_str(text).unwrap())
+            }
+            WsMessage::Binary(data) => {
+                assert!(self.etf, "client sent binary over json");
+                #[cfg(feature = "etf")]
+                return Some(serde_json::from_str(&crate::etf::to_json(data).unwrap()).unwrap());
+                #[cfg(not(feature = "etf"))]
+                unreachable!("{data:?}")
+            }
+            _ => None,
+        }
+    }
+
     async fn send(&mut self, v: Value) {
-        self.ws.send(WsMessage::text(v.to_string())).await.unwrap();
+        let message = if self.etf {
+            WsMessage::binary(self.encode(&v))
+        } else {
+            WsMessage::text(v.to_string())
+        };
+        self.ws.send(message).await.unwrap();
     }
 
     async fn hello(&mut self, interval_ms: u64) {
@@ -128,10 +162,11 @@ impl Conn {
                 .expect("client sent nothing")
                 .expect("client disconnected")
                 .unwrap();
-            match message {
-                WsMessage::Text(text) => return Ok(serde_json::from_str(&text).unwrap()),
-                WsMessage::Close(frame) => return Err(frame.map(|f| u16::from(f.code))),
-                _ => {}
+            if let WsMessage::Close(frame) = message {
+                return Err(frame.map(|f| u16::from(f.code)));
+            }
+            if let Some(v) = self.decode(&message) {
+                return Ok(v);
             }
         }
     }
@@ -177,8 +212,8 @@ impl Conn {
         loop {
             match tokio::time::timeout_at(deadline, self.ws.next()).await {
                 Err(_) => return,
-                Ok(Some(Ok(WsMessage::Text(text)))) => {
-                    let v: Value = serde_json::from_str(&text).unwrap();
+                Ok(Some(Ok(message @ (WsMessage::Text(_) | WsMessage::Binary(_))))) => {
+                    let v = self.decode(&message).unwrap();
                     assert_eq!(v["op"], HEARTBEAT, "unexpected payload {v}");
                     self.ack().await;
                 }
@@ -767,13 +802,12 @@ impl Packer {
         }
     }
 
-    fn pack(&mut self, v: &Value) -> Vec<u8> {
-        let bytes = v.to_string().into_bytes();
+    fn pack(&mut self, bytes: &[u8]) -> Vec<u8> {
         match self {
             #[cfg(feature = "zlib-stream")]
-            Packer::Zlib(c) => c.compress(&bytes),
+            Packer::Zlib(c) => c.compress(bytes),
             #[cfg(feature = "zstd-stream")]
-            Packer::Zstd(c) => c.compress(&bytes),
+            Packer::Zstd(c) => c.compress(bytes),
         }
     }
 }
@@ -782,22 +816,29 @@ impl Packer {
 impl Conn {
     /// 圧縮して 1 つの binary メッセージで送る。
     async fn send_packed(&mut self, packer: &mut Packer, v: Value) {
-        let data = packer.pack(&v);
+        let data = packer.pack(&self.encode(&v));
         self.ws.send(WsMessage::binary(data)).await.unwrap();
     }
 }
 
 /// 圧縮した接続で、Hello から Dispatch まで受け取り、繋ぎ直すと新しい状態で読む。
+/// ETF のときは、Discord の役も ETF で送り、こちらから届くものも ETF で読む。
 #[cfg(any(feature = "zlib-stream", feature = "zstd-stream"))]
-async fn receives_compressed_payloads(compression: Compression, query: &str) {
+async fn receives_compressed_payloads(compression: Compression, query: &str, encoding: Encoding) {
+    let etf = encoding != Encoding::Json;
     let server = FakeGateway::new().await;
     let Gateway {
         handle,
         mut events,
         task,
-    } = Gateway::spawn(server.config().compression(compression));
+    } = Gateway::spawn(server.config().compression(compression).encoding(encoding));
     let (mut conn, path) = server.accept().await;
-    assert_eq!(path, format!("/?v=10&encoding=json&compress={query}"));
+    conn.etf = etf;
+    let encoding_query = if etf { "etf" } else { "json" };
+    assert_eq!(
+        path,
+        format!("/?v=10&encoding={encoding_query}&compress={query}")
+    );
 
     let mut packer = Packer::new(compression);
     conn.send_packed(
@@ -835,14 +876,21 @@ async fn receives_compressed_payloads(compression: Compression, query: &str) {
 
     // 新しい接続は、新しい圧縮の状態で始まる。読めるなら、展開の状態も作り直している
     let (mut conn, path) = server.accept().await;
-    assert!(path.ends_with(&format!("&compress={query}")));
+    conn.etf = etf;
+    assert!(
+        path.ends_with(&format!("encoding={encoding_query}&compress={query}")),
+        "{path}"
+    );
     let mut packer = Packer::new(compression);
     conn.send_packed(
         &mut packer,
         json!({"op":HELLO,"d":{"heartbeat_interval":LONG_INTERVAL_MS}}),
     )
     .await;
-    assert_eq!(conn.recv_op(RESUME).await["d"]["seq"], 4);
+    let resume = conn.recv_op(RESUME).await;
+    assert_eq!(resume["d"]["seq"], 4);
+    assert_eq!(resume["d"]["session_id"], "sess");
+    assert_eq!(resume["d"]["token"], TOKEN);
     conn.send_packed(
         &mut packer,
         json!({"op":DISPATCH,"t":"RESUMED","s":5,"d":{}}),
@@ -856,13 +904,25 @@ async fn receives_compressed_payloads(compression: Compression, query: &str) {
 #[cfg(feature = "zlib-stream")]
 #[tokio::test]
 async fn receives_zlib_stream_payloads() {
-    receives_compressed_payloads(Compression::ZlibStream, "zlib-stream").await;
+    receives_compressed_payloads(Compression::ZlibStream, "zlib-stream", Encoding::Json).await;
 }
 
 #[cfg(feature = "zstd-stream")]
 #[tokio::test]
 async fn receives_zstd_stream_payloads() {
-    receives_compressed_payloads(Compression::ZstdStream, "zstd-stream").await;
+    receives_compressed_payloads(Compression::ZstdStream, "zstd-stream", Encoding::Json).await;
+}
+
+#[cfg(all(feature = "etf", feature = "zlib-stream"))]
+#[tokio::test]
+async fn receives_etf_over_zlib_stream() {
+    receives_compressed_payloads(Compression::ZlibStream, "zlib-stream", Encoding::Etf).await;
+}
+
+#[cfg(all(feature = "etf", feature = "zstd-stream"))]
+#[tokio::test]
+async fn receives_etf_over_zstd_stream() {
+    receives_compressed_payloads(Compression::ZstdStream, "zstd-stream", Encoding::Etf).await;
 }
 
 #[cfg(feature = "zlib-stream")]
@@ -884,7 +944,7 @@ async fn zlib_stream_payload_split_across_messages() {
     conn.recv_op(IDENTIFY).await;
 
     // 1 つのペイロードを 3 つの binary メッセージに分けて送る。末尾の印が来るまでためる
-    let data = packer.pack(&server.ready(1));
+    let data = packer.pack(&conn.encode(&server.ready(1)));
     for part in data.chunks(data.len().div_ceil(3)) {
         conn.ws
             .send(WsMessage::binary(part.to_vec()))
@@ -939,6 +999,232 @@ async fn reconnects_on_corrupt_compressed_data() {
     assert_eq!(conn.recv_op(RESUME).await["d"]["seq"], 1);
 
     stop(&handle, task).await;
+}
+
+// ---- ETF ----
+
+/// 本物らしい snowflake (2^53 を超える)。
+#[cfg(feature = "etf")]
+const SNOWFLAKE: u64 = 1_100_000_000_000_000_001;
+
+/// ETF の READY。ID は 64 ビットの整数で送る (17 桁以上の数字の文字列は整数になる)。
+#[cfg(feature = "etf")]
+fn etf_ready(server: &FakeGateway, seq: u64) -> Value {
+    json!({"op":DISPATCH,"t":"READY","s":seq,"d":{
+        "v":10,
+        "user":{"id":SNOWFLAKE.to_string(),"username":"rikka","global_name":null,"bot":true},
+        "guilds":[{"id":(SNOWFLAKE + 1).to_string(),"unavailable":true}],
+        "session_id":"sess",
+        "resume_gateway_url": server.url,
+        "application":{"id":(SNOWFLAKE + 2).to_string(),"flags":0}
+    }})
+}
+
+#[cfg(feature = "etf")]
+#[tokio::test]
+async fn etf_identifies_dispatches_and_resumes() {
+    let server = FakeGateway::new().await;
+    let Gateway {
+        handle,
+        mut events,
+        task,
+    } = Gateway::spawn(server.config().encoding(Encoding::Etf));
+    let (mut conn, path) = server.accept().await;
+    assert_eq!(path, "/?v=10&encoding=etf");
+    conn.etf = true;
+
+    // Identify も ETF で届く (Conn が binary を ETF として読み、text なら落ちる)
+    let identify = conn.expect_identify().await;
+    assert_eq!(identify["op"], IDENTIFY);
+    assert_eq!(identify["d"]["token"], TOKEN);
+    assert_eq!(identify["d"]["intents"], 1 | (1 << 9));
+    assert_eq!(identify["d"]["properties"]["browser"], "rikka");
+    // ペイロードの圧縮は頼まない
+    assert!(identify["d"].get("compress").is_none(), "{identify}");
+    assert!(identify["d"].get("shard").is_none(), "{identify}");
+
+    conn.send(etf_ready(&server, 1)).await;
+    let Event::Ready(ready) = next(&mut events).await else {
+        panic!("expected Ready")
+    };
+    assert_eq!(ready.user.id, discord_model::UserId::new(SNOWFLAKE));
+    assert_eq!(
+        ready.application.id,
+        discord_model::ApplicationId::new(SNOWFLAKE + 2)
+    );
+
+    // コマンドも ETF で送る。ID は文字列 (binary) で、null は nil
+    let update = UpdateVoiceState {
+        guild_id: discord_model::GuildId::new(SNOWFLAKE + 1),
+        channel_id: None,
+        self_mute: false,
+        self_deaf: true,
+    };
+    handle.update_voice_state(update).await.unwrap();
+    let op4 = conn.recv_op(VOICE_STATE_UPDATE).await;
+    assert_eq!(op4["d"]["guild_id"], (SNOWFLAKE + 1).to_string());
+    assert_eq!(op4["d"]["channel_id"], Value::Null);
+    assert_eq!(op4["d"]["self_deaf"], true);
+
+    // Discord から求められたハートビートも ETF で、seq は整数
+    conn.send(json!({"op":HEARTBEAT,"d":null})).await;
+    assert_eq!(conn.recv_op_without_ack(HEARTBEAT).await["d"], 1);
+    conn.ack().await;
+
+    // Dispatch は JSON に直して渡す。snowflake は JSON と同じく文字列になり、型にもできる
+    conn.send(json!({"op":DISPATCH,"t":"TYPING_START","s":2,"d":{
+        "channel_id":(SNOWFLAKE + 3).to_string(),
+        "user_id":SNOWFLAKE.to_string(),
+        "timestamp":1_700_000_000,
+        "member":null
+    }}))
+    .await;
+    let Event::Dispatch(d) = next(&mut events).await else {
+        panic!("expected Dispatch")
+    };
+    assert_eq!((d.name.as_str(), d.seq), ("TYPING_START", 2));
+    assert!(
+        d.raw().contains(&format!(r#""user_id":"{SNOWFLAKE}""#)),
+        "{}",
+        d.raw()
+    );
+    let discord_model::DispatchEvent::TypingStart(typing) = d.event().unwrap() else {
+        panic!("not typing start")
+    };
+    assert_eq!(typing.user_id, discord_model::UserId::new(SNOWFLAKE));
+    assert_eq!(
+        typing.channel_id,
+        discord_model::ChannelId::new(SNOWFLAKE + 3)
+    );
+
+    // 繋ぎ直しても ETF のまま Resume する
+    conn.send(json!({"op":RECONNECT,"d":null})).await;
+    assert_eq!(conn.expect_close().await, Some(4000));
+    next_disconnected(&mut events).await;
+    let (mut conn, path) = server.accept().await;
+    assert_eq!(path, "/?v=10&encoding=etf");
+    conn.etf = true;
+    let resume = conn.expect_resume().await;
+    assert_eq!(resume["d"]["token"], TOKEN);
+    assert_eq!(resume["d"]["session_id"], "sess");
+    assert_eq!(resume["d"]["seq"], 2);
+    conn.send(json!({"op":DISPATCH,"t":"RESUMED","s":3,"d":null}))
+        .await;
+    assert!(matches!(next(&mut events).await, Event::Resumed));
+
+    handle.shutdown();
+    assert_eq!(conn.expect_close().await, Some(1000));
+    join(task).await.unwrap();
+}
+
+/// 読めない ETF は、読めない JSON と同じく捨てて接続を保つ (繋ぎ直すと、Resume で同じものが
+/// また届いて繰り返すため)。
+#[cfg(feature = "etf")]
+#[tokio::test]
+async fn etf_ignores_unreadable_payload() {
+    let server = FakeGateway::new().await;
+    let Gateway {
+        handle,
+        mut events,
+        task,
+    } = Gateway::spawn(server.config().encoding(Encoding::Etf));
+    let (mut conn, _) = server.accept().await;
+    conn.etf = true;
+    conn.expect_identify().await;
+    conn.send(etf_ready(&server, 1)).await;
+    next(&mut events).await;
+
+    for garbage in [
+        vec![],
+        vec![131],
+        vec![130, 106],
+        vec![131, 116, 0xFF, 0xFF, 0xFF, 0xFF],
+        vec![131, 109, 0, 0, 0, 1, 0xFF],
+    ] {
+        conn.ws.send(WsMessage::binary(garbage)).await.unwrap();
+    }
+    conn.dispatch("TYPING_START", 2).await;
+    assert!(matches!(next(&mut events).await, Event::Dispatch(d) if d.seq == 2));
+    conn.expect_quiet(Duration::from_millis(100)).await;
+
+    stop(&handle, task).await;
+}
+
+/// Hello を読めなければ、その接続は捨てて繋ぎ直す。
+#[cfg(feature = "etf")]
+#[tokio::test]
+async fn etf_reconnects_when_hello_is_unreadable() {
+    let server = FakeGateway::new().await;
+    let Gateway { handle, task, .. } = Gateway::spawn(server.config().encoding(Encoding::Etf));
+    let (mut conn, _) = server.accept().await;
+    conn.ws
+        .send(WsMessage::binary(vec![131, 0xEE]))
+        .await
+        .unwrap();
+    // 繋ぎ直してきた接続では、ふつうに Identify まで進む
+    let (mut conn2, _) = server.accept().await;
+    conn2.etf = true;
+    conn2.expect_identify().await;
+    drop(conn);
+
+    stop(&handle, task).await;
+}
+
+#[cfg(feature = "etf")]
+#[tokio::test]
+async fn shards_use_etf() {
+    let server = FakeGateway::new().await;
+    let ShardGroup {
+        handle,
+        mut events,
+        task,
+    } = ShardGroup::spawn(server.config().encoding(Encoding::Etf), Sharding::new(2)).unwrap();
+
+    let mut conns = Vec::new();
+    for _ in 0..2 {
+        let (mut conn, path) = server.accept().await;
+        assert_eq!(path, "/?v=10&encoding=etf");
+        conn.etf = true;
+        conns.push(conn);
+    }
+    let mut shards = Vec::new();
+    for mut conn in conns {
+        let identify = conn.expect_identify().await;
+        shards.push((conn, identify));
+    }
+    shards.sort_by_key(|(_, identify)| identify["d"]["shard"][0].as_u64());
+    for (i, (_, identify)) in shards.iter().enumerate() {
+        // shard は ETF の list で届き、[番号, 数] に読める
+        assert_eq!(identify["d"]["shard"], json!([i, 2]));
+    }
+    let [(conn0, _), (conn1, _)] = &mut shards[..] else {
+        unreachable!()
+    };
+
+    conn1.send(etf_ready(&server, 1)).await;
+    let e = next_shard(&mut events).await;
+    assert!(matches!((e.shard, e.event), (1, Event::Ready(_))));
+    conn0.send(etf_ready(&server, 1)).await;
+    let e = next_shard(&mut events).await;
+    assert!(matches!((e.shard, e.event), (0, Event::Ready(_))));
+
+    conn1.dispatch("TYPING_START", 2).await;
+    let e = next_shard(&mut events).await;
+    assert!(matches!((e.shard, e.event), (1, Event::Dispatch(d)) if d.seq == 2));
+
+    // サーバーに向けたコマンドは、そのサーバーのシャードに ETF で届く
+    let update = UpdateVoiceState {
+        guild_id: guild(1),
+        channel_id: Some(discord_model::ChannelId::new(SNOWFLAKE)),
+        self_mute: true,
+        self_deaf: false,
+    };
+    handle.update_voice_state(update).await.unwrap();
+    let op4 = conn1.recv_op(VOICE_STATE_UPDATE).await;
+    assert_eq!(op4["d"]["guild_id"], guild(1).to_string());
+    assert_eq!(op4["d"]["channel_id"], SNOWFLAKE.to_string());
+
+    stop_group(&handle, task).await;
 }
 
 // ---- シャード ----

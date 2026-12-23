@@ -78,7 +78,15 @@
 //! - 通信の圧縮 (transport compression) は [`GatewayConfig::compression`] で選ぶ。
 //!   既定は圧縮しない。`zlib-stream` と `zstd-stream` に対応し、どちらも 1 つの接続で
 //!   1 つの展開の状態を使い続け、繋ぎ直すたびに作り直す。展開に失敗したら繋ぎ直す。
-//!   ペイロードの圧縮 (Identify の `compress: true`) は使わない。
+//! - ペイロードの形 (`encoding`) は [`GatewayConfig::encoding`] で選ぶ。既定は JSON。
+//!   ETF ([`Encoding::Etf`]) を選ぶと binary で受け取り、中で JSON に直してから読む
+//!   (2^53 - 1 より大きい整数、つまり snowflake の ID などは文字列にする。JSON で
+//!   受け取ったときと同じ形)。送るものも ETF にする (map のキーは binary)。通信の圧縮とも
+//!   シャードとも一緒に使える。ETF を読めないペイロードは、読めない JSON と同じく捨てる。
+//! - ペイロードの圧縮 (Identify の `compress: true`) には対応しない (使わないと決めている)。
+//!   Identify にはいつも付けない。transport compression と同時には使えず、ETF とも
+//!   一緒に使えず、圧縮されるのも一部のペイロードだけなので、通信を減らしたいなら
+//!   transport compression を使う。
 //! - シャードは 1 つずつがふつうの接続で、繋ぎ直しも圧縮の状態もシャードごと。
 //!   1 つのシャードが切れても、ほかのシャードには関係しない。どれかのシャードが
 //!   回復できない切断 (トークン不正など) で止まったときだけ、ほかのシャードも止める。
@@ -89,16 +97,21 @@
 //! # feature
 //! - `zlib-stream` (既定で有効): [`Compression::ZlibStream`] を使えるようにする (flate2)。
 //! - `zstd-stream` (既定で有効): [`Compression::ZstdStream`] を使えるようにする (zstd)。
+//! - `etf` (既定で有効): [`Encoding::Etf`] を使えるようにする。ETF の読み書きはこの crate で
+//!   書いていて、依存は増えない (Discord が使う項だけを扱う小さなもの)。
 //!
-//! 圧縮を使わないなら `default-features = false` で外せる。
+//! 使わないものは `default-features = false` で外せる。
 
 mod channel;
 mod close_code;
+mod codec;
 mod command;
 mod compression;
 mod config;
 mod connection;
 mod error;
+#[cfg(feature = "etf")]
+mod etf;
 mod event;
 mod group;
 mod heartbeat;
@@ -117,6 +130,7 @@ use tracing::Instrument;
 use crate::channel::EventSender;
 
 pub use channel::{Events, ShardEvent, ShardEvents};
+pub use codec::Encoding;
 pub use command::{Command, GatewayHandle, HandleError, UpdateVoiceState};
 pub use compression::Compression;
 pub use config::{DEFAULT_URL, GatewayConfig};

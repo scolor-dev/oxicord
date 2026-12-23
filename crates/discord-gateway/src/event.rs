@@ -1,9 +1,9 @@
 //! 受信イベント。
 //!
 //! 接続まわり (Ready / Resumed / Disconnected) にだけ型を付け、それ以外の Dispatch は
-//! 生の JSON のまま [`Dispatch`] で渡す。必要な側が [`Dispatch::event`] (イベント名で
-//! 型を選ぶ) か [`Dispatch::decode`] (型を指定する) で discord-model の型にする
-//! (使わないイベントは解析しない)。
+//! 生の JSON のまま [`Dispatch`] で渡す (ETF で受け取ったときも JSON に直してある)。
+//! 必要な側が [`Dispatch::event`] (イベント名で型を選ぶ) か [`Dispatch::decode`]
+//! (型を指定する) で discord-model の型にする (使わないイベントは解析しない)。
 
 use discord_model::{DispatchEvent, Ready};
 use serde::de::DeserializeOwned;
@@ -60,6 +60,11 @@ impl Dispatch {
     }
 
     /// 中身の JSON そのもの。
+    ///
+    /// ETF ([`Encoding::Etf`](crate::Encoding::Etf)) で受け取ったときは、ETF を JSON に
+    /// 直したもの。形は JSON で受け取ったときと同じにしてある (2^53 - 1 より大きい整数は
+    /// 文字列、atom の `nil` は null)。ただし、キーの並びや数値の書き方 (`1.0` と `1` など)
+    /// まで同じとは限らない。
     #[must_use]
     pub fn raw(&self) -> &str {
         self.data.get()

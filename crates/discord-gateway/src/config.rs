@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use discord_model::{Intents, Token, UpdatePresence};
 
+use crate::codec::Encoding;
 use crate::compression::Compression;
 use crate::shard::{IdentifyLimiter, ShardId};
 
@@ -17,6 +18,7 @@ pub struct GatewayConfig {
     pub(crate) url: String,
     pub(crate) presence: Option<UpdatePresence>,
     pub(crate) compression: Compression,
+    pub(crate) encoding: Encoding,
     pub(crate) shard: Option<ShardId>,
     pub(crate) identify_limiter: Option<IdentifyLimiter>,
     pub(crate) timings: Timings,
@@ -30,6 +32,7 @@ impl GatewayConfig {
             url: DEFAULT_URL.to_owned(),
             presence: None,
             compression: Compression::None,
+            encoding: Encoding::Json,
             shard: None,
             identify_limiter: None,
             timings: Timings::default(),
@@ -54,6 +57,16 @@ impl GatewayConfig {
     #[must_use]
     pub fn compression(mut self, compression: Compression) -> Self {
         self.compression = compression;
+        self
+    }
+
+    /// ペイロードの形 (`encoding`)。既定は JSON ([`Encoding::Json`])。
+    ///
+    /// 通信の圧縮 ([`compression`](Self::compression)) とも、シャードとも一緒に使える。
+    /// ペイロードの圧縮 (Identify の `compress`) には対応しない。
+    #[must_use]
+    pub fn encoding(mut self, encoding: Encoding) -> Self {
+        self.encoding = encoding;
         self
     }
 
@@ -92,6 +105,7 @@ impl fmt::Debug for GatewayConfig {
             .field("url", &self.url)
             .field("presence", &self.presence)
             .field("compression", &self.compression)
+            .field("encoding", &self.encoding)
             .field("shard", &self.shard)
             .field("identify_limiter", &self.identify_limiter)
             .finish_non_exhaustive()

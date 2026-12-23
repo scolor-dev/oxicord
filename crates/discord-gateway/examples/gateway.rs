@@ -3,7 +3,11 @@
 //!     DISCORD_TOKEN=... cargo run -p discord-gateway --example gateway
 //!
 //! `GATEWAY_COMPRESS` に `zlib-stream` か `zstd-stream` を入れると、通信を圧縮して受け取る
-//! (既定は圧縮しない)。
+//! (既定は圧縮しない)。`GATEWAY_ENCODING` に `etf` を入れると、ETF でやり取りする
+//! (既定は `json`)。両方を一緒に使える。
+//!
+//!     DISCORD_TOKEN=... GATEWAY_ENCODING=etf GATEWAY_COMPRESS=zstd-stream \
+//!         cargo run -p discord-gateway --example gateway
 //!
 //! 既定の接続先 (`DEFAULT_URL`) に繋ぎ、Ready と最初のいくつかのイベントを表示し、
 //! ハートビートの往復時間を測ってから閉じる。
@@ -11,7 +15,7 @@
 
 use std::time::Duration;
 
-use discord_gateway::{Compression, Event, Gateway, GatewayConfig, Intents};
+use discord_gateway::{Compression, Encoding, Event, Gateway, GatewayConfig, Intents};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -24,14 +28,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => Compression::None,
     };
-    println!("compression: {compression:?}");
+    let encoding = match std::env::var("GATEWAY_ENCODING").as_deref() {
+        Ok("etf") => Encoding::Etf,
+        Err(_) | Ok("" | "json") => Encoding::Json,
+        Ok(other) => return Err(format!("unknown GATEWAY_ENCODING: {other}").into()),
+    };
+    println!("compression: {compression:?}, encoding: {encoding:?}");
 
     let intents = Intents::GUILDS | Intents::GUILD_VOICE_STATES | Intents::GUILD_MESSAGES;
     let Gateway {
         handle,
         mut events,
         task,
-    } = Gateway::spawn(GatewayConfig::new(token, intents).compression(compression));
+    } = Gateway::spawn(
+        GatewayConfig::new(token, intents)
+            .compression(compression)
+            .encoding(encoding),
+    );
 
     let watch = async {
         while let Some(event) = events.recv().await {
@@ -43,7 +56,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ready.guilds.len()
                 ),
                 Event::Dispatch(d) => {
-                    println!("event: {} (seq {}, {} bytes)", d.name, d.seq, d.raw().len());
+                    // ETF でも JSON に直してあり、型にできる
+                    let typed = match d.event() {
+                        Ok(_) => "typed",
+                        Err(_) => "undecodable",
+                    };
+                    println!(
+                        "event: {} (seq {}, {} bytes as json, {typed})",
+                        d.name,
+                        d.seq,
+                        d.raw().len()
+                    );
                 }
                 other => println!("{other:?}"),
             }

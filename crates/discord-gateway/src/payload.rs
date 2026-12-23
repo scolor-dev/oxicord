@@ -1,4 +1,6 @@
 //! Gateway でやり取りする JSON `{ op, d, s, t }`。
+//!
+//! ETF で受け取ったものも、JSON に直してからここで読む ([`codec`](crate::codec))。
 
 use discord_model::{ConnectionProperties, Identify, Intents, Token, UpdatePresence};
 use serde::de::DeserializeOwned;
@@ -56,6 +58,12 @@ pub(crate) fn encode<T: Serialize>(op: u8, d: &T) -> serde_json::Result<String> 
     serde_json::to_string(&Outgoing { op, d })
 }
 
+/// 送るペイロードを JSON の値にする (ETF にする前の形)。
+#[cfg(feature = "etf")]
+pub(crate) fn to_value<T: Serialize>(op: u8, d: &T) -> serde_json::Result<serde_json::Value> {
+    serde_json::to_value(Outgoing { op, d })
+}
+
 /// READY のうち、Gateway が Resume に使う値だけ。公開用の Ready 型とは別に取り出すので、
 /// Ready 型が合わなくなっても Resume はできる。
 #[derive(Debug, Deserialize)]
@@ -67,6 +75,9 @@ pub(crate) struct ReadySession {
 /// Identify の中身。接続元の情報は OS と、ライブラリの名前 (rikka)。
 ///
 /// シャードは数が 2 以上のときだけ入れる (`[0, 1]` は付けないのと同じ)。
+///
+/// `compress` (ペイロードの圧縮) はいつも付けない (`None`)。ペイロードの圧縮には対応しない
+/// と決めている (transport compression と ETF のどちらとも一緒に使えないため)。
 pub(crate) fn identify(
     token: &Token,
     intents: Intents,
@@ -81,6 +92,8 @@ pub(crate) fn identify(
     Identify {
         presence: presence.cloned(),
         shard: shard.filter(|s| s.total() > 1).map(|s| [s.id(), s.total()]),
+        // ペイロードの圧縮は使わない (対応しない)
+        compress: None,
         ..Identify::new(token.clone(), intents, properties)
     }
 }
@@ -124,6 +137,8 @@ mod tests {
         assert!(text.starts_with(r#"{"op":2,"d":{"token":"t","intents":1,"properties":"#));
         assert!(!text.contains("presence"));
         assert!(!text.contains("shard"));
+        // ペイロードの圧縮は頼まない
+        assert!(!text.contains("compress"));
     }
 
     #[test]

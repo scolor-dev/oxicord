@@ -7,12 +7,14 @@ publish.workspace = true
 [lints]
 workspace = true
 
-# Gateway の通信の圧縮 (transport compression) を使えるようにする。既定で両方入る。
-# 使わないなら default-features = false で外せる (そのぶんの依存が入らない)
+# Gateway の通信の圧縮 (transport compression) と ETF を使えるようにする。既定ですべて入る。
+# 使わないなら default-features = false で外せる (圧縮はそのぶんの依存が入らない)
 [features]
-default = ["zlib-stream", "zstd-stream"]
+default = ["zlib-stream", "zstd-stream", "etf"]
 zlib-stream = ["dep:flate2"]
 zstd-stream = ["dep:zstd"]
+# encoding=etf。読み書きはこの crate で書いているので、依存は増えない
+etf = []
 
 [dependencies]
 discord-model.workspace = true
@@ -37,5 +39,5 @@ zstd.workspace = true
 
 [[example]]
 name = "gateway"
-# GATEWAY_COMPRESS でどちらの圧縮も選べるようにしているため
-required-features = ["zlib-stream", "zstd-stream"]
+# GATEWAY_COMPRESS でどちらの圧縮も、GATEWAY_ENCODING で ETF も選べるようにしているため
+required-features = ["zlib-stream", "zstd-stream", "etf"]
