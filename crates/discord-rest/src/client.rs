@@ -6,6 +6,7 @@ use discord_model::Token;
 use reqwest::StatusCode;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
 
+use crate::oauth2::basic_credentials;
 use crate::ratelimit::RateLimiter;
 use crate::request::percent_encode;
 use crate::{Auth, Body, Error, FromResponse, Query, Request, Route};
@@ -37,7 +38,8 @@ pub struct Rest {
 
 struct Inner {
     http: reqwest::Client,
-    authorization: HeaderValue,
+    /// `Bot <token>`。bot のトークンを持たないとき ([`Rest::without_token`]) は None。
+    authorization: Option<HeaderValue>,
     base: String,
     limiter: RateLimiter,
     backoff_base: Duration,
@@ -47,7 +49,10 @@ impl fmt::Debug for Rest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Rest")
             .field("base", &self.inner.base)
-            .field("token", &"<redacted>")
+            .field(
+                "token",
+                &self.inner.authorization.as_ref().map(|_| "<redacted>"),
+            )
             .finish()
     }
 }
@@ -71,7 +76,24 @@ impl Rest {
         let mut authorization = HeaderValue::from_str(&format!("Bot {}", token.expose()))
             .map_err(|_| BuildError::InvalidToken)?;
         authorization.set_sensitive(true);
+        Self::build(Some(authorization), base.into())
+    }
 
+    /// bot のトークンを持たずに作る。
+    ///
+    /// bot を持たないアプリが `OAuth2` だけを使うとき (トークンの URL と、[`crate::Bearer`] で
+    /// 包んだユーザーとしての呼び出し、URL の token で認証する Webhook など) に使う。
+    /// bot のトークンが要るエンドポイントを送ると [`Error::MissingToken`] になる (送らない)。
+    pub fn without_token() -> Result<Self, BuildError> {
+        Self::without_token_with_base(API_BASE)
+    }
+
+    /// [`Rest::without_token`] の、接続先を変えて作るもの (テスト用)。
+    pub fn without_token_with_base(base: impl Into<String>) -> Result<Self, BuildError> {
+        Self::build(None, base.into())
+    }
+
+    fn build(authorization: Option<HeaderValue>, base: String) -> Result<Self, BuildError> {
         let http = reqwest::Client::builder()
             .user_agent(USER_AGENT)
             .timeout(TIMEOUT)
@@ -81,7 +103,7 @@ impl Rest {
             inner: Arc::new(Inner {
                 http,
                 authorization,
-                base: base.into(),
+                base,
                 limiter: RateLimiter::default(),
                 backoff_base: BACKOFF_BASE,
             }),
@@ -151,10 +173,26 @@ impl Rest {
             name,
         };
         let authorization = match auth {
-            Auth::Bot => Some(self.inner.authorization.clone()),
+            Auth::Bot => Some(
+                self.inner
+                    .authorization
+                    .clone()
+                    .ok_or(Error::MissingToken {
+                        route: route.template,
+                    })?,
+            ),
             Auth::None => None,
             Auth::Bearer(token) => {
                 let mut value = HeaderValue::from_str(&format!("Bearer {}", token.expose()))
+                    .map_err(|_| invalid("authorization"))?;
+                value.set_sensitive(true);
+                Some(value)
+            }
+            Auth::Basic {
+                client_id,
+                client_secret,
+            } => {
+                let mut value = HeaderValue::from_str(&basic_credentials(client_id, client_secret))
                     .map_err(|_| invalid("authorization"))?;
                 value.set_sensitive(true);
                 Some(value)
@@ -176,6 +214,12 @@ impl Rest {
                     HeaderValue::from_str(&content_type).map_err(|_| invalid("content-type"))?;
                 (Some(content_type), Some(bytes))
             }
+            Body::UrlEncoded(form) => (
+                Some(HeaderValue::from_static(
+                    "application/x-www-form-urlencoded",
+                )),
+                Some(form.encode().into_bytes()),
+            ),
         };
 
         Ok(Outgoing {
@@ -363,7 +407,10 @@ mod tests {
     fn normalizes_token_and_hides_it_from_debug() {
         for token in ["secret-token", "Bot secret-token", "  Bot secret-token\n"] {
             let rest = Rest::new(token).unwrap();
-            assert_eq!(rest.inner.authorization, "Bot secret-token");
+            assert_eq!(
+                rest.inner.authorization.as_ref().unwrap(),
+                "Bot secret-token"
+            );
             assert!(!format!("{rest:?}").contains("secret-token"));
         }
     }

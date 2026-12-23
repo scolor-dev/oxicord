@@ -1,4 +1,4 @@
-//! リクエストの本文 (JSON と `multipart/form-data`)。
+//! リクエストの本文 (JSON と `multipart/form-data` と `application/x-www-form-urlencoded`)。
 
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -7,6 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::request::percent_encode;
+
 /// リクエストの本文。
 #[derive(Debug, Clone)]
 pub enum Body {
@@ -14,6 +16,8 @@ pub enum Body {
     Json(Vec<u8>),
     /// `multipart/form-data` (ファイルを送るとき)。
     Multipart(Form),
+    /// `application/x-www-form-urlencoded` (`OAuth2` のトークンの URL だけが使う)。
+    UrlEncoded(UrlEncoded),
 }
 
 impl Body {
@@ -231,6 +235,60 @@ impl Form {
     }
 }
 
+/// `application/x-www-form-urlencoded` の本文。名前と値の組を、足した順に並べたもの。
+///
+/// 値には秘密 (クライアントの秘密・認可コード・トークン) が入るので、Debug には名前だけを出す。
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct UrlEncoded {
+    pairs: Vec<(String, String)>,
+}
+
+impl UrlEncoded {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 項目を足す。
+    #[must_use]
+    pub fn field(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.pairs.push((name.into(), value.into()));
+        self
+    }
+
+    /// 足した項目 (名前と、エンコードする前の値)。
+    #[must_use]
+    pub fn pairs(&self) -> &[(String, String)] {
+        &self.pairs
+    }
+
+    /// `a=1&b=2` の形。英数字と `-_.~` 以外は `%XX` にする (空白も `%20`)。
+    #[must_use]
+    pub fn encode(&self) -> String {
+        self.pairs
+            .iter()
+            .map(|(k, v)| format!("{}={}", percent_encode(k), percent_encode(v)))
+            .collect::<Vec<_>>()
+            .join("&")
+    }
+}
+
+// 値は秘密のことがあるので出さない
+impl fmt::Debug for UrlEncoded {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UrlEncoded")
+            .field(
+                "names",
+                &self
+                    .pairs
+                    .iter()
+                    .map(|(k, _)| k.as_str())
+                    .collect::<Vec<_>>(),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
 /// `name="..."` の中に入れられるようにする (HTML の form と同じく `"` と改行を `%XX` に)。
 fn escape_quoted(s: &str) -> String {
     s.replace('"', "%22")
@@ -306,6 +364,28 @@ mod tests {
                 ("name", "n".into()),
                 ("tags", "t".into())
             ]
+        );
+    }
+
+    #[test]
+    fn encodes_url_encoded_bodies_and_hides_values() {
+        let body = UrlEncoded::new()
+            .field("grant_type", "authorization_code")
+            .field("code", "secret code&=")
+            .field("redirect_uri", "https://example.com/cb?x=ü");
+        assert_eq!(
+            body.encode(),
+            "grant_type=authorization_code&code=secret%20code%26%3D\
+             &redirect_uri=https%3A%2F%2Fexample.com%2Fcb%3Fx%3D%C3%BC"
+        );
+        let shown = format!("{:?}", Body::UrlEncoded(body));
+        assert!(
+            shown.contains("grant_type") && shown.contains("code"),
+            "{shown}"
+        );
+        assert!(
+            !shown.contains("secret") && !shown.contains("authorization_code"),
+            "{shown}"
         );
     }
 

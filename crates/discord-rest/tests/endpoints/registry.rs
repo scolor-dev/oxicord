@@ -430,6 +430,10 @@ fn check_body<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec<
         (Body::Multipart(_), _, None) => {
             problems.push("sends multipart, but the spec has none".into());
         }
+        // 仕様の操作には x-www-form-urlencoded のものがない (OAuth2 のトークンの URL だけが使う)
+        (Body::UrlEncoded(_), _, _) => {
+            problems.push("sends x-www-form-urlencoded, but the spec has none".into());
+        }
         (Body::Multipart(form), Some(_), Some(multipart)) => {
             // JSON は payload_json に入れ、ファイルは files[n] で送る
             let (_, spec_files) = ops::multipart_fields(multipart);
@@ -550,6 +554,8 @@ fn check_auth<R: Request>(op: &Op, request: &R, problems: &mut Vec<String>) {
         Auth::None => optional,
         Auth::Bot => bot && !token_in_path,
         Auth::Bearer(_) => oauth && !bot,
+        // クライアントの ID と秘密で名乗るのは、仕様にない OAuth2 のトークンの URL だけ
+        Auth::Basic { .. } => false,
     };
     if !ok {
         let expected = if token_in_path {

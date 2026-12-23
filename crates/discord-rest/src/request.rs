@@ -1,9 +1,10 @@
 use std::fmt;
 
-use discord_model::AccessToken;
+use discord_model::{AccessToken, ApplicationId};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::oauth2::Secret;
 use crate::{Body, FromResponse, Route};
 
 /// 1 つのエンドポイント。
@@ -47,6 +48,13 @@ pub enum Auth<'a> {
     /// `Authorization: Bearer <token>` を付ける (`OAuth2` のユーザーのアクセストークン)。
     /// bot のグローバルのレート制限は受けない。
     Bearer(&'a BearerToken),
+    /// `Authorization: Basic <base64(client_id:client_secret)>` を付ける
+    /// (`OAuth2` のトークンの URL で、アプリがクライアントとして名乗る。`client_secret_basic`)。
+    /// bot のグローバルのレート制限は受けない。
+    Basic {
+        client_id: ApplicationId,
+        client_secret: &'a Secret,
+    },
 }
 
 // トークンを出さない
@@ -56,6 +64,7 @@ impl fmt::Debug for Auth<'_> {
             Auth::Bot => f.write_str("Bot"),
             Auth::None => f.write_str("None"),
             Auth::Bearer(_) => f.write_str("Bearer(<redacted>)"),
+            Auth::Basic { client_id, .. } => write!(f, "Basic({client_id}:<redacted>)"),
         }
     }
 }
@@ -318,5 +327,11 @@ mod tests {
         let token = BearerToken::new("Bearer secret");
         assert_eq!(token.expose(), "secret");
         assert!(!format!("{token:?} {:?}", Auth::Bearer(&token)).contains("secret"));
+        let secret = Secret::new("client-secret");
+        let basic = Auth::Basic {
+            client_id: ApplicationId::new(1),
+            client_secret: &secret,
+        };
+        assert_eq!(format!("{basic:?}"), "Basic(1:<redacted>)");
     }
 }

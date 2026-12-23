@@ -592,3 +592,5 @@ mod interaction;
 mod guild_admin;
 
 mod guild_event;
+
+mod oauth2;

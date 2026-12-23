@@ -57,6 +57,11 @@ pub enum Error {
         name: &'static str,
     },
 
+    /// bot のトークンを持たない [`crate::Rest`] ([`crate::Rest::without_token`]) で、
+    /// bot のトークンが要るエンドポイントを送ろうとした (送っていない)。
+    #[error("{route}: this client has no bot token")]
+    MissingToken { route: &'static str },
+
     /// 成功したが、返ってきた本文を期待した型にできなかった。
     #[error("{route}: failed to decode response")]
     Decode {
@@ -107,16 +112,31 @@ impl Error {
             message: String,
             #[serde(default)]
             errors: Option<serde_json::Value>,
+            /// `OAuth2` のトークンの URL は RFC 6749 の形 (`error`, `error_description`) で返す。
+            #[serde(default)]
+            error: Option<String>,
+            #[serde(default)]
+            error_description: Option<String>,
         }
 
         match serde_json::from_slice::<DiscordError>(body) {
-            Ok(e) => Error::Discord {
-                route,
-                status,
-                code: e.code,
-                message: e.message,
-                errors: e.errors,
-            },
+            Ok(e) => {
+                // OAuth2 の形なら `invalid_grant: Invalid "code" in request.` のようにする
+                let message = match (e.message.is_empty(), e.error) {
+                    (true, Some(error)) => match e.error_description {
+                        Some(description) => format!("{error}: {description}"),
+                        None => error,
+                    },
+                    _ => e.message,
+                };
+                Error::Discord {
+                    route,
+                    status,
+                    code: e.code,
+                    message,
+                    errors: e.errors,
+                }
+            }
             // Cloudflare の HTML などは中身を出さない
             Err(_) => Error::Discord {
                 route,

@@ -33,9 +33,11 @@
 //!      `{interaction_token}`) は template から自動で決まる。
 //!    - `query`: クエリがあるときだけ。[`crate::Query::push`] に仕様と同じ名前で渡す。
 //!    - `body`: 本文があるときだけ。[`crate::Body::json`]、ファイルも送れるものは
-//!      [`crate::Body::json_with_files`]、JSON を使わない multipart は [`crate::Form`]。
+//!      [`crate::Body::json_with_files`]、JSON を使わない multipart は [`crate::Form`]、
+//!      `application/x-www-form-urlencoded` は [`crate::UrlEncoded`]。
 //!    - `auth`: URL の token で認証するもの (Webhook や interaction への返答) は
 //!      [`crate::Auth::None`]、`OAuth2` だけのものは [`crate::Auth::Bearer`]。
+//!      アプリがクライアントの ID と秘密で名乗るもの (トークンの URL) は [`crate::Auth::Basic`]。
 //!      bot と `OAuth2` のどちらでも使えるものは既定 (bot) のまま
 //!      (ユーザーとして呼ぶときは使う側が [`crate::Bearer`] で包む)。
 //!    - `audit_log_reason`: 公式ドキュメントが `X-Audit-Log-Reason` に対応すると
@@ -183,7 +185,8 @@ pub use lobbies::{
     LeaveLobby, UpdateLobbyMessageExternalModerationMetadata,
 };
 pub use oauth2::{
-    GetMyOauth2Application, GetMyOauth2Authorization, GetOpenidConnectUserinfo, GetPublicKeys,
+    CreateOauth2Token, GetMyOauth2Application, GetMyOauth2Authorization, GetOpenidConnectUserinfo,
+    GetPublicKeys, RevokeOauth2Token, TokenGrant, TokenTypeHint,
 };
 pub use partner_sdk::{
     BotPartnerSdkToken, BotPartnerSdkUnmergeProvisionalAccount, PartnerSdkToken,

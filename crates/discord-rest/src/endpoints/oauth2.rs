@@ -1,7 +1,11 @@
-use discord_model::{Application, CurrentAuthorization, OAuth2Keys, OpenIdUserInfo};
+use discord_model::{
+    AccessToken, Application, CurrentAuthorization, OAuth2Keys, OAuth2Scope, OpenIdUserInfo,
+};
+use serde::de::IgnoredAny;
 
+use crate::oauth2::{ClientCredential, OAuth2Client, Pkce, Secret};
 use crate::route::route;
-use crate::{Auth, Request, Route};
+use crate::{Auth, Body, Request, Route, UrlEncoded};
 
 /// `GET /oauth2/@me`: 今の認可の情報 (ふつうは [`crate::Bearer`] で包んでユーザーとして呼ぶ)。
 #[derive(Debug, Clone, Copy)]
@@ -53,5 +57,251 @@ impl Request for GetOpenidConnectUserinfo {
 
     fn route(&self) -> Route {
         route!(GET "/oauth2/userinfo")
+    }
+}
+
+/// `POST /oauth2/token`: アクセストークンを得る (認可コードの交換・リフレッシュ・
+/// client credentials grant)。
+///
+/// 仕様 (`OpenAPI`) にはなく、公式ドキュメント (oauth2.mdx) の `OAuth2` URLs の表と例から作る。
+/// 本文は `application/x-www-form-urlencoded` (JSON は受け付けられない)。bot のトークンは送らず、
+/// アプリはクライアントの ID と秘密で名乗る ([`OAuth2Client`])。
+///
+/// ```no_run
+/// # async fn f(rest: discord_rest::Rest) -> Result<(), discord_rest::Error> {
+/// use discord_model::{ApplicationId, OAuth2Scope};
+/// use discord_rest::endpoints::CreateOauth2Token;
+/// use discord_rest::oauth2::OAuth2Client;
+///
+/// let client = OAuth2Client::new(ApplicationId::new(1), "client-secret");
+/// let token = rest
+///     .send(&CreateOauth2Token::authorization_code(client.clone(), "code", "https://example.com/cb"))
+///     .await?;
+/// let refreshed = rest
+///     .send(&CreateOauth2Token::refresh_token(client, token.refresh_token.as_deref().unwrap_or_default()))
+///     .await?;
+/// # Ok(()) }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreateOauth2Token {
+    pub client: OAuth2Client,
+    pub grant: TokenGrant,
+}
+
+/// トークンの得方 (`grant_type`)。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TokenGrant {
+    /// `authorization_code`: 戻り先に付いてきた認可コードを交換する。
+    AuthorizationCode {
+        code: Secret,
+        /// 認可の URL に付けたものと同じ戻り先。
+        redirect_uri: String,
+        /// PKCE の `code_verifier` (認可の URL に `code_challenge` を付けたとき)。
+        code_verifier: Option<Secret>,
+    },
+    /// `refresh_token`: リフレッシュトークンで作り直す。
+    RefreshToken { refresh_token: Secret },
+    /// `client_credentials`: bot の持ち主 (チームのアプリならチーム) のトークンを得る。
+    /// クライアントの秘密が要る。
+    ClientCredentials {
+        /// 空なら送らない。
+        scopes: Vec<OAuth2Scope>,
+    },
+}
+
+impl TokenGrant {
+    #[must_use]
+    pub fn grant_type(&self) -> &'static str {
+        match self {
+            TokenGrant::AuthorizationCode { .. } => "authorization_code",
+            TokenGrant::RefreshToken { .. } => "refresh_token",
+            TokenGrant::ClientCredentials { .. } => "client_credentials",
+        }
+    }
+}
+
+impl CreateOauth2Token {
+    #[must_use]
+    pub fn new(client: OAuth2Client, grant: TokenGrant) -> Self {
+        Self { client, grant }
+    }
+
+    /// 認可コードを交換する。
+    pub fn authorization_code(
+        client: OAuth2Client,
+        code: impl Into<Secret>,
+        redirect_uri: impl Into<String>,
+    ) -> Self {
+        Self::new(
+            client,
+            TokenGrant::AuthorizationCode {
+                code: code.into(),
+                redirect_uri: redirect_uri.into(),
+                code_verifier: None,
+            },
+        )
+    }
+
+    /// リフレッシュトークンで作り直す。
+    pub fn refresh_token(client: OAuth2Client, refresh_token: impl Into<Secret>) -> Self {
+        Self::new(
+            client,
+            TokenGrant::RefreshToken {
+                refresh_token: refresh_token.into(),
+            },
+        )
+    }
+
+    /// client credentials grant。
+    pub fn client_credentials(
+        client: OAuth2Client,
+        scopes: impl IntoIterator<Item = OAuth2Scope>,
+    ) -> Self {
+        Self::new(
+            client,
+            TokenGrant::ClientCredentials {
+                scopes: scopes.into_iter().collect(),
+            },
+        )
+    }
+
+    /// PKCE の `code_verifier` を足す (認可コードの交換のときだけ。ほかでは何もしない)。
+    #[must_use]
+    pub fn code_verifier(mut self, pkce: &Pkce) -> Self {
+        if let TokenGrant::AuthorizationCode { code_verifier, .. } = &mut self.grant {
+            *code_verifier = Some(pkce.verifier().clone());
+        }
+        self
+    }
+}
+
+impl Request for CreateOauth2Token {
+    type Response = AccessToken;
+
+    fn route(&self) -> Route {
+        route!(POST "/oauth2/token")
+    }
+
+    fn body(&self) -> Result<Body, serde_json::Error> {
+        let mut form = UrlEncoded::new().field("grant_type", self.grant.grant_type());
+        match &self.grant {
+            TokenGrant::AuthorizationCode {
+                code,
+                redirect_uri,
+                code_verifier,
+            } => {
+                form = form
+                    .field("code", code.expose())
+                    .field("redirect_uri", redirect_uri.as_str());
+                if let Some(verifier) = code_verifier {
+                    form = form.field("code_verifier", verifier.expose());
+                }
+            }
+            TokenGrant::RefreshToken { refresh_token } => {
+                form = form.field("refresh_token", refresh_token.expose());
+            }
+            TokenGrant::ClientCredentials { scopes } => {
+                // 公式ドキュメントのとおり、client credentials grant はクライアントの認証が要る
+                if self.client.credential == ClientCredential::None {
+                    return Err(<serde_json::Error as serde::ser::Error>::custom(
+                        "the client credentials grant needs a client secret",
+                    ));
+                }
+                if !scopes.is_empty() {
+                    let scopes: Vec<&str> = scopes.iter().map(OAuth2Scope::as_str).collect();
+                    form = form.field("scope", scopes.join(" "));
+                }
+            }
+        }
+        Ok(Body::UrlEncoded(client_fields(form, &self.client)))
+    }
+
+    fn auth(&self) -> Auth<'_> {
+        client_auth(&self.client)
+    }
+}
+
+/// トークンの種類の手がかり (`token_type_hint`)。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenTypeHint {
+    AccessToken,
+    RefreshToken,
+}
+
+impl TokenTypeHint {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TokenTypeHint::AccessToken => "access_token",
+            TokenTypeHint::RefreshToken => "refresh_token",
+        }
+    }
+}
+
+/// `POST /oauth2/token/revoke`: アクセストークンかリフレッシュトークンを無効にする (RFC 7009)。
+///
+/// その認可のトークンは、渡したものの種類によらず、すべて無効になる。
+/// 仕様 (`OpenAPI`) にはなく、公式ドキュメント (oauth2.mdx) から作る。
+/// 成功したときの本文は使わない (読み捨てる)。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RevokeOauth2Token {
+    pub client: OAuth2Client,
+    pub token: Secret,
+    pub token_type_hint: Option<TokenTypeHint>,
+}
+
+impl RevokeOauth2Token {
+    pub fn new(client: OAuth2Client, token: impl Into<Secret>) -> Self {
+        Self {
+            client,
+            token: token.into(),
+            token_type_hint: None,
+        }
+    }
+}
+
+query_setters!(RevokeOauth2Token {
+    token_type_hint: TokenTypeHint,
+});
+
+impl Request for RevokeOauth2Token {
+    type Response = IgnoredAny;
+
+    fn route(&self) -> Route {
+        route!(POST "/oauth2/token/revoke")
+    }
+
+    fn body(&self) -> Result<Body, serde_json::Error> {
+        let mut form = UrlEncoded::new().field("token", self.token.expose());
+        if let Some(hint) = self.token_type_hint {
+            form = form.field("token_type_hint", hint.as_str());
+        }
+        Ok(Body::UrlEncoded(client_fields(form, &self.client)))
+    }
+
+    fn auth(&self) -> Auth<'_> {
+        client_auth(&self.client)
+    }
+}
+
+/// クライアントの秘密を HTTP の Basic 認証で送るときの認証。それ以外は何も付けない。
+fn client_auth(client: &OAuth2Client) -> Auth<'_> {
+    match &client.credential {
+        ClientCredential::Basic(secret) => Auth::Basic {
+            client_id: client.client_id,
+            client_secret: secret,
+        },
+        ClientCredential::Post(_) | ClientCredential::None => Auth::None,
+    }
+}
+
+/// 本文で名乗るときの `client_id` (と `client_secret`) を足す。
+fn client_fields(form: UrlEncoded, client: &OAuth2Client) -> UrlEncoded {
+    match &client.credential {
+        ClientCredential::Basic(_) => form,
+        ClientCredential::Post(secret) => form
+            .field("client_id", client.client_id.to_string())
+            .field("client_secret", secret.expose()),
+        ClientCredential::None => form.field("client_id", client.client_id.to_string()),
     }
 }
