@@ -240,14 +240,17 @@ impl VoiceRouter {
             guild_id, channel_id, me, session_id, server,
         ));
         let mut guilds = self.lock();
-        let g = guilds.entry(guild_id).or_default();
-        if g.waiter.is_some() {
-            // 待っているあいだに、別の参加が始まった
-            voice.handle.shutdown();
-            return Err(JoinError::Cancelled);
+        match guilds.get_mut(&guild_id) {
+            Some(g) if g.join_id == join_id => {
+                g.handle = Some(voice.handle.clone());
+                Ok(voice)
+            }
+            // 待っているあいだに、別の参加か退出が始まった
+            _ => {
+                voice.handle.shutdown();
+                Err(JoinError::Cancelled)
+            }
         }
-        g.handle = Some(voice.handle.clone());
-        Ok(voice)
     }
 
     /// VC から抜ける。
@@ -274,6 +277,11 @@ impl VoiceRouter {
 
 #[cfg(test)]
 impl VoiceRouter {
+    /// 自分の ID が分かったことにする (Ready を見たときと同じ)。
+    pub(crate) fn set_me(&self, user_id: UserId) {
+        self.me.send_replace(Some(user_id));
+    }
+
     /// 状態を持っているサーバーの数。
     pub(crate) fn guild_count(&self) -> usize {
         self.lock().len()

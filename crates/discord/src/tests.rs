@@ -436,6 +436,63 @@ async fn leaves_no_state_when_join_times_out_after_the_assignment() {
     bot.discord.shutdown();
 }
 
+/// Ready をまだ見ていない段取りで `join` を始め、割り当てまでそろえる
+/// (`join` は自分の ID を待つところで止まる)。
+async fn join_waiting_for_me(
+    router: &Arc<voice::VoiceRouter>,
+    bot: &Bot,
+    gw: &mut FakeGatewayConn,
+    guild: model::GuildId,
+) -> tokio::task::JoinHandle<Result<discord_voice::Voice, JoinError>> {
+    let joining = tokio::spawn({
+        let router = router.clone();
+        let gateway = bot.discord.gateway().clone();
+        async move {
+            router
+                .join(&gateway, guild, model::ChannelId::new(6), WAIT)
+                .await
+        }
+    });
+    next_op(gw, 4).await;
+    assert!(router.assign(guild, "voice-session", "voice.example", "t"));
+    joining
+}
+
+/// 割り当てのあと、自分の ID を待つあいだに退出したら、その `join` は接続を残さない。
+#[tokio::test]
+async fn cancels_join_when_left_before_it_finishes() {
+    let (bot, mut gw) = ready_bot().await;
+    let router = Arc::new(voice::VoiceRouter::new());
+    let guild = model::GuildId::new(5);
+    let joining = join_waiting_for_me(&router, &bot, &mut gw, guild).await;
+    router.leave(bot.discord.gateway(), guild).await.unwrap();
+    next_op(&mut gw, 4).await;
+    router.set_me(model::UserId::new(1));
+    let result = timeout(WAIT, joining).await.unwrap().unwrap();
+    assert!(matches!(result, Err(JoinError::Cancelled)), "{result:?}");
+    assert_eq!(router.guild_count(), 0);
+    bot.discord.shutdown();
+}
+
+/// 割り当てのあと、自分の ID を待つあいだにあとの `join` が割り当てまで進んだら、
+/// 古い `join` は負けて、あとの `join` の接続だけが残る。
+#[tokio::test]
+async fn cancels_stale_join_superseded_after_its_assignment() {
+    let (bot, mut gw) = ready_bot().await;
+    let router = Arc::new(voice::VoiceRouter::new());
+    let guild = model::GuildId::new(5);
+    let first = join_waiting_for_me(&router, &bot, &mut gw, guild).await;
+    let second = join_waiting_for_me(&router, &bot, &mut gw, guild).await;
+    router.set_me(model::UserId::new(1));
+    let first = timeout(WAIT, first).await.unwrap().unwrap();
+    let second = timeout(WAIT, second).await.unwrap().unwrap();
+    assert!(matches!(first, Err(JoinError::Cancelled)), "{first:?}");
+    let second = second.unwrap();
+    assert_eq!(router.guild_count(), 1);
+    second.handle.shutdown();
+    bot.discord.shutdown();
+}
+
 // ---- シャード ----
 
 /// サーバーの ID のうち、シャードを決める部分 (`>> 22`) が `n` になるもの。
