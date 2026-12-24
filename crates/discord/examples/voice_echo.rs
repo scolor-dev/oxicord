@@ -114,14 +114,14 @@ async fn main() -> Result<()> {
                     r.mode.as_str(),
                     r.dave_protocol_version
                 ),
-                VoiceEvent::DaveProtocolChanged {
-                    version,
-                    privacy_code,
-                } => println!("dave: version={version} privacy_code={privacy_code:?}"),
-                VoiceEvent::ClientsConnect { user_ids } => println!("joined: {user_ids:?}"),
-                VoiceEvent::ClientDisconnect { user_id } => println!("left: {user_id}"),
-                VoiceEvent::Speaking { user_id, ssrc, .. } => {
-                    println!("speaking: {user_id} (ssrc {ssrc})");
+                VoiceEvent::DaveProtocolChanged(d) => println!(
+                    "dave: version={} privacy_code={:?}",
+                    d.version, d.privacy_code
+                ),
+                VoiceEvent::ClientsConnect(c) => println!("joined: {:?}", c.user_ids),
+                VoiceEvent::ClientDisconnect(c) => println!("left: {}", c.user_id),
+                VoiceEvent::Speaking(s) => {
+                    println!("speaking: {} (ssrc {})", s.user_id, s.ssrc);
                 }
                 other => println!("{other:?}"),
             }

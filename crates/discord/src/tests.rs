@@ -338,7 +338,7 @@ async fn joins_moves_and_leaves_a_voice_channel() {
     let ready = timeout(WAIT, voice.events.recv()).await.unwrap().unwrap();
     assert!(matches!(
         ready,
-        VoiceEvent::Ready(VoiceReady { ssrc: 42, .. })
+        VoiceEvent::Ready(VoiceSessionReady { ssrc: 42, .. })
     ));
 
     // app にも同じイベントが全部届いている

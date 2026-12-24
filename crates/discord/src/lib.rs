@@ -131,8 +131,9 @@ pub use event::{Event, Events, ShardEvent, Undecodable};
 pub use voice::JoinError;
 // VC の接続は discord-voice の型をそのまま見せる
 pub use discord_voice::{
-    Disconnected as VoiceDisconnected, Error as VoiceError, HandleError as VoiceHandleError, Voice,
-    VoiceAudio, VoiceEvent, VoiceEvents, VoiceHandle, VoiceReady,
+    Error as VoiceError, Voice, VoiceAudio, VoiceClientDisconnect, VoiceClientsConnect,
+    VoiceDaveProtocolChanged, VoiceDisconnected, VoiceEvent, VoiceEvents, VoiceHandle,
+    VoiceHandleError, VoiceSessionReady, VoiceSpeaking,
 };
 // エンドポイントは discord-rest にだけ置く (Discord への操作は必ずそこを通す)。
 // そのため Route / Body / Auth は出さない。Request は、エンドポイントを受け取る

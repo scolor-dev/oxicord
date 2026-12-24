@@ -91,8 +91,11 @@ pub use dave::MAX_DAVE_PROTOCOL_VERSION;
 // [`Cipher`] と一緒に使うので、ここからも使えるようにしておく
 pub use discord_model::{EncryptionMode, SecretKey};
 pub use error::{ConnectionError, Error};
-pub use event::{Disconnected, VoiceAudio, VoiceEvent, VoiceEvents, VoiceReady};
-pub use handle::{HandleError, VoiceHandle};
+pub use event::{
+    VoiceAudio, VoiceClientDisconnect, VoiceClientsConnect, VoiceDaveProtocolChanged,
+    VoiceDisconnected, VoiceEvent, VoiceEvents, VoiceSessionReady, VoiceSpeaking,
+};
+pub use handle::{VoiceHandle, VoiceHandleError};
 pub use ip_discovery::{Discovered, IpDiscoveryError, discover};
 pub use pacing::{
     FRAME_DURATION, Pacer, SAMPLES_PER_FRAME, SILENCE_FRAME, SILENCE_FRAMES_BEFORE_STOP,

@@ -71,7 +71,7 @@ async fn connect(dave: u16) -> (FakeVoiceServer, FakeVoiceConn, Voice) {
     let ready = next_event(&mut voice.events).await;
     assert_eq!(
         ready,
-        VoiceEvent::Ready(VoiceReady {
+        VoiceEvent::Ready(VoiceSessionReady {
             ssrc: SSRC,
             mode: EncryptionMode::AeadAes256GcmRtpsize,
             dave_protocol_version: dave,
@@ -96,13 +96,13 @@ async fn connects_and_sends_and_receives_audio() {
     .await;
     assert_eq!(
         next_event(&mut voice.events).await,
-        VoiceEvent::ClientsConnect {
+        VoiceEvent::ClientsConnect(VoiceClientsConnect {
             user_ids: vec![UserId::new(7)]
-        }
+        })
     );
     assert!(matches!(
         next_event(&mut voice.events).await,
-        VoiceEvent::Speaking { user_id, ssrc: 99, .. } if user_id == UserId::new(7)
+        VoiceEvent::Speaking(VoiceSpeaking { user_id, ssrc: 99, .. }) if user_id == UserId::new(7)
     ));
 
     // 受信: 7 の音声 (同じパケットを 2 回送っても 1 回だけ届く)
@@ -157,9 +157,9 @@ async fn connects_and_sends_and_receives_audio() {
         .await;
     assert_eq!(
         next_event(&mut voice.events).await,
-        VoiceEvent::ClientDisconnect {
+        VoiceEvent::ClientDisconnect(VoiceClientDisconnect {
             user_id: UserId::new(7)
-        }
+        })
     );
     let packet = out.seal(b"after").unwrap();
     server.udp.send_to(&packet, client).await.unwrap();
@@ -209,7 +209,7 @@ async fn resumes_after_a_resumable_close() {
     conn.close(VoiceCloseCode::VoiceServerCrashed.value()).await;
     assert_eq!(
         next_event(&mut voice.events).await,
-        VoiceEvent::Disconnected(Disconnected {
+        VoiceEvent::Disconnected(VoiceDisconnected {
             code: Some(4015),
             resume: true
         })
@@ -243,7 +243,7 @@ async fn identifies_again_when_the_session_is_invalid() {
         .await;
     assert_eq!(
         next_event(&mut voice.events).await,
-        VoiceEvent::Disconnected(Disconnected {
+        VoiceEvent::Disconnected(VoiceDisconnected {
             code: Some(4006),
             resume: false
         })
@@ -253,7 +253,7 @@ async fn identifies_again_when_the_session_is_invalid() {
     assert_eq!(identify["session_id"], "session-1");
     assert!(matches!(
         next_event(&mut voice.events).await,
-        VoiceEvent::Ready(VoiceReady { ssrc, .. }) if ssrc == SSRC + 1
+        VoiceEvent::Ready(VoiceSessionReady { ssrc, .. }) if ssrc == SSRC + 1
     ));
     voice.handle.shutdown();
 }
@@ -306,7 +306,7 @@ async fn moves_to_a_new_server() {
     assert_eq!(identify["token"], "token-2");
     assert!(matches!(
         next_event(&mut voice.events).await,
-        VoiceEvent::Ready(VoiceReady { ssrc: 77, .. })
+        VoiceEvent::Ready(VoiceSessionReady { ssrc: 77, .. })
     ));
     voice.handle.shutdown();
 }
@@ -322,10 +322,10 @@ async fn sends_a_dave_key_package_and_recovers_from_an_invalid_commit() {
     assert!(matches!(
         wait_event(&mut voice.events, |e| matches!(
             e,
-            VoiceEvent::DaveProtocolChanged { .. }
+            VoiceEvent::DaveProtocolChanged(_)
         ))
         .await,
-        VoiceEvent::DaveProtocolChanged { version: 1, .. }
+        VoiceEvent::DaveProtocolChanged(VoiceDaveProtocolChanged { version: 1, .. })
     ));
 
     // 外部送信者 (op 25)。グループに入る前のコミット (op 29) は読み飛ばす
@@ -371,10 +371,10 @@ async fn sends_a_dave_key_package_and_recovers_from_an_invalid_commit() {
     assert!(matches!(
         wait_event(&mut voice.events, |e| matches!(
             e,
-            VoiceEvent::DaveProtocolChanged { .. }
+            VoiceEvent::DaveProtocolChanged(_)
         ))
         .await,
-        VoiceEvent::DaveProtocolChanged { version: 0, .. }
+        VoiceEvent::DaveProtocolChanged(VoiceDaveProtocolChanged { version: 0, .. })
     ));
     voice.handle.shutdown();
 }
@@ -402,7 +402,7 @@ async fn reconnects_after_a_broken_heartbeat_interval() {
     .await;
     assert_eq!(
         next_event(&mut voice.events).await,
-        VoiceEvent::Disconnected(Disconnected {
+        VoiceEvent::Disconnected(VoiceDisconnected {
             code: None,
             resume: false
         })
@@ -458,7 +458,7 @@ async fn identifies_with_the_new_session_after_update_session() {
     conn.close(VoiceCloseCode::VoiceServerCrashed.value()).await;
     assert_eq!(
         next_event(&mut voice.events).await,
-        VoiceEvent::Disconnected(Disconnected {
+        VoiceEvent::Disconnected(VoiceDisconnected {
             code: Some(4015),
             resume: false
         })

@@ -28,7 +28,8 @@ pub(crate) enum Command {
 
 /// 接続のタスクが終わっている。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum HandleError {
+#[non_exhaustive]
+pub enum VoiceHandleError {
     /// 接続のタスクが終わっていて、受け取れない。
     #[error("voice task has stopped")]
     Closed,
@@ -64,21 +65,21 @@ impl VoiceHandle {
     /// キューに入れて返る。キューから 20 ms ごとに 1 つずつ送り、キューが空になったら
     /// 無音のフレームを 5 つ送って止める。キュー (1 秒分) がいっぱいなら空くまで待つ。
     /// 接続できていないあいだに入れたフレームは、繋がってから送る。
-    pub async fn send_opus(&self, frame: Vec<u8>) -> Result<(), HandleError> {
+    pub async fn send_opus(&self, frame: Vec<u8>) -> Result<(), VoiceHandleError> {
         self.frames
             .send(frame)
             .await
-            .map_err(|_| HandleError::Closed)
+            .map_err(|_| VoiceHandleError::Closed)
     }
 
     /// まだ送っていないフレームを捨てる (話している途中で止めるとき)。
-    pub async fn clear(&self) -> Result<(), HandleError> {
+    pub async fn clear(&self) -> Result<(), VoiceHandleError> {
         self.command(Command::Clear).await
     }
 
     /// 音声サーバーが変わった (`VOICE_SERVER_UPDATE` がまた届いた)。新しいサーバーに
     /// 繋ぎ直す。`None` (`endpoint` が null) なら切断して、次の指定を待つ。
-    pub async fn update_server(&self, server: Option<VoiceServer>) -> Result<(), HandleError> {
+    pub async fn update_server(&self, server: Option<VoiceServer>) -> Result<(), VoiceHandleError> {
         self.command(Command::Server(server)).await
     }
 
@@ -88,7 +89,7 @@ impl VoiceHandle {
         &self,
         session_id: impl Into<String>,
         channel_id: ChannelId,
-    ) -> Result<(), HandleError> {
+    ) -> Result<(), VoiceHandleError> {
         self.command(Command::Session {
             session_id: session_id.into(),
             channel_id,
@@ -107,10 +108,10 @@ impl VoiceHandle {
         self.commands.is_closed()
     }
 
-    async fn command(&self, command: Command) -> Result<(), HandleError> {
+    async fn command(&self, command: Command) -> Result<(), VoiceHandleError> {
         self.commands
             .send(command)
             .await
-            .map_err(|_| HandleError::Closed)
+            .map_err(|_| VoiceHandleError::Closed)
     }
 }

@@ -12,44 +12,29 @@ use tokio::sync::mpsc;
 pub enum VoiceEvent {
     /// 接続できて、音声を送受信できるようになった (Session Description を受け取った)。
     /// 繋ぎ直して新しいセッションになったときにも届く。
-    Ready(VoiceReady),
+    Ready(VoiceSessionReady),
     /// 切れた接続を Resume できた。
     Resumed,
     /// 接続が切れた。自分で繋ぎ直す (回復できないときはタスクが終わる)。
-    Disconnected(Disconnected),
+    Disconnected(VoiceDisconnected),
     /// ほかの人の音声の送信元 (SSRC) が分かった (Voice Gateway の op 5)。
-    Speaking {
-        /// 話す人。
-        user_id: UserId,
-        /// その人の音声の SSRC。
-        ssrc: u32,
-        /// 話し方 (マイク・画面共有の音声など)。
-        flags: SpeakingFlags,
-    },
+    Speaking(VoiceSpeaking),
     /// ほかの人がチャンネルに入った (接続した直後は、すでにいる人の分も届く)。
-    ClientsConnect {
-        /// 入った人。
-        user_ids: Vec<UserId>,
-    },
+    ClientsConnect(VoiceClientsConnect),
     /// ほかの人がチャンネルから抜けた。
-    ClientDisconnect {
-        /// 抜けた人。
-        user_id: UserId,
-    },
+    ClientDisconnect(VoiceClientDisconnect),
     /// E2EE (DAVE) のプロトコルのバージョンが変わった (0 なら E2EE なし)。
-    DaveProtocolChanged {
-        /// 新しいバージョン。
-        version: u16,
-        /// 通話の参加者で見比べるコード (Discord の画面の「音声のプライバシーコード」)。
-        privacy_code: Option<String>,
-    },
+    DaveProtocolChanged(VoiceDaveProtocolChanged),
     /// ほかの人の音声。
     Audio(VoiceAudio),
 }
 
-/// 接続できたときの情報。
+/// 接続できたときの情報 ([`VoiceEvent::Ready`])。
+///
+/// Voice Gateway の op 2 Ready (discord-model の `VoiceReady`) とは別物で、
+/// Session Description まで受け取って音声を送受信できるようになったときに届く。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VoiceReady {
+pub struct VoiceSessionReady {
     /// 自分の音声の SSRC。
     pub ssrc: u32,
     /// 通信の暗号化のモード。
@@ -58,16 +43,51 @@ pub struct VoiceReady {
     pub dave_protocol_version: u16,
 }
 
-/// 接続が切れたときの情報。
+/// 接続が切れたときの情報 ([`VoiceEvent::Disconnected`])。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Disconnected {
+#[non_exhaustive]
+pub struct VoiceDisconnected {
     /// Discord から閉じられたときの close code。通信が途切れたときなどは `None`。
     pub code: Option<u16>,
     /// 次の接続で Resume を試みるか。`false` なら新しいセッションを始める。
     pub resume: bool,
 }
 
-/// ほかの人の音声のフレーム (20 ms)。
+/// ほかの人の音声の送信元 (SSRC) ([`VoiceEvent::Speaking`])。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VoiceSpeaking {
+    /// 話す人。
+    pub user_id: UserId,
+    /// その人の音声の SSRC。
+    pub ssrc: u32,
+    /// 話し方 (マイク・画面共有の音声など)。
+    pub flags: SpeakingFlags,
+}
+
+/// チャンネルに入った人 ([`VoiceEvent::ClientsConnect`])。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VoiceClientsConnect {
+    /// 入った人。
+    pub user_ids: Vec<UserId>,
+}
+
+/// チャンネルから抜けた人 ([`VoiceEvent::ClientDisconnect`])。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VoiceClientDisconnect {
+    /// 抜けた人。
+    pub user_id: UserId,
+}
+
+/// E2EE (DAVE) のプロトコルの変わり目 ([`VoiceEvent::DaveProtocolChanged`])。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VoiceDaveProtocolChanged {
+    /// 新しいバージョン (0 なら E2EE なし)。
+    pub version: u16,
+    /// 通話の参加者で見比べるコード (Discord の画面の「音声のプライバシーコード」)。
+    pub privacy_code: Option<String>,
+}
+
+/// ほかの人の音声のフレーム (20 ms) ([`VoiceEvent::Audio`])。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoiceAudio {
     /// 話した人。SSRC とユーザーの対応 (op 5) がまだ届いていなければ `None`。

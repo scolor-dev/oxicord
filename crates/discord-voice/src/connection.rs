@@ -36,7 +36,10 @@ use crate::crypto::{Cipher, choose_mode};
 use crate::dave::{Dave, DaveReply, MAX_DAVE_PROTOCOL_VERSION};
 use crate::discover;
 use crate::error::{ConnectionError, Error};
-use crate::event::{Disconnected, EventSender, VoiceAudio, VoiceEvent, VoiceReady as ReadyInfo};
+use crate::event::{
+    EventSender, VoiceAudio, VoiceClientDisconnect, VoiceClientsConnect, VoiceDaveProtocolChanged,
+    VoiceDisconnected, VoiceEvent, VoiceSessionReady, VoiceSpeaking,
+};
 use crate::handle::Command;
 use crate::pacing::{Pacer, SILENCE_FRAME, SILENCE_FRAMES_BEFORE_STOP};
 use crate::packet::{Incoming, MAX_UDP_PACKET, Outgoing, SequenceFilter, open};
@@ -248,7 +251,7 @@ impl Runner {
                     resume = r && self.can_resume();
                     tracing::info!(?code, resume, "reconnecting");
                     self.events
-                        .send(VoiceEvent::Disconnected(Disconnected { code, resume }));
+                        .send(VoiceEvent::Disconnected(VoiceDisconnected { code, resume }));
                     if established_at.is_none() {
                         self.count_failure(ConnectionError::ClosedWith(code))?;
                     }
@@ -259,10 +262,11 @@ impl Runner {
                         "voice connection failed"
                     );
                     resume = self.can_resume();
-                    self.events.send(VoiceEvent::Disconnected(Disconnected {
-                        code: None,
-                        resume,
-                    }));
+                    self.events
+                        .send(VoiceEvent::Disconnected(VoiceDisconnected {
+                            code: None,
+                            resume,
+                        }));
                     self.count_failure(e)?;
                 }
             }
@@ -580,7 +584,7 @@ impl Runner {
                 *established_at = Some(Instant::now());
                 let replies = self.dave.on_session_description(sd.dave_protocol_version);
                 self.send_replies(sink, replies).await?;
-                self.events.send(VoiceEvent::Ready(ReadyInfo {
+                self.events.send(VoiceEvent::Ready(VoiceSessionReady {
                     ssrc: udp.ssrc,
                     mode: sd.mode,
                     dave_protocol_version: sd.dave_protocol_version,
@@ -605,18 +609,19 @@ impl Runner {
             VoiceServerMessage::Speaking(s) => {
                 if let Some(user_id) = s.user_id {
                     self.ssrc_users.insert(s.ssrc, user_id);
-                    self.events.send(VoiceEvent::Speaking {
+                    self.events.send(VoiceEvent::Speaking(VoiceSpeaking {
                         user_id,
                         ssrc: s.ssrc,
                         flags: s.speaking,
-                    });
+                    }));
                 }
             }
             VoiceServerMessage::ClientsConnect(c) => {
                 self.connected.extend(c.user_ids.iter().copied());
-                self.events.send(VoiceEvent::ClientsConnect {
-                    user_ids: c.user_ids,
-                });
+                self.events
+                    .send(VoiceEvent::ClientsConnect(VoiceClientsConnect {
+                        user_ids: c.user_ids,
+                    }));
             }
             VoiceServerMessage::ClientDisconnect(c) => {
                 self.connected.remove(&c.user_id);
@@ -631,7 +636,9 @@ impl Runner {
                     self.filter.forget(ssrc);
                 }
                 self.events
-                    .send(VoiceEvent::ClientDisconnect { user_id: c.user_id });
+                    .send(VoiceEvent::ClientDisconnect(VoiceClientDisconnect {
+                        user_id: c.user_id,
+                    }));
             }
             VoiceServerMessage::DavePrepareTransition(t) => {
                 let replies = self.dave.on_prepare_transition(t);
@@ -728,10 +735,11 @@ impl Runner {
         let now = (self.dave.protocol_version(), self.dave.privacy_code());
         if now != self.dave_reported {
             self.dave_reported = now.clone();
-            self.events.send(VoiceEvent::DaveProtocolChanged {
-                version: now.0,
-                privacy_code: now.1,
-            });
+            self.events
+                .send(VoiceEvent::DaveProtocolChanged(VoiceDaveProtocolChanged {
+                    version: now.0,
+                    privacy_code: now.1,
+                }));
         }
     }
 
