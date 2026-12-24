@@ -124,7 +124,7 @@ impl IncomingSender {
         if pending.is_multiple_of(BACKLOG_WARN_STEP) {
             tracing::warn!(
                 pending,
-                "requests are piling up in discord_webhook_server::WebhookServerEvents; is the receiver stuck?"
+                "webhook requests are piling up; is the receiver stuck?"
             );
         }
         true

@@ -743,14 +743,14 @@ mod tests {
     #[test]
     #[expect(
         deprecated,
-        reason = "tokio-tungstenite が TLS の設定を作るときに通るのがこの道なので、わざとこれで確かめる"
+        reason = "tokio-tungstenite builds its TLS config this way"
     )]
-    fn tls_crypto_provider_is_available() {
+    fn has_a_tls_crypto_provider() {
         let _ = rustls::ClientConfig::builder();
     }
 
     #[test]
-    fn backoff_grows_and_caps() {
+    fn grows_and_caps_the_backoff() {
         let mut b = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));
         let delays: Vec<u64> = (0..9).map(|_| b.next_delay().as_secs()).collect();
         assert_eq!(delays, [0, 1, 2, 4, 8, 16, 32, 60, 60]);

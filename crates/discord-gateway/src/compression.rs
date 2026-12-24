@@ -26,10 +26,6 @@ use flate2::{Decompress, FlushDecompress, Status};
 /// 1 つのペイロードの大きさの上限 (展開前にためる分と、展開後の分のそれぞれ)。
 /// WebSocket の 1 メッセージの上限 (tungstenite の既定) と同じ。壊れたデータや
 /// 圧縮爆弾でメモリを使い切らないため。ETF から作る JSON の大きさの上限にも使う。
-#[cfg_attr(
-    not(any(feature = "zlib-stream", feature = "zstd-stream", feature = "etf")),
-    allow(dead_code, reason = "圧縮と ETF の feature をすべて外すと使わない")
-)]
 pub(crate) const MAX_PAYLOAD: usize = 64 << 20;
 
 /// Gateway の通信の圧縮のしかた。既定は圧縮しない。
@@ -67,9 +63,9 @@ impl Compression {
 #[derive(Debug, thiserror::Error)]
 #[cfg_attr(
     not(any(feature = "zlib-stream", feature = "zstd-stream")),
-    allow(
+    expect(
         dead_code,
-        reason = "圧縮の feature をすべて外すと、使わない種類が出る"
+        reason = "some variants are unused when every compression feature is off"
     )
 )]
 pub(crate) enum DecompressError {

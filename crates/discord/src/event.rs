@@ -118,7 +118,7 @@ pub(crate) async fn pump(
         if pending.is_multiple_of(BACKLOG_WARN_STEP) {
             tracing::warn!(
                 pending,
-                "typed events are piling up in discord::Events; is the receiver stuck?"
+                "typed events are piling up; is the receiver stuck?"
             );
         }
     }
