@@ -28,16 +28,18 @@ async fn shards_identify_merge_events_and_route_commands() {
     // イベントは 1 つの受け口に、届いたシャードの番号付きでまとまる
     conn1.send(server.ready(1)).await;
     let e = next_shard(&mut events).await;
-    assert!(matches!((e.shard, e.event), (1, Event::Ready(_))));
+    assert!(matches!((e.shard, e.event), (1, GatewayEvent::Ready(_))));
     conn0.send(server.ready(1)).await;
     let e = next_shard(&mut events).await;
-    assert!(matches!((e.shard, e.event), (0, Event::Ready(_))));
+    assert!(matches!((e.shard, e.event), (0, GatewayEvent::Ready(_))));
     conn1.dispatch("TYPING_START", 2).await;
     let e = next_shard(&mut events).await;
-    assert!(matches!((e.shard, e.event), (1, Event::Dispatch(d)) if d.seq == 2));
+    assert!(matches!((e.shard, e.event), (1, GatewayEvent::Dispatch(d)) if d.seq == 2));
     conn0.dispatch("MESSAGE_CREATE", 2).await;
     let e = next_shard(&mut events).await;
-    assert!(matches!((e.shard, e.event), (0, Event::Dispatch(d)) if d.name == "MESSAGE_CREATE"));
+    assert!(
+        matches!((e.shard, e.event), (0, GatewayEvent::Dispatch(d)) if d.name == "MESSAGE_CREATE")
+    );
 
     // サーバーに向けたコマンドは、そのサーバーのシャードにだけ届く
     let update = |guild_id| UpdateVoiceState {
@@ -135,7 +137,7 @@ async fn one_shard_reconnects_without_affecting_the_other() {
     assert_eq!(e.shard, 0);
     assert!(matches!(
         e.event,
-        Event::Disconnected(Disconnected {
+        GatewayEvent::Disconnected(GatewayDisconnected {
             code: Some(4000),
             resume: true
         })
@@ -144,7 +146,7 @@ async fn one_shard_reconnects_without_affecting_the_other() {
     // その間もシャード 1 は動いている
     conn1.dispatch("TYPING_START", 2).await;
     let e = next_shard(&mut events).await;
-    assert!(matches!((e.shard, e.event), (1, Event::Dispatch(d)) if d.seq == 2));
+    assert!(matches!((e.shard, e.event), (1, GatewayEvent::Dispatch(d)) if d.seq == 2));
 
     // シャード 0 は自分のセッションで Resume する
     let (mut conn0, _) = server.accept().await;
@@ -152,7 +154,7 @@ async fn one_shard_reconnects_without_affecting_the_other() {
     assert_eq!(resume["d"]["seq"], 1);
     conn0.dispatch("RESUMED", 2).await;
     let e = next_shard(&mut events).await;
-    assert!(matches!((e.shard, e.event), (0, Event::Resumed)));
+    assert!(matches!((e.shard, e.event), (0, GatewayEvent::Resumed)));
 
     // シャード 1 は切れていない (Identify も Resume も送っていない)
     conn1.expect_quiet(QUIET).await;
@@ -162,7 +164,7 @@ async fn one_shard_reconnects_without_affecting_the_other() {
     assert_eq!(conn0.expect_close().await, Some(1000));
     conn1.dispatch("TYPING_START", 3).await;
     let e = next_shard(&mut events).await;
-    assert!(matches!((e.shard, e.event), (1, Event::Dispatch(d)) if d.seq == 3));
+    assert!(matches!((e.shard, e.event), (1, GatewayEvent::Dispatch(d)) if d.seq == 3));
 
     handle.shutdown();
     assert_eq!(conn1.expect_close().await, Some(1000));
@@ -233,7 +235,7 @@ async fn same_bucket_waits_to_identify_but_resume_does_not() {
     first.send(server.ready(1)).await;
     assert!(matches!(
         next_shard(&mut events).await.event,
-        Event::Ready(_)
+        GatewayEvent::Ready(_)
     ));
 
     // もう一方は 10 秒待つ。その間もハートビートは送ってくる
@@ -255,7 +257,7 @@ async fn same_bucket_waits_to_identify_but_resume_does_not() {
     assert_eq!(resume["d"]["seq"], 1);
     let e = next_shard(&mut events).await;
     assert_eq!(u64::from(e.shard), first_shard);
-    assert!(matches!(e.event, Event::Disconnected(_)));
+    assert!(matches!(e.event, GatewayEvent::Disconnected(_)));
 
     stop_group(&handle, task).await;
 }
@@ -285,14 +287,14 @@ async fn runs_only_some_of_the_shards() {
         })
         .await
         .unwrap_err();
-    assert_eq!(err, HandleError::ShardNotRunning(1));
+    assert_eq!(err, GatewayHandleError::ShardNotRunning(1));
     let err = handle
         .send(Command::RequestSoundboardSounds(RequestSoundboardSounds {
             guild_ids: vec![guild(2), guild(5)],
         }))
         .await
         .unwrap_err();
-    assert_eq!(err, HandleError::ShardNotRunning(1));
+    assert_eq!(err, GatewayHandleError::ShardNotRunning(1));
     assert!(handle.for_guild(guild(4)).is_none());
 
     stop_group(&handle, task).await;
@@ -376,7 +378,7 @@ async fn presence_reaches_running_shards_when_one_has_stopped() {
 
     assert_eq!(
         handle.update_presence(presence()).await,
-        Err(HandleError::Closed)
+        Err(GatewayHandleError::Closed)
     );
     // 止まったシャードより後ろのシャードにも届く
     assert_eq!(

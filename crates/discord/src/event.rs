@@ -11,7 +11,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use discord_gateway::{Disconnected, Dispatch, Event as GatewayEvent, ShardEvents};
+use discord_gateway::{Dispatch, GatewayDisconnected, GatewayEvent, ShardEvents};
 use discord_model::{DispatchEvent, Ready};
 use tokio::sync::mpsc;
 
@@ -29,7 +29,7 @@ pub enum Event {
     /// 切れたセッションを Resume できた。取りこぼしたイベントはこの前に届いている。
     Resumed,
     /// 接続が切れた。Gateway は自分で繋ぎ直す (ほかのシャードは関係ない)。
-    Disconnected(Disconnected),
+    Disconnected(GatewayDisconnected),
     /// それ以外の Dispatch (op 0) を型にしたもの。
     ///
     /// まだ型を付けていない (知らない) イベント名は [`DispatchEvent::Unknown`] で、

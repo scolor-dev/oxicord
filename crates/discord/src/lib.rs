@@ -119,8 +119,8 @@ mod event;
 mod voice;
 
 pub use discord_gateway::{
-    Activity, ActivityKind, Command, Compression, Disconnected, Dispatch, Encoding,
-    Error as GatewayError, GatewayHandle, HandleError, Intents, RequestChannelInfo,
+    Activity, ActivityKind, Command, Compression, Dispatch, Encoding, Error as GatewayError,
+    GatewayDisconnected, GatewayHandle, GatewayHandleError, Intents, RequestChannelInfo,
     RequestGuildMembers, RequestSoundboardSounds, ShardError, ShardGroupHandle, Status,
     UpdatePresence, UpdateVoiceState, shard_for,
 };
@@ -419,7 +419,7 @@ impl Discord {
     }
 
     /// VC から抜ける (接続を閉じ、Gateway に Voice State Update を送る)。
-    pub async fn leave(&self, guild_id: GuildId) -> Result<(), HandleError> {
+    pub async fn leave(&self, guild_id: GuildId) -> Result<(), GatewayHandleError> {
         self.voice.leave(self.gateway_for(guild_id), guild_id).await
     }
 

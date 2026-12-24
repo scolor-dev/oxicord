@@ -49,7 +49,7 @@ impl Command {
 /// ハンドルからコマンドを送れなかった。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
-pub enum HandleError {
+pub enum GatewayHandleError {
     /// Gateway タスクが終わっている (終了を指示した、回復できない切断で止まったなど)。
     #[error("gateway task has stopped")]
     Closed,
@@ -89,21 +89,27 @@ impl GatewayHandle {
     /// 送信は Ready / Resumed の後に行われる。また、Discord の送信制限 (60 秒に 120 回) の
     /// うちハートビートと Identify / Resume の分を残すため、コマンドは 60 秒に 115 回まで。
     /// 送れるようになるまではキューで待つ。この関数はキューに入った時点で返る。
-    pub async fn send(&self, command: Command) -> Result<(), HandleError> {
+    pub async fn send(&self, command: Command) -> Result<(), GatewayHandleError> {
         self.commands
             .send(command)
             .await
-            .map_err(|_| HandleError::Closed)
+            .map_err(|_| GatewayHandleError::Closed)
     }
 
     /// ステータスやアクティビティを変える (op 3)。[`send`](Self::send) と同じく送る。
-    pub async fn update_presence(&self, presence: UpdatePresence) -> Result<(), HandleError> {
+    pub async fn update_presence(
+        &self,
+        presence: UpdatePresence,
+    ) -> Result<(), GatewayHandleError> {
         self.send(Command::UpdatePresence(presence)).await
     }
 
     /// VC への参加・移動・退出 (op 4)。結果は `VOICE_STATE_UPDATE` と
     /// `VOICE_SERVER_UPDATE` で届く。[`send`](Self::send) と同じく送る。
-    pub async fn update_voice_state(&self, update: UpdateVoiceState) -> Result<(), HandleError> {
+    pub async fn update_voice_state(
+        &self,
+        update: UpdateVoiceState,
+    ) -> Result<(), GatewayHandleError> {
         self.send(Command::UpdateVoiceState(update)).await
     }
 
@@ -112,7 +118,7 @@ impl GatewayHandle {
     pub async fn request_guild_members(
         &self,
         request: RequestGuildMembers,
-    ) -> Result<(), HandleError> {
+    ) -> Result<(), GatewayHandleError> {
         self.send(Command::RequestGuildMembers(request)).await
     }
 

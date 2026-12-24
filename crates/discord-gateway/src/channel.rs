@@ -3,7 +3,7 @@
 //! ハートビートを止めないよう容量は無制限にしている。受け取る側が詰まると
 //! たまっていくので、一定数ごとに警告を出す。
 //!
-//! 1 つの接続なら [`Events`]、複数のシャードなら [`ShardEvents`] で受け取る。
+//! 1 つの接続なら [`GatewayEvents`]、複数のシャードなら [`ShardEvents`] で受け取る。
 //! シャードのときは、すべてのシャードが 1 つのチャネルに送る。
 
 use std::sync::Arc;
@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tokio::sync::mpsc;
 
-use crate::event::Event;
+use crate::event::GatewayEvent;
 
 /// この件数ごとに警告する。
 const BACKLOG_WARN_STEP: usize = 1000;
@@ -86,13 +86,13 @@ impl<T> Receiver<T> {
 
 /// 接続 (Runner) がイベントを送る先。シャードのときは、シャードの番号を付けて送る。
 pub(crate) enum EventSender {
-    Single(Sender<Event>),
+    Single(Sender<GatewayEvent>),
     Shard { id: u32, tx: Sender<ShardEvent> },
 }
 
 impl EventSender {
     /// 受け取り手がいなくなっていたら `false`。
-    pub fn send(&self, event: Event) -> bool {
+    pub fn send(&self, event: GatewayEvent) -> bool {
         match self {
             Self::Single(tx) => tx.send(event),
             Self::Shard { id, tx } => tx.send(ShardEvent { shard: *id, event }),
@@ -102,11 +102,11 @@ impl EventSender {
 
 /// Gateway からのイベントの受け口。
 #[derive(Debug)]
-pub struct Events(pub(crate) Receiver<Event>);
+pub struct GatewayEvents(pub(crate) Receiver<GatewayEvent>);
 
-impl Events {
+impl GatewayEvents {
     /// 次のイベントを待つ。Gateway タスクが終了すると `None`。
-    pub async fn recv(&mut self) -> Option<Event> {
+    pub async fn recv(&mut self) -> Option<GatewayEvent> {
         self.0.recv().await
     }
 
@@ -123,7 +123,7 @@ pub struct ShardEvent {
     /// 届いたシャードの番号 (0 から)。
     pub shard: u32,
     /// 届いたイベント。
-    pub event: Event,
+    pub event: GatewayEvent,
 }
 
 /// すべてのシャードからのイベントを 1 つにまとめた受け口。
@@ -152,14 +152,14 @@ mod tests {
     #[tokio::test]
     async fn tracks_backlog() {
         let (tx, rx) = channel();
-        let mut rx = Events(rx);
-        assert!(tx.send(Event::Resumed));
-        assert!(tx.send(Event::Resumed));
+        let mut rx = GatewayEvents(rx);
+        assert!(tx.send(GatewayEvent::Resumed));
+        assert!(tx.send(GatewayEvent::Resumed));
         assert_eq!(rx.pending(), 2);
         rx.recv().await.unwrap();
         assert_eq!(rx.pending(), 1);
         drop(rx);
-        assert!(!tx.send(Event::Resumed));
+        assert!(!tx.send(GatewayEvent::Resumed));
     }
 
     /// 送る側が「チャネルに入れた」直後で止まり、受け取る側が先に読んでも、
@@ -168,11 +168,11 @@ mod tests {
     async fn backlog_does_not_underflow_when_receiver_wins_the_race() {
         let (tx, mut rx) = channel();
         // Sender::send の途中 (数える前) を再現する
-        tx.tx.send(Event::Resumed).unwrap();
+        tx.tx.send(GatewayEvent::Resumed).unwrap();
         rx.recv().await.unwrap();
         assert_eq!(rx.pending(), 0);
         // そのあとも普通に数えられる
-        assert!(tx.send(Event::Resumed));
+        assert!(tx.send(GatewayEvent::Resumed));
         assert_eq!(rx.pending(), 1);
     }
 
@@ -186,12 +186,12 @@ mod tests {
             tx: tx.clone(),
         };
         let b = EventSender::Shard { id: 1, tx };
-        assert!(b.send(Event::Resumed));
-        assert!(a.send(Event::Resumed));
+        assert!(b.send(GatewayEvent::Resumed));
+        assert!(a.send(GatewayEvent::Resumed));
         assert_eq!(rx.pending(), 2);
         assert_eq!(rx.recv().await.unwrap().shard, 1);
         assert_eq!(rx.recv().await.unwrap().shard, 0);
         drop(rx);
-        assert!(!a.send(Event::Resumed));
+        assert!(!a.send(GatewayEvent::Resumed));
     }
 }

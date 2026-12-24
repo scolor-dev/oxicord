@@ -260,7 +260,7 @@ impl Conn {
     }
 }
 
-async fn next(events: &mut Events) -> Event {
+async fn next(events: &mut GatewayEvents) -> GatewayEvent {
     timeout(WAIT, events.recv())
         .await
         .expect("no event")
@@ -268,9 +268,9 @@ async fn next(events: &mut Events) -> Event {
 }
 
 /// 次のイベントが Disconnected であることを確かめて、中身を返す。
-async fn next_disconnected(events: &mut Events) -> Disconnected {
+async fn next_disconnected(events: &mut GatewayEvents) -> GatewayDisconnected {
     match next(events).await {
-        Event::Disconnected(d) => d,
+        GatewayEvent::Disconnected(d) => d,
         other => panic!("expected Disconnected, got {other:?}"),
     }
 }

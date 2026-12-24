@@ -74,14 +74,14 @@ async fn receives_compressed_payloads(compression: Compression, query: &str, enc
     assert!(identify["d"].get("compress").is_none());
 
     conn.send_packed(&mut packer, server.ready(1)).await;
-    assert!(matches!(next(&mut events).await, Event::Ready(_)));
+    assert!(matches!(next(&mut events).await, GatewayEvent::Ready(_)));
     for seq in 2..5 {
         conn.send_packed(
             &mut packer,
             json!({"op":DISPATCH,"t":"MESSAGE_CREATE","s":seq,"d":{"content":"やっほ やっほ やっほ"}}),
         )
         .await;
-        let Event::Dispatch(d) = next(&mut events).await else {
+        let GatewayEvent::Dispatch(d) = next(&mut events).await else {
             panic!("expected Dispatch")
         };
         assert_eq!(d.seq, seq);
@@ -118,7 +118,7 @@ async fn receives_compressed_payloads(compression: Compression, query: &str, enc
         json!({"op":DISPATCH,"t":"RESUMED","s":5,"d":{}}),
     )
     .await;
-    assert!(matches!(next(&mut events).await, Event::Resumed));
+    assert!(matches!(next(&mut events).await, GatewayEvent::Resumed));
 
     stop(&handle, task).await;
 }
@@ -173,7 +173,7 @@ async fn zlib_stream_payload_split_across_messages() {
             .await
             .unwrap();
     }
-    assert!(matches!(next(&mut events).await, Event::Ready(_)));
+    assert!(matches!(next(&mut events).await, GatewayEvent::Ready(_)));
 
     stop(&handle, task).await;
 }
@@ -196,7 +196,7 @@ async fn reconnects_on_corrupt_compressed_data() {
     .await;
     conn.recv_op(IDENTIFY).await;
     conn.send_packed(&mut packer, server.ready(1)).await;
-    assert!(matches!(next(&mut events).await, Event::Ready(_)));
+    assert!(matches!(next(&mut events).await, GatewayEvent::Ready(_)));
 
     // 展開できないデータ。状態が壊れるので、接続を捨てて Resume で繋ぎ直す
     conn.ws
@@ -205,7 +205,7 @@ async fn reconnects_on_corrupt_compressed_data() {
         .unwrap();
     assert_eq!(
         next_disconnected(&mut events).await,
-        Disconnected {
+        GatewayDisconnected {
             code: None,
             resume: true
         }

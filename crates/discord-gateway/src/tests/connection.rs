@@ -30,7 +30,7 @@ async fn identifies_dispatches_and_sends_commands() {
     conn.expect_quiet(QUIET).await;
 
     conn.send(server.ready(1)).await;
-    let Event::Ready(ready) = next(&mut events).await else {
+    let GatewayEvent::Ready(ready) = next(&mut events).await else {
         panic!("expected Ready")
     };
     assert_eq!(ready.user.username, "rikka");
@@ -42,7 +42,7 @@ async fn identifies_dispatches_and_sends_commands() {
 
     conn.send(json!({"op":DISPATCH,"t":"MESSAGE_CREATE","s":2,"d":{"content":"やっほ"}}))
         .await;
-    let Event::Dispatch(d) = next(&mut events).await else {
+    let GatewayEvent::Dispatch(d) = next(&mut events).await else {
         panic!("expected Dispatch")
     };
     assert_eq!((d.name.as_str(), d.seq), ("MESSAGE_CREATE", 2));
@@ -166,7 +166,7 @@ async fn ignores_unreadable_payload() {
     conn.ws.send(WsMessage::text("{not json")).await.unwrap();
     conn.dispatch("TYPING_START", 2).await;
     // 接続は切れず、次のイベントがそのまま届く
-    assert!(matches!(next(&mut events).await, Event::Dispatch(d) if d.seq == 2));
+    assert!(matches!(next(&mut events).await, GatewayEvent::Dispatch(d) if d.seq == 2));
     conn.expect_quiet(QUIET).await;
 
     handle.shutdown();

@@ -37,7 +37,7 @@ use crate::codec::{self, DecodeError, Decoder};
 use crate::command::Command;
 use crate::config::GatewayConfig;
 use crate::error::{ConnectionError, Error};
-use crate::event::{Disconnected, Dispatch, Event};
+use crate::event::{Dispatch, GatewayDisconnected, GatewayEvent};
 use crate::heartbeat::{Heartbeat, jitter};
 use crate::payload::{self, Hello, Incoming, ReadySession, Resume, opcode};
 use crate::ratelimit::RateLimiter;
@@ -244,7 +244,10 @@ impl Runner {
             if authenticated_at.is_some()
                 && !self
                     .events
-                    .send(Event::Disconnected(Disconnected { code, resume }))
+                    .send(GatewayEvent::Disconnected(GatewayDisconnected {
+                        code,
+                        resume,
+                    }))
             {
                 return Ok(());
             }
@@ -559,7 +562,7 @@ impl Runner {
         Ok(None)
     }
 
-    fn on_dispatch(&mut self, name: String, seq: u64, payload: Incoming) -> Event {
+    fn on_dispatch(&mut self, name: String, seq: u64, payload: Incoming) -> GatewayEvent {
         match name.as_str() {
             "READY" => {
                 match payload.data::<ReadySession>() {
@@ -576,7 +579,7 @@ impl Runner {
                 }
                 tracing::info!("ready");
                 match payload.data() {
-                    Ok(ready) => return Event::Ready(Box::new(ready)),
+                    Ok(ready) => return GatewayEvent::Ready(Box::new(ready)),
                     Err(e) => {
                         tracing::error!(
                             error = &e as &dyn std::error::Error,
@@ -587,12 +590,12 @@ impl Runner {
             }
             "RESUMED" => {
                 tracing::info!("resumed");
-                return Event::Resumed;
+                return GatewayEvent::Resumed;
             }
             _ => {}
         }
         let data = payload.d.unwrap_or_else(|| RawValue::NULL.to_owned());
-        Event::Dispatch(Dispatch::new(name, seq, data))
+        GatewayEvent::Dispatch(Dispatch::new(name, seq, data))
     }
 
     fn on_close(&mut self, frame: Option<CloseFrame>) -> Result<Outcome, ConnectionError> {

@@ -15,20 +15,21 @@ use serde_json::value::RawValue;
 /// [`Dispatch`] のまま届く。
 #[derive(Debug, Clone)]
 #[non_exhaustive]
-pub enum Event {
+pub enum GatewayEvent {
     /// 新しいセッションが始まった (Identify が通った)。
     Ready(Box<Ready>),
     /// 切れたセッションを Resume できた。取りこぼしたイベントはこの前に届いている。
     Resumed,
     /// 接続が切れた。Gateway は自分で繋ぎ直す。
-    Disconnected(Disconnected),
+    Disconnected(GatewayDisconnected),
     /// それ以外の Dispatch (op 0)。
     Dispatch(Dispatch),
 }
 
 /// 接続が切れたときの情報。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Disconnected {
+#[non_exhaustive]
+pub struct GatewayDisconnected {
     /// Discord から閉じられたときの close code。こちらから閉じたときや、
     /// 通信が途切れたときは `None`。
     pub code: Option<u16>,

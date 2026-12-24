@@ -24,15 +24,15 @@
 //! # 使い方
 //! ```no_run
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
-//! use discord_gateway::{Event, Gateway, GatewayConfig, Intents};
+//! use discord_gateway::{Gateway, GatewayConfig, GatewayEvent, Intents};
 //!
 //! let config = GatewayConfig::new("token", Intents::GUILDS | Intents::GUILD_MESSAGES);
 //! let Gateway { handle, mut events, task } = Gateway::spawn(config);
 //!
 //! while let Some(event) = events.recv().await {
 //!     match event {
-//!         Event::Ready(ready) => println!("logged in as {}", ready.user.username),
-//!         Event::Dispatch(d) if d.name == "MESSAGE_CREATE" => println!("{}", d.raw()),
+//!         GatewayEvent::Ready(ready) => println!("logged in as {}", ready.user.username),
+//!         GatewayEvent::Dispatch(d) if d.name == "MESSAGE_CREATE" => println!("{}", d.raw()),
 //!         _ => {}
 //!     }
 //! }
@@ -44,7 +44,7 @@
 //! シャードを使うとき:
 //! ```no_run
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
-//! use discord_gateway::{Event, GatewayConfig, Intents, ShardGroup, Sharding};
+//! use discord_gateway::{GatewayConfig, GatewayEvent, Intents, ShardGroup, Sharding};
 //!
 //! let config = GatewayConfig::new("token", Intents::GUILDS | Intents::GUILD_VOICE_STATES);
 //! // シャードの数と max_concurrency は GET /gateway/bot で分かる
@@ -52,7 +52,7 @@
 //!     ShardGroup::spawn(config, Sharding::new(2).max_concurrency(1))?;
 //!
 //! while let Some(e) = events.recv().await {
-//!     if let Event::Ready(ready) = e.event {
+//!     if let GatewayEvent::Ready(ready) = e.event {
 //!         println!("shard {} ready as {}", e.shard, ready.user.username);
 //!     }
 //! }
@@ -131,9 +131,9 @@ use tracing::Instrument;
 
 use crate::channel::EventSender;
 
-pub use channel::{Events, ShardEvent, ShardEvents};
+pub use channel::{GatewayEvents, ShardEvent, ShardEvents};
 pub use codec::Encoding;
-pub use command::{Command, GatewayHandle, HandleError, UpdateVoiceState};
+pub use command::{Command, GatewayHandle, GatewayHandleError, UpdateVoiceState};
 pub use compression::Compression;
 pub use config::{DEFAULT_URL, GatewayConfig};
 // コマンドの中身・プレゼンス・Intents の型は discord-model にある (受信や REST でも使い、
@@ -143,7 +143,7 @@ pub use discord_model::{
     RequestSoundboardSounds, Status, UpdatePresence,
 };
 pub use error::Error;
-pub use event::{Disconnected, Dispatch, Event};
+pub use event::{Dispatch, GatewayDisconnected, GatewayEvent};
 pub use group::{ShardGroup, ShardGroupHandle, Sharding};
 pub use shard::{IdentifyLimiter, ShardError, ShardId, shard_for};
 
@@ -156,7 +156,7 @@ pub struct Gateway {
     /// すべてのハンドルが drop されると Gateway は終了する。
     pub handle: GatewayHandle,
     /// 受信イベント。
-    pub events: Events,
+    pub events: GatewayEvents,
     /// Gateway タスク本体。回復できない切断 (トークン不正など) で終わると
     /// [`Error`] (close code と理由) を返す。正常に止めたときは `Ok(())`。
     pub task: JoinHandle<Result<(), Error>>,
@@ -170,7 +170,7 @@ impl Gateway {
         let (handle, run) = runner(config, EventSender::Single(event_tx));
         Self {
             handle,
-            events: Events(events),
+            events: GatewayEvents(events),
             task: tokio::spawn(run),
         }
     }

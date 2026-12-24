@@ -13,14 +13,14 @@ async fn resumes_after_resumable_close() {
 
     let (mut conn, _) = server.accept().await;
     conn.login(&server, 1).await;
-    assert!(matches!(next(&mut events).await, Event::Ready(_)));
+    assert!(matches!(next(&mut events).await, GatewayEvent::Ready(_)));
     conn.dispatch("TYPING_START", 5).await;
-    assert!(matches!(next(&mut events).await, Event::Dispatch(_)));
+    assert!(matches!(next(&mut events).await, GatewayEvent::Dispatch(_)));
 
     conn.close(4000).await;
     assert_eq!(
         next_disconnected(&mut events).await,
-        Disconnected {
+        GatewayDisconnected {
             code: Some(4000),
             resume: true
         }
@@ -35,8 +35,8 @@ async fn resumes_after_resumable_close() {
 
     conn.dispatch("TYPING_START", 6).await;
     conn.dispatch("RESUMED", 7).await;
-    assert!(matches!(next(&mut events).await, Event::Dispatch(d) if d.seq == 6));
-    assert!(matches!(next(&mut events).await, Event::Resumed));
+    assert!(matches!(next(&mut events).await, GatewayEvent::Dispatch(d) if d.seq == 6));
+    assert!(matches!(next(&mut events).await, GatewayEvent::Resumed));
 
     stop(&handle, task).await;
 }
@@ -58,7 +58,7 @@ async fn resumes_after_reconnect_request() {
     assert_eq!(conn.expect_close().await, Some(4000));
     assert_eq!(
         next_disconnected(&mut events).await,
-        Disconnected {
+        GatewayDisconnected {
             code: None,
             resume: true
         }
@@ -85,7 +85,7 @@ async fn reidentifies_after_invalid_session() {
     conn.send(json!({"op":INVALID_SESSION,"d":false})).await;
     assert_eq!(
         next_disconnected(&mut events).await,
-        Disconnected {
+        GatewayDisconnected {
             code: None,
             resume: false
         }
@@ -113,7 +113,7 @@ async fn reidentifies_after_session_timeout_close() {
     conn.close(4009).await;
     assert_eq!(
         next_disconnected(&mut events).await,
-        Disconnected {
+        GatewayDisconnected {
             code: Some(4009),
             resume: false
         }
@@ -142,7 +142,7 @@ async fn reconnects_when_heartbeat_is_not_acked() {
     assert_eq!(conn.expect_close().await, Some(4000));
     assert_eq!(
         next_disconnected(&mut events).await,
-        Disconnected {
+        GatewayDisconnected {
             code: None,
             resume: true
         }
@@ -233,7 +233,7 @@ async fn gives_up_on_stalled_send() {
     // 詰まった接続を捨てて Resume しに来る (stalled は閉じずに持ったまま)
     assert_eq!(
         next_disconnected(&mut events).await,
-        Disconnected {
+        GatewayDisconnected {
             code: None,
             resume: true
         }
@@ -265,7 +265,7 @@ async fn backs_off_when_closed_right_after_ready() {
     conn.close(4008).await;
     assert_eq!(
         next_disconnected(&mut events).await,
-        Disconnected {
+        GatewayDisconnected {
             code: Some(4008),
             resume: true
         }

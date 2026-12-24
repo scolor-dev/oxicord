@@ -43,7 +43,7 @@ async fn etf_identifies_dispatches_and_resumes() {
     assert!(identify["d"].get("shard").is_none(), "{identify}");
 
     conn.send(etf_ready(&server, 1)).await;
-    let Event::Ready(ready) = next(&mut events).await else {
+    let GatewayEvent::Ready(ready) = next(&mut events).await else {
         panic!("expected Ready")
     };
     assert_eq!(ready.user.id, discord_model::UserId::new(SNOWFLAKE));
@@ -78,7 +78,7 @@ async fn etf_identifies_dispatches_and_resumes() {
         "member":null
     }}))
     .await;
-    let Event::Dispatch(d) = next(&mut events).await else {
+    let GatewayEvent::Dispatch(d) = next(&mut events).await else {
         panic!("expected Dispatch")
     };
     assert_eq!((d.name.as_str(), d.seq), ("TYPING_START", 2));
@@ -109,7 +109,7 @@ async fn etf_identifies_dispatches_and_resumes() {
     assert_eq!(resume["d"]["seq"], 2);
     conn.send(json!({"op":DISPATCH,"t":"RESUMED","s":3,"d":null}))
         .await;
-    assert!(matches!(next(&mut events).await, Event::Resumed));
+    assert!(matches!(next(&mut events).await, GatewayEvent::Resumed));
 
     handle.shutdown();
     assert_eq!(conn.expect_close().await, Some(1000));
@@ -143,7 +143,7 @@ async fn etf_ignores_unreadable_payload() {
         conn.ws.send(WsMessage::binary(garbage)).await.unwrap();
     }
     conn.dispatch("TYPING_START", 2).await;
-    assert!(matches!(next(&mut events).await, Event::Dispatch(d) if d.seq == 2));
+    assert!(matches!(next(&mut events).await, GatewayEvent::Dispatch(d) if d.seq == 2));
     conn.expect_quiet(QUIET).await;
 
     stop(&handle, task).await;
@@ -202,14 +202,14 @@ async fn shards_use_etf() {
 
     conn1.send(etf_ready(&server, 1)).await;
     let e = next_shard(&mut events).await;
-    assert!(matches!((e.shard, e.event), (1, Event::Ready(_))));
+    assert!(matches!((e.shard, e.event), (1, GatewayEvent::Ready(_))));
     conn0.send(etf_ready(&server, 1)).await;
     let e = next_shard(&mut events).await;
-    assert!(matches!((e.shard, e.event), (0, Event::Ready(_))));
+    assert!(matches!((e.shard, e.event), (0, GatewayEvent::Ready(_))));
 
     conn1.dispatch("TYPING_START", 2).await;
     let e = next_shard(&mut events).await;
-    assert!(matches!((e.shard, e.event), (1, Event::Dispatch(d)) if d.seq == 2));
+    assert!(matches!((e.shard, e.event), (1, GatewayEvent::Dispatch(d)) if d.seq == 2));
 
     // サーバーに向けたコマンドは、そのサーバーのシャードに ETF で届く
     let update = UpdateVoiceState {

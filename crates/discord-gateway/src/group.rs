@@ -15,7 +15,7 @@ use discord_model::{GuildId, RequestGuildMembers, RequestSoundboardSounds, Updat
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::channel::{self, EventSender, ShardEvents};
-use crate::command::{Command, GatewayHandle, HandleError, Stopper, UpdateVoiceState};
+use crate::command::{Command, GatewayHandle, GatewayHandleError, Stopper, UpdateVoiceState};
 use crate::config::GatewayConfig;
 use crate::error::Error;
 use crate::shard::{IdentifyLimiter, ShardError, ShardId, shard_for};
@@ -240,9 +240,10 @@ impl ShardGroupHandle {
         self.shard(self.shard_for(guild_id))
     }
 
-    fn route(&self, guild_id: GuildId) -> Result<&GatewayHandle, HandleError> {
+    fn route(&self, guild_id: GuildId) -> Result<&GatewayHandle, GatewayHandleError> {
         let id = self.shard_for(guild_id);
-        self.shard(id).ok_or(HandleError::ShardNotRunning(id))
+        self.shard(id)
+            .ok_or(GatewayHandleError::ShardNotRunning(id))
     }
 
     /// コマンドを、送るべきシャードに送る。
@@ -251,10 +252,11 @@ impl ShardGroupHandle {
     /// - Request Soundboard Sounds: サーバーをシャードごとに分けて、それぞれへ。
     /// - Update Presence: すべてのシャードへ (プレゼンスはシャードごと)。
     ///
-    /// 送り先のシャードを動かしていなければ [`HandleError::ShardNotRunning`] (何も送らない)。
+    /// 送り先のシャードを動かしていなければ [`GatewayHandleError::ShardNotRunning`]
+    /// (何も送らない)。
     /// すべてのシャードへ送るものは、止まっているシャードがあっても残りには送り、
-    /// 最初に失敗したシャードのエラー ([`HandleError::Closed`]) を返す。
-    pub async fn send(&self, command: Command) -> Result<(), HandleError> {
+    /// 最初に失敗したシャードのエラー ([`GatewayHandleError::Closed`]) を返す。
+    pub async fn send(&self, command: Command) -> Result<(), GatewayHandleError> {
         match command {
             Command::UpdatePresence(presence) => self.update_presence(presence).await,
             Command::UpdateVoiceState(update) => self.update_voice_state(update).await,
@@ -274,7 +276,7 @@ impl ShardGroupHandle {
                 }
                 // 先にすべての送り先を確かめる (途中まで送ってから失敗しない)
                 if let Some(&id) = by_shard.keys().find(|&&id| self.shard(id).is_none()) {
-                    return Err(HandleError::ShardNotRunning(id));
+                    return Err(GatewayHandleError::ShardNotRunning(id));
                 }
                 for (id, guild_ids) in by_shard {
                     let command =
@@ -289,8 +291,11 @@ impl ShardGroupHandle {
     /// すべてのシャードのプレゼンスを変える。
     ///
     /// 止まっているシャードがあっても残りには送り、最初に失敗したシャードのエラー
-    /// ([`HandleError::Closed`]) を返す。
-    pub async fn update_presence(&self, presence: UpdatePresence) -> Result<(), HandleError> {
+    /// ([`GatewayHandleError::Closed`]) を返す。
+    pub async fn update_presence(
+        &self,
+        presence: UpdatePresence,
+    ) -> Result<(), GatewayHandleError> {
         let mut result = Ok(());
         for (_, shard) in self.iter() {
             let sent = shard.update_presence(presence.clone()).await;
@@ -302,7 +307,10 @@ impl ShardGroupHandle {
     }
 
     /// VC への参加・移動・退出。サーバーのシャードに送る。
-    pub async fn update_voice_state(&self, update: UpdateVoiceState) -> Result<(), HandleError> {
+    pub async fn update_voice_state(
+        &self,
+        update: UpdateVoiceState,
+    ) -> Result<(), GatewayHandleError> {
         self.route(update.guild_id)?
             .update_voice_state(update)
             .await
@@ -312,7 +320,7 @@ impl ShardGroupHandle {
     pub async fn request_guild_members(
         &self,
         request: RequestGuildMembers,
-    ) -> Result<(), HandleError> {
+    ) -> Result<(), GatewayHandleError> {
         self.route(request.guild_id)?
             .request_guild_members(request)
             .await

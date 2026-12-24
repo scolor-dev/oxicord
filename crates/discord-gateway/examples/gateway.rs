@@ -19,7 +19,7 @@
 
 use std::time::Duration;
 
-use discord_gateway::{Compression, Encoding, Event, Gateway, GatewayConfig, Intents};
+use discord_gateway::{Compression, Encoding, Gateway, GatewayConfig, GatewayEvent, Intents};
 
 /// `GATEWAY_COMPRESS` を読む。なければ圧縮しない。
 fn compression_from_env() -> Result<Compression, Box<dyn std::error::Error>> {
@@ -66,13 +66,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let watch = async {
         while let Some(event) = events.recv().await {
             match event {
-                Event::Ready(ready) => println!(
+                GatewayEvent::Ready(ready) => println!(
                     "ready: {} (app {}) guilds={}",
                     ready.user.display_name(),
                     ready.application.id,
                     ready.guilds.len()
                 ),
-                Event::Dispatch(d) => {
+                GatewayEvent::Dispatch(d) => {
                     // ETF でも JSON に直してあり、型にできる
                     let typed = match d.event() {
                         Ok(_) => "typed",

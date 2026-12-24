@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use discord_gateway::{GatewayHandle, HandleError};
+use discord_gateway::{GatewayHandle, GatewayHandleError};
 use discord_model::{
     ChannelId, DispatchEvent, GatewayVoiceStateUpdate, GuildId, Token, UserId, VoiceServerUpdate,
     VoiceState,
@@ -32,7 +32,7 @@ pub(crate) const JOIN_TIMEOUT: Duration = Duration::from_secs(10);
 pub enum JoinError {
     /// メインの Gateway が止まっている。
     #[error("the gateway is not running")]
-    Gateway(#[source] HandleError),
+    Gateway(#[source] GatewayHandleError),
     /// Discord から音声サーバーの割り当て (`VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE`) が
     /// 届かなかった (チャンネルに入る権限がない、チャンネルが満員など)。
     #[error("timed out waiting for Discord to assign a voice server")]
@@ -255,7 +255,7 @@ impl VoiceRouter {
         &self,
         gateway: &GatewayHandle,
         guild_id: GuildId,
-    ) -> Result<(), HandleError> {
+    ) -> Result<(), GatewayHandleError> {
         if let Some(g) = self.lock().remove(&guild_id)
             && let Some(handle) = g.handle
         {
