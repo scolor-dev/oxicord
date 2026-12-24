@@ -108,7 +108,7 @@ pub use sticker::{
     CreateSticker, EditSticker, Sticker, StickerFormatType, StickerPack, StickerPacks, StickerType,
 };
 pub use timestamp::Timestamp;
-pub use token::Token;
+pub use token::{Token, VoiceToken};
 pub use user::{
     AvatarDecorationData, Collectibles, EditCurrentUser, Nameplate, NameplatePalette, PremiumType,
     PrimaryGuild, User, UserFlags,

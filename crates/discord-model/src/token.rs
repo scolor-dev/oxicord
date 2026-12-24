@@ -1,4 +1,4 @@
-//! bot のトークン (整え方と伏せ字)。
+//! bot のトークン・音声サーバーのトークン (整え方と伏せ字)。
 
 use std::fmt;
 
@@ -67,6 +67,13 @@ impl From<String> for Token {
     }
 }
 
+secret_string! {
+    /// 音声サーバーに接続するためのトークン (`VOICE_SERVER_UPDATE` の `token`)。
+    ///
+    /// bot のトークン ([`Token`]) とは別物で、手を加えずにそのまま持つ。Debug は伏せ字にする。
+    pub struct VoiceToken;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,6 +96,13 @@ mod tests {
         let token: Token = serde_json::from_str(r#""Bot secret-token""#).unwrap();
         assert_eq!(token.expose(), "secret-token");
         assert_eq!(serde_json::to_string(&token).unwrap(), r#""secret-token""#);
+    }
+
+    #[test]
+    fn keeps_voice_token_as_is_and_hides_it() {
+        let token: VoiceToken = serde_json::from_str(r#""Bot abc""#).unwrap();
+        assert_eq!(token.expose(), "Bot abc");
+        assert_eq!(format!("{token:?}"), "VoiceToken(<redacted>)");
     }
 
     #[test]

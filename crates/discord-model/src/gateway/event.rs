@@ -3,8 +3,6 @@
 //! 中身が REST の型そのもの (`CHANNEL_CREATE` の [`Channel`] など) のイベントは、
 //! その型を使う。どのイベントがどの型かは [`DispatchEvent`](crate::DispatchEvent) を見る。
 
-use std::fmt;
-
 use serde::de::{self, Deserializer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -13,7 +11,7 @@ use crate::{
     Application, ApplicationId, Channel, ChannelId, Emoji, Guild, GuildId, IntegrationId,
     InviteTargetType, Member, MessageId, Nullable, PartialEmoji, Presence, ReactionType, Role,
     RoleId, ScheduledEventId, SoundboardSound, SoundboardSoundId, Sticker, ThreadMember, Timestamp,
-    User, UserId,
+    User, UserId, VoiceToken,
 };
 
 /// 中身がまだ届いていない (または障害で使えない) サーバー。
@@ -402,25 +400,15 @@ int_enum! {
 
 /// `VOICE_SERVER_UPDATE`。VC に参加したときと、ボイスサーバーが変わったときに届く。
 ///
-/// `token` は VC の接続に使う秘密の値なので、Debug には出さない。
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// `token` は VC の接続に使う秘密の値なので、Debug では伏せ字になる ([`VoiceToken`])。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceServerUpdate {
     /// VC の接続に使うトークン。
-    pub token: String,
+    pub token: VoiceToken,
     pub guild_id: GuildId,
     /// ボイスサーバーのホスト。`None` なら、いまのサーバーがなくなって割り当て直している
     /// (切断して、次の `VOICE_SERVER_UPDATE` を待つ)。
     pub endpoint: Option<String>,
-}
-
-impl fmt::Debug for VoiceServerUpdate {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("VoiceServerUpdate")
-            .field("token", &"<redacted>")
-            .field("guild_id", &self.guild_id)
-            .field("endpoint", &self.endpoint)
-            .finish()
-    }
 }
 
 /// `WEBHOOKS_UPDATE`。チャンネルの Webhook が作られた・変わった・消された。

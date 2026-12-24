@@ -3,7 +3,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use discord_model::{ChannelId, GuildId, Token, UserId};
+use discord_model::{ChannelId, GuildId, UserId, VoiceToken};
 
 /// VC に接続するための情報。
 ///
@@ -19,7 +19,8 @@ pub struct VoiceConfig {
     pub(crate) timings: Timings,
 }
 
-// トークン (`server` の中) と `session_id` をログに出さないよう Debug を手書きする
+// `session_id` をログに出さないよう Debug を手書きする (`server` の中のトークンは
+// [`VoiceToken`] の Debug が伏せる)
 impl fmt::Debug for VoiceConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("VoiceConfig")
@@ -57,27 +58,18 @@ impl VoiceConfig {
 }
 
 /// 音声サーバーの接続先 (`VOICE_SERVER_UPDATE` の `endpoint` と `token`)。
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoiceServer {
     /// ホスト (`xxx.discord.media:443` など)。`ws://` / `wss://` から書いてもよい (テスト用)。
     pub endpoint: String,
     /// 音声サーバーに接続するためのトークン (`VOICE_SERVER_UPDATE` の `token`)。
-    pub token: Token,
-}
-
-// トークンをログに出さないよう Debug を手書きする
-impl fmt::Debug for VoiceServer {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("VoiceServer")
-            .field("endpoint", &self.endpoint)
-            .finish_non_exhaustive()
-    }
+    pub token: VoiceToken,
 }
 
 impl VoiceServer {
     /// `VOICE_SERVER_UPDATE` の `endpoint` と `token` から作る。
     #[must_use]
-    pub fn new(endpoint: impl Into<String>, token: impl Into<Token>) -> Self {
+    pub fn new(endpoint: impl Into<String>, token: impl Into<VoiceToken>) -> Self {
         Self {
             endpoint: endpoint.into(),
             token: token.into(),
@@ -154,6 +146,7 @@ mod tests {
             s,
         );
         let debug = format!("{c:?}");
+        assert!(debug.contains("VoiceToken(<redacted>)"), "{debug}");
         assert!(!debug.contains("secret-token"));
         assert!(!debug.contains("sess"));
     }

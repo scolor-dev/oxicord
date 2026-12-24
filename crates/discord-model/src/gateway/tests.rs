@@ -480,7 +480,7 @@ fn decodes_documented_voice_server_update() {
     let DispatchEvent::VoiceServerUpdate(update) = e else {
         panic!("{e:?}")
     };
-    assert_eq!(update.token, "my_token");
+    assert_eq!(update.token.expose(), "my_token");
     assert_eq!(
         update.endpoint.as_deref(),
         Some("sweetwater-12345.discord.media:2048")

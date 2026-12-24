@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use discord_gateway::{GatewayHandle, GatewayHandleError};
 use discord_model::{
-    ChannelId, DispatchEvent, GatewayVoiceStateUpdate, GuildId, Token, UserId, VoiceServerUpdate,
-    VoiceState,
+    ChannelId, DispatchEvent, GatewayVoiceStateUpdate, GuildId, UserId, VoiceServerUpdate,
+    VoiceState, VoiceToken,
 };
 use discord_voice::{Voice, VoiceConfig, VoiceHandle, VoiceServer};
 use tokio::sync::{oneshot, watch};
@@ -48,7 +48,7 @@ struct GuildVoice {
     channel_id: Option<ChannelId>,
     session_id: Option<String>,
     /// `VOICE_SERVER_UPDATE` の `endpoint` (`None` なら割り当て直し中) と `token`。
-    server: Option<(Option<String>, Token)>,
+    server: Option<(Option<String>, VoiceToken)>,
     /// 参加を待っている `join`。
     waiter: Option<oneshot::Sender<(String, VoiceServer)>>,
     /// 接続している VC。
@@ -159,7 +159,7 @@ impl VoiceRouter {
     fn on_voice_server(&self, update: &VoiceServerUpdate) -> Option<Notify> {
         let mut guilds = self.lock();
         let g = guilds.get_mut(&update.guild_id)?;
-        let token = Token::new(&update.token);
+        let token = update.token.clone();
         g.server = Some((update.endpoint.clone(), token.clone()));
         if g.waiter.is_some() {
             g.try_complete();
@@ -292,7 +292,7 @@ impl VoiceRouter {
             return false;
         };
         g.session_id = Some(session_id.to_owned());
-        g.server = Some((Some(endpoint.to_owned()), Token::new(token)));
+        g.server = Some((Some(endpoint.to_owned()), VoiceToken::new(token)));
         g.try_complete();
         g.waiter.is_none()
     }
