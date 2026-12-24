@@ -121,12 +121,6 @@ impl From<String> for BearerToken {
     }
 }
 
-impl From<&crate::AccessToken> for BearerToken {
-    fn from(token: &crate::AccessToken) -> Self {
-        token.access_token.clone()
-    }
-}
-
 secret_string! {
     /// ボイスサーバーに接続するためのトークン (`VOICE_SERVER_UPDATE` の `token`)。
     ///

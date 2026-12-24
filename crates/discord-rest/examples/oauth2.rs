@@ -31,7 +31,7 @@
 //! トークンと秘密は表示しない (スコープと期限だけを出す)。
 
 use discord_model::{AccessToken, ApplicationId, OAuth2Scope};
-use discord_rest::endpoints::{CreateOauth2Token, GetMyUser, RevokeOauth2Token, TokenTypeHint};
+use discord_rest::endpoints::{CreateOauth2Token, GetMyUser, RevokeOauth2Token};
 use discord_rest::oauth2::{AuthorizationUrl, OAuth2Client, Prompt};
 use discord_rest::{Bearer, Rest};
 
@@ -112,16 +112,19 @@ async fn exchange(code: &str) -> Result<()> {
 
     if let Some(refresh) = &token.refresh_token {
         let refreshed = rest
-            .send(&CreateOauth2Token::refresh_token(client.clone(), refresh))
+            .send(&CreateOauth2Token::refresh_token(
+                client.clone(),
+                refresh.clone(),
+            ))
             .await?;
         print!("refreshed: ");
         show(&refreshed);
         if revoke {
             // その認可のトークンはすべて無効になる
-            rest.send(
-                &RevokeOauth2Token::new(client, &refreshed.access_token)
-                    .token_type_hint(TokenTypeHint::AccessToken),
-            )
+            rest.send(&RevokeOauth2Token::access_token(
+                client,
+                refreshed.access_token.clone(),
+            ))
             .await?;
             println!("revoked");
         }

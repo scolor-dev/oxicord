@@ -2,11 +2,10 @@
 
 use std::fmt;
 
-use discord_model::{ApplicationId, BearerToken};
+use discord_model::{ApplicationId, BearerToken, ClientSecret};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::oauth2::Secret;
 use crate::{Body, FromResponse, Route};
 
 /// 1 つのエンドポイント。
@@ -61,7 +60,7 @@ pub enum Auth<'a> {
         /// アプリの ID。
         client_id: ApplicationId,
         /// クライアントの秘密。
-        client_secret: &'a Secret,
+        client_secret: &'a ClientSecret,
     },
 }
 
@@ -296,7 +295,7 @@ mod tests {
         let token = BearerToken::new("Bearer secret");
         assert_eq!(token.expose(), "secret");
         assert!(!format!("{token:?} {:?}", Auth::Bearer(&token)).contains("secret"));
-        let secret = Secret::new("client-secret");
+        let secret = ClientSecret::new("client-secret");
         let basic = Auth::Basic {
             client_id: ApplicationId::new(1),
             client_secret: &secret,

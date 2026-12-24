@@ -118,9 +118,38 @@ secret_string! {
     pub struct IdToken;
 }
 
+/// トークンの応答から、そのアクセストークンで呼ぶエンドポイントにそのまま渡せるようにする。
+impl From<&AccessToken> for BearerToken {
+    fn from(token: &AccessToken) -> Self {
+        token.access_token.clone()
+    }
+}
+
 secret_string! {
     /// `OAuth2` のクライアントの秘密 (`client_secret`)。
     pub struct ClientSecret;
+}
+
+impl From<&String> for ClientSecret {
+    fn from(value: &String) -> Self {
+        Self::new(value.as_str())
+    }
+}
+
+impl From<&ClientSecret> for ClientSecret {
+    fn from(secret: &ClientSecret) -> Self {
+        secret.clone()
+    }
+}
+
+secret_string! {
+    /// `OAuth2` の認可コード (戻り先に付いてくる `code`。トークンと交換する)。
+    pub struct AuthorizationCode;
+}
+
+secret_string! {
+    /// PKCE (RFC 7636) の `code_verifier`。
+    pub struct CodeVerifier;
 }
 
 secret_string! {
@@ -304,6 +333,21 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&body).unwrap()["external_auth_type"],
             "OIDC"
+        );
+    }
+
+    #[test]
+    fn hides_oauth2_secrets() {
+        let shown = format!(
+            "{:?} {:?} {:?}",
+            ClientSecret::new("secret-client"),
+            AuthorizationCode::new("secret-code"),
+            CodeVerifier::new("secret-verifier"),
+        );
+        assert!(!shown.contains("secret-"), "{shown}");
+        assert_eq!(
+            serde_json::to_string(&AuthorizationCode::new("c")).unwrap(),
+            r#""c""#
         );
     }
 }

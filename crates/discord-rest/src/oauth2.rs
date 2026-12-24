@@ -5,7 +5,7 @@
 //!   認可コードの流れ・implicit grant・bot を入れる流れ・Webhook の流れと、PKCE ([`Pkce`])。
 //! - 戻り先 (`redirect_uri`) に付いてきたものを読み、`state` と `iss` を確かめる
 //!   ([`AuthorizationRedirect`])。
-//! - アプリがクライアントとして名乗るための情報 ([`OAuth2Client`]) と、秘密の文字列 ([`Secret`])。
+//! - アプリがクライアントとして名乗るための情報 ([`OAuth2Client`])。
 //!
 //! # 責務でないもの
 //! - トークンの URL を呼ぶこと (エンドポイントの [`crate::endpoints::CreateOauth2Token`] と
@@ -42,13 +42,15 @@
 //! # 動き
 //! - 認可の URL の値は、英数字と `-_.~` 以外を `%XX` にする (スコープの区切りの空白は `%20`)。
 //!   項目は公式ドキュメントの例と同じ順に並べる。
-//! - [`Secret`] は Debug で伏せ字にし、Display を持たない。中身は [`Secret::expose`] でだけ取り出す。
+//! - 秘密の文字列は discord-model の型で持つ (クライアントの秘密は [`ClientSecret`]、認可コードは
+//!   [`AuthorizationCode`]、PKCE の `code_verifier` は [`CodeVerifier`])。どれも Debug で伏せ字にし、
+//!   Display を持たない。中身は `expose` でだけ取り出す。前後の空白は、受け取るときに取り除く。
 
 use std::fmt;
 
 use discord_model::{
-    AccessToken, ApplicationId, ApplicationIntegrationType, BearerToken, GuildId, OAuth2Scope,
-    Permissions, RefreshToken,
+    AccessToken, ApplicationId, ApplicationIntegrationType, AuthorizationCode, BearerToken,
+    ClientSecret, CodeVerifier, GuildId, OAuth2Scope, Permissions,
 };
 use sha2::{Digest, Sha256};
 
@@ -59,71 +61,6 @@ pub const AUTHORIZE_URL: &str = "https://discord.com/oauth2/authorize";
 
 /// 戻り先の `iss` (RFC 9207)。Discord が認可したことを表す。
 pub const ISSUER: &str = "https://discord.com";
-
-/// 秘密の文字列 (クライアントの秘密・認可コード・アクセストークン・リフレッシュトークン・
-/// PKCE の `code_verifier`)。
-///
-/// Debug は伏せ字にし、Display は実装しない。送るときだけ [`Secret::expose`] で取り出す。
-#[derive(Clone, PartialEq, Eq)]
-pub struct Secret(String);
-
-impl Secret {
-    /// 前後の空白を取り除いて持つ (環境変数やファイルの末尾の改行など)。
-    #[must_use]
-    pub fn new(raw: &str) -> Self {
-        Self(raw.trim().to_owned())
-    }
-
-    /// 中身。送信するときだけ使い、ログには出さない。
-    #[must_use]
-    pub fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Debug for Secret {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Secret(<redacted>)")
-    }
-}
-
-impl From<&str> for Secret {
-    fn from(raw: &str) -> Self {
-        Self::new(raw)
-    }
-}
-
-impl From<String> for Secret {
-    fn from(raw: String) -> Self {
-        Self::new(&raw)
-    }
-}
-
-impl From<&String> for Secret {
-    fn from(raw: &String) -> Self {
-        Self::new(raw)
-    }
-}
-
-impl From<&Secret> for Secret {
-    fn from(secret: &Secret) -> Self {
-        secret.clone()
-    }
-}
-
-/// トークンの応答の `refresh_token` を、作り直しや無効にするときにそのまま渡せるようにする。
-impl From<&RefreshToken> for Secret {
-    fn from(token: &RefreshToken) -> Self {
-        Self::new(token.expose())
-    }
-}
-
-/// トークンの応答の `access_token` を、無効にするときにそのまま渡せるようにする。
-impl From<&BearerToken> for Secret {
-    fn from(token: &BearerToken) -> Self {
-        Self::new(token.expose())
-    }
-}
 
 /// アプリがクライアントとして名乗るための情報 (トークンの URL で使う)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,9 +76,9 @@ pub struct OAuth2Client {
 #[non_exhaustive]
 pub enum ClientCredential {
     /// `client_secret_basic`: HTTP の Basic 認証で送る (公式ドキュメントの例の形)。
-    Basic(Secret),
+    Basic(ClientSecret),
     /// `client_secret_post`: 本文に `client_id` と `client_secret` を入れて送る。
-    Post(Secret),
+    Post(ClientSecret),
     /// `none`: 秘密を送らず、本文に `client_id` だけを入れる。認可コードの交換は
     /// PKCE の `code_verifier` があるときだけ、リフレッシュは公開クライアントのアプリだけが使える。
     /// client credentials grant には使えない。
@@ -150,20 +87,27 @@ pub enum ClientCredential {
 
 impl OAuth2Client {
     /// 秘密を HTTP の Basic 認証で送るクライアント (ふつうはこれ)。
+    ///
+    /// 秘密の前後の空白は取り除く (環境変数やファイルの末尾の改行など)。
     #[must_use]
-    pub fn new(client_id: ApplicationId, client_secret: impl Into<Secret>) -> Self {
+    pub fn new(client_id: ApplicationId, client_secret: impl Into<ClientSecret>) -> Self {
         Self {
             client_id,
-            credential: ClientCredential::Basic(client_secret.into()),
+            credential: ClientCredential::Basic(trimmed(client_secret.into())),
         }
     }
 
     /// 秘密を本文に入れて送るクライアント (`client_secret_post`)。
+    ///
+    /// 秘密の前後の空白は取り除く。
     #[must_use]
-    pub fn with_secret_in_body(client_id: ApplicationId, client_secret: impl Into<Secret>) -> Self {
+    pub fn with_secret_in_body(
+        client_id: ApplicationId,
+        client_secret: impl Into<ClientSecret>,
+    ) -> Self {
         Self {
             client_id,
-            credential: ClientCredential::Post(client_secret.into()),
+            credential: ClientCredential::Post(trimmed(client_secret.into())),
         }
     }
 
@@ -177,10 +121,20 @@ impl OAuth2Client {
     }
 }
 
+/// 前後の空白を取り除いた秘密。
+fn trimmed(secret: ClientSecret) -> ClientSecret {
+    let raw = secret.expose();
+    if raw.trim().len() == raw.len() {
+        secret
+    } else {
+        ClientSecret::new(raw.trim())
+    }
+}
+
 /// `Authorization: Basic` の値。RFC 6749 の 2.3.1 のとおり、ID と秘密は
 /// `application/x-www-form-urlencoded` の形にしてから `:` で繋ぐ
 /// (Discord の ID と秘密は英数字と `-_` なので、そのままの形と同じになる)。
-pub(crate) fn basic_credentials(client_id: ApplicationId, client_secret: &Secret) -> String {
+pub(crate) fn basic_credentials(client_id: ApplicationId, client_secret: &ClientSecret) -> String {
     let raw = format!(
         "{}:{}",
         percent_encode(&client_id.to_string()),
@@ -440,7 +394,7 @@ impl fmt::Display for AuthorizationUrl {
 /// 秘密を持たないクライアント ([`OAuth2Client::public`]) は、これがないと交換できない。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pkce {
-    verifier: Secret,
+    verifier: CodeVerifier,
     challenge: String,
 }
 
@@ -454,7 +408,11 @@ const VERIFIER_MAX_LEN: usize = 128;
 #[non_exhaustive]
 pub enum PkceError {
     /// `code_verifier` が 43〜128 文字の `A-Z a-z 0-9 - . _ ~` でない。
-    #[error("code_verifier must be 43-128 characters of A-Z, a-z, 0-9, '-', '.', '_' or '~'")]
+    #[error(
+        "code_verifier must be {}-{} characters of A-Z, a-z, 0-9, '-', '.', '_' or '~'",
+        VERIFIER_MIN_LEN,
+        VERIFIER_MAX_LEN
+    )]
     InvalidVerifier,
     /// OS から乱数を得られなかった。
     #[error("failed to get random bytes for code_verifier")]
@@ -470,8 +428,11 @@ impl Pkce {
     }
 
     /// 前に作った `code_verifier` から作り直す (認可の URL を出したときに保存したもの)。
-    pub fn from_verifier(verifier: impl Into<Secret>) -> Result<Self, PkceError> {
+    ///
+    /// 前後の空白は取り除く (保存したファイルの末尾の改行など)。
+    pub fn from_verifier(verifier: impl Into<CodeVerifier>) -> Result<Self, PkceError> {
         let verifier = verifier.into();
+        let verifier = CodeVerifier::new(verifier.expose().trim());
         let v = verifier.expose();
         let valid = (VERIFIER_MIN_LEN..=VERIFIER_MAX_LEN).contains(&v.len())
             && v.bytes()
@@ -488,7 +449,7 @@ impl Pkce {
 
     /// `code_verifier` (交換するときに送る。秘密)。
     #[must_use]
-    pub fn verifier(&self) -> &Secret {
+    pub fn verifier(&self) -> &CodeVerifier {
         &self.verifier
     }
 
@@ -506,7 +467,7 @@ impl Pkce {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AuthorizationRedirect {
     /// 認可コード (認可コードの流れ)。
-    pub code: Option<Secret>,
+    pub code: Option<AuthorizationCode>,
     /// アクセストークン (implicit grant)。
     pub token: Option<AccessToken>,
     /// 認可の URL に付けた `state` (そのまま返ってくる)。
@@ -570,7 +531,7 @@ impl AuthorizationRedirect {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
             let value = percent_decode(value);
             match percent_decode(key).as_str() {
-                "code" => out.code = Some(Secret::new(&value)),
+                "code" => out.code = Some(AuthorizationCode::new(value.trim())),
                 "state" => out.state = Some(value),
                 "iss" => out.iss = Some(value),
                 "guild_id" => out.guild_id = value.parse::<u64>().ok().map(GuildId::new),
@@ -626,7 +587,7 @@ impl AuthorizationRedirect {
     }
 
     /// 確かめてから ([`AuthorizationRedirect::verify`])、認可コードを返す。
-    pub fn code(&self, expected_state: &str) -> Result<&Secret, RedirectError> {
+    pub fn code(&self, expected_state: &str) -> Result<&AuthorizationCode, RedirectError> {
         self.verify(Some(expected_state))?;
         self.code.as_ref().ok_or(RedirectError::Missing)
     }

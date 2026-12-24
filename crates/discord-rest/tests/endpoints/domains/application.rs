@@ -172,7 +172,10 @@ fn oauth2(r: &mut Registry) {
         )
     });
     r.docs_only("POST /oauth2/token/revoke", DocsAuth::Client, || {
-        RevokeOauth2Token::new(OAuth2Client::new(ApplicationId::new(1), "secret"), "token")
+        RevokeOauth2Token::refresh_token(
+            OAuth2Client::new(ApplicationId::new(1), "secret"),
+            "token",
+        )
     });
 }
 

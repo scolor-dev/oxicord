@@ -220,7 +220,7 @@ pub use lobbies::{
 };
 pub use oauth2::{
     CreateOauth2Token, GetMyOauth2Application, GetMyOauth2Authorization, GetOpenidConnectUserinfo,
-    GetPublicKeys, RevokeOauth2Token, TokenGrant, TokenTypeHint,
+    GetPublicKeys, RevocableToken, RevokeOauth2Token, TokenGrant, TokenTypeHint,
 };
 pub use partner_sdk::{
     BotPartnerSdkToken, BotPartnerSdkUnmergeProvisionalAccount, PartnerSdkToken,

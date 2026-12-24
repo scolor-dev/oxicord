@@ -155,14 +155,13 @@ async fn revokes_tokens() {
     // 本文が空でも JSON でも読み捨てる
     let server = Server::start(vec![reply("200 OK", "{}"), reply("200 OK", "")]).await;
     let rest = oauth_rest(&server.base);
-    let revoke = RevokeOauth2Token::new(client(), REFRESH);
-    send(
-        &rest,
-        &revoke.clone().token_type_hint(TokenTypeHint::RefreshToken),
-    )
-    .await
-    .unwrap();
-    send(&rest, &revoke).await.unwrap();
+    send(&rest, &RevokeOauth2Token::refresh_token(client(), REFRESH))
+        .await
+        .unwrap();
+    let mut access = RevokeOauth2Token::access_token(client(), REFRESH);
+    assert_eq!(access.token_type_hint, Some(TokenTypeHint::AccessToken));
+    access.token_type_hint = None;
+    send(&rest, &access).await.unwrap();
 
     let requests = server.requests_with_bodies().await;
     form_head(&requests[0].0, "/oauth2/token/revoke");
@@ -245,7 +244,7 @@ async fn reports_oauth2_errors_without_secrets() {
     let exchange = CreateOauth2Token::authorization_code(client(), CODE, "https://a.example")
         .code_verifier(&Pkce::from_verifier("v".repeat(43)).unwrap());
     let invalid_grant = send(&rest, &exchange).await.unwrap_err();
-    let revoke = RevokeOauth2Token::new(client(), REFRESH);
+    let revoke = RevokeOauth2Token::refresh_token(client(), REFRESH);
     let invalid_client = send(&rest, &revoke).await.unwrap_err();
     server.requests().await;
     // 通信エラー (サーバーは閉じた)

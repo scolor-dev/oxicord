@@ -239,7 +239,7 @@ fn encodes_base64_and_basic_credentials() {
     assert_eq!(
         basic_credentials(
             ApplicationId::new(332_269_999_912_132_097),
-            &Secret::new("937it3ow87i4ery69876wqire")
+            &ClientSecret::new("937it3ow87i4ery69876wqire")
         ),
         "Basic MzMyMjY5OTk5OTEyMTMyMDk3OjkzN2l0M293ODdpNGVyeTY5ODc2d3FpcmU="
     );
@@ -247,10 +247,39 @@ fn encodes_base64_and_basic_credentials() {
 
 #[test]
 fn hides_secrets() {
-    let secret = Secret::new(" client-secret\n");
-    assert_eq!(secret.expose(), "client-secret");
+    let secret = ClientSecret::new(" client-secret\n");
     let client = OAuth2Client::new(CLIENT_ID, secret.clone());
     let post = OAuth2Client::with_secret_in_body(CLIENT_ID, &secret);
     let shown = format!("{secret:?} {client:?} {post:?}");
     assert!(!shown.contains("client-secret"), "{shown}");
+    // クライアントは前後の空白を取り除いて持つ
+    for credential in [client.credential, post.credential] {
+        let (ClientCredential::Basic(secret) | ClientCredential::Post(secret)) = credential else {
+            panic!("no secret");
+        };
+        assert_eq!(secret.expose(), "client-secret");
+    }
+}
+
+#[test]
+fn trims_the_verifier() {
+    let verifier = "abcdefghijklmnopqrstuvwxyz-._~ABCDEFGHIJKLMNOPQ";
+    let pkce = Pkce::from_verifier(format!(" {verifier}\n")).unwrap();
+    assert_eq!(pkce.verifier().expose(), verifier);
+    assert_eq!(pkce, Pkce::from_verifier(verifier).unwrap());
+}
+
+#[test]
+fn trims_the_code_in_redirects_and_exchanges() {
+    let redirect = AuthorizationRedirect::parse("code=%20abc%0A&state=s");
+    assert_eq!(redirect.code("s").unwrap().expose(), "abc");
+    let exchange = crate::endpoints::CreateOauth2Token::authorization_code(
+        OAuth2Client::public(CLIENT_ID),
+        " abc\n",
+        "https://a.example",
+    );
+    let crate::endpoints::TokenGrant::AuthorizationCode { code, .. } = &exchange.grant else {
+        panic!("not an authorization code grant");
+    };
+    assert_eq!(code.expose(), "abc");
 }

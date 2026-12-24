@@ -1,11 +1,12 @@
 //! `OAuth2` (認可の情報・トークンの URL・`OpenID` Connect)。
 
 use discord_model::{
-    AccessToken, Application, CurrentAuthorization, OAuth2Keys, OAuth2Scope, OpenIdUserInfo,
+    AccessToken, Application, AuthorizationCode, BearerToken, CodeVerifier, CurrentAuthorization,
+    OAuth2Keys, OAuth2Scope, OpenIdUserInfo, RefreshToken,
 };
 use serde::de::IgnoredAny;
 
-use crate::oauth2::{ClientCredential, OAuth2Client, Pkce, Secret};
+use crate::oauth2::{ClientCredential, OAuth2Client, Pkce};
 use crate::route::route;
 use crate::{Auth, Body, Request, Route, UrlEncoded};
 
@@ -81,7 +82,7 @@ impl Request for GetOpenidConnectUserinfo {
 ///     .await?;
 /// if let Some(refresh) = &token.refresh_token {
 ///     let refreshed = rest
-///         .send(&CreateOauth2Token::refresh_token(client, refresh))
+///         .send(&CreateOauth2Token::refresh_token(client, refresh.clone()))
 ///         .await?;
 /// }
 /// # Ok(()) }
@@ -98,14 +99,14 @@ pub struct CreateOauth2Token {
 pub enum TokenGrant {
     /// `authorization_code`: 戻り先に付いてきた認可コードを交換する。
     AuthorizationCode {
-        code: Secret,
+        code: AuthorizationCode,
         /// 認可の URL に付けたものと同じ戻り先。
         redirect_uri: String,
         /// PKCE の `code_verifier` (認可の URL に `code_challenge` を付けたとき)。
-        code_verifier: Option<Secret>,
+        code_verifier: Option<CodeVerifier>,
     },
     /// `refresh_token`: リフレッシュトークンで作り直す。
-    RefreshToken { refresh_token: Secret },
+    RefreshToken { refresh_token: RefreshToken },
     /// `client_credentials`: bot の持ち主 (チームのアプリならチーム) のトークンを得る。
     /// クライアントの秘密が要る。
     ClientCredentials {
@@ -132,17 +133,18 @@ impl CreateOauth2Token {
         Self { client, grant }
     }
 
-    /// 認可コードを交換する。
+    /// 認可コードを交換する。コードの前後の空白は取り除く。
     #[must_use]
     pub fn authorization_code(
         client: OAuth2Client,
-        code: impl Into<Secret>,
+        code: impl Into<AuthorizationCode>,
         redirect_uri: impl Into<String>,
     ) -> Self {
+        let code = code.into();
         Self::new(
             client,
             TokenGrant::AuthorizationCode {
-                code: code.into(),
+                code: AuthorizationCode::new(code.expose().trim()),
                 redirect_uri: redirect_uri.into(),
                 code_verifier: None,
             },
@@ -151,7 +153,7 @@ impl CreateOauth2Token {
 
     /// リフレッシュトークンで作り直す。
     #[must_use]
-    pub fn refresh_token(client: OAuth2Client, refresh_token: impl Into<Secret>) -> Self {
+    pub fn refresh_token(client: OAuth2Client, refresh_token: impl Into<RefreshToken>) -> Self {
         Self::new(
             client,
             TokenGrant::RefreshToken {
@@ -259,19 +261,61 @@ impl TokenTypeHint {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RevokeOauth2Token {
     pub client: OAuth2Client,
-    /// 無効にするトークン (アクセストークンかリフレッシュトークン)。
-    pub token: Secret,
-    /// 渡したトークンの種類 (本文の `token_type_hint`。None なら送らない)。
+    /// 無効にするトークン。
+    pub token: RevocableToken,
+    /// 渡したトークンの種類 (本文の `token_type_hint`。`None` なら送らない)。
+    /// コンストラクタが `token` に合わせて入れる。
     pub token_type_hint: Option<TokenTypeHint>,
 }
 
-impl RevokeOauth2Token {
+/// 無効にできるトークン ([`RevokeOauth2Token`])。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RevocableToken {
+    /// アクセストークン。
+    AccessToken(BearerToken),
+    /// リフレッシュトークン。
+    RefreshToken(RefreshToken),
+}
+
+impl RevocableToken {
+    /// トークンそのもの。送るときだけ使い、ログには出さない。
     #[must_use]
-    pub fn new(client: OAuth2Client, token: impl Into<Secret>) -> Self {
+    pub fn expose(&self) -> &str {
+        match self {
+            Self::AccessToken(token) => token.expose(),
+            Self::RefreshToken(token) => token.expose(),
+        }
+    }
+
+    /// 種類の手がかり (`token_type_hint`)。
+    #[must_use]
+    pub fn hint(&self) -> TokenTypeHint {
+        match self {
+            Self::AccessToken(_) => TokenTypeHint::AccessToken,
+            Self::RefreshToken(_) => TokenTypeHint::RefreshToken,
+        }
+    }
+}
+
+impl RevokeOauth2Token {
+    /// アクセストークンを無効にする (`token_type_hint=access_token`)。
+    #[must_use]
+    pub fn access_token(client: OAuth2Client, token: impl Into<BearerToken>) -> Self {
+        Self::revoke(client, RevocableToken::AccessToken(token.into()))
+    }
+
+    /// リフレッシュトークンを無効にする (`token_type_hint=refresh_token`)。
+    #[must_use]
+    pub fn refresh_token(client: OAuth2Client, token: impl Into<RefreshToken>) -> Self {
+        Self::revoke(client, RevocableToken::RefreshToken(token.into()))
+    }
+
+    fn revoke(client: OAuth2Client, token: RevocableToken) -> Self {
         Self {
             client,
-            token: token.into(),
-            token_type_hint: None,
+            token_type_hint: Some(token.hint()),
+            token,
         }
     }
 }
