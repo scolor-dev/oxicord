@@ -1,9 +1,10 @@
-//! 分野: resources (公式ドキュメントの sku.mdx と application-identity-profile.mdx の表と例)
+//! Domain: resources (the tables and examples of sku.mdx and application-identity-profile.mdx in
+//! the official docs)
 //!
-//! どちらも仕様 (`OpenAPI`) に型がないので、ドキュメントの表と例と突き合わせる。
-//! 表と例の名前には `SKU: ` / `Application Identity: ` を前に付ける (docs.rs の `PREFIXES`)。
-//! application-identity-profile.mdx のエンドポイントの節の中のものは `節: 見出し` になる
-//! (docs.rs の `SECTIONED`)。
+//! Neither has types in the `OpenAPI` spec, so they are matched against the docs tables and
+//! examples. Table and example names are prefixed with `SKU: ` / `Application Identity: `
+//! (`PREFIXES` in docs.rs). Items inside the endpoint sections of
+//! application-identity-profile.mdx are named `<section>: <heading>` (`SECTIONED` in docs.rs).
 
 use oxicord_model::{
     ApplicationIdentities, ApplicationIdentity, ApplicationIdentityProfile,
@@ -37,14 +38,14 @@ fn identity(r: &mut DocsRegistry) {
     r.object::<ApplicationIdentityProfile>(
         "Application Identity: Application Identity Profile Structure",
     );
-    // 型の欄が `?object` だけ (ゲームが自由に使うデータ)
+    // The type cell is just `?object` (data the game uses freely)
     r.sample(
         "Application Identity: Application Identity Profile Structure",
         "metadata",
         |_| Ok(json!({"any": "thing"})),
     );
     r.object::<ProfileData>("Application Identity: Profile Data Structure");
-    // 型の欄のリンクが、項目の表ではなく値の表 (Dynamic Field Types) を指している
+    // The link in the type cell points at a value table (Dynamic Field Types), not a field table
     r.sample(
         "Application Identity: Profile Data Structure",
         "dynamic",
@@ -57,7 +58,7 @@ fn identity(r: &mut DocsRegistry) {
         },
     );
     r.object::<PrimaryProfileData>("Application Identity: Primary Profile Data Structure");
-    // 型の欄の `number` (小数も受け付ける)
+    // The type cell says `number` (fractions are accepted too)
     r.sample(
         "Application Identity: Primary Profile Data Structure",
         "playtime_hours",
@@ -90,17 +91,18 @@ fn identity(r: &mut DocsRegistry) {
     ] {
         r.exclude_table(
             table,
-            "パスとクエリの値。oxicord-rest のエンドポイント (endpoints/identities.rs) が受け持つ \
-             (oxicord-rest の tests/endpoints の docs_only と src/tests/docs_only.rs が確かめる)",
+            "path and query values; covered by the oxicord-rest endpoints \
+             (endpoints/identities.rs) (checked by docs_only in tests/endpoints and \
+             src/tests/docs_only.rs of oxicord-rest)",
         );
     }
     r.exclude_table(
         "Application Identity: Update Application Identity Profile: Limits",
-        "大きさの上限の説明 (型ではない。Discord が確かめる)",
+        "a description of size limits (not a type; Discord checks them)",
     );
     r.exclude_table(
         "Application Identity: Update Application Identity Profile: Error Responses",
-        "エラーの説明 (oxicord-rest の Error::Discord で届く)",
+        "a description of errors (they arrive as Error::Discord in oxicord-rest)",
     );
 
     r.example::<ApplicationIdentityProfile>(
@@ -113,22 +115,23 @@ fn identity(r: &mut DocsRegistry) {
         r.example::<ApplicationIdentities>(title);
         r.fixup(
             fill_placeholders,
-            "例の値が `<user_id>` のような置き場所なので、ユーザーの ID を snowflake にする",
+            "the example values are placeholders like `<user_id>`, \
+             so the user IDs are set to snowflakes",
         );
     }
 }
 
-const SKU_FIXUP: &str =
-    "Sku は、例の値が null の項目と空の features を省いて書く (null と省略を区別しない)";
+const SKU_FIXUP: &str = "Sku omits the fields that are null in the example and the empty \
+     features (it does not distinguish null from omitted)";
 
-/// null の項目と空の配列を除く。
+/// Removes null fields and empty arrays.
 fn drop_empty(v: &mut Value) {
     if let Some(sku) = v.as_object_mut() {
         sku.retain(|_, v| !v.is_null() && *v != json!([]));
     }
 }
 
-/// 例の `"<user_id>"` を snowflake にする。
+/// Replaces `"<user_id>"` in the example with a snowflake.
 fn fill_placeholders(v: &mut Value) {
     for identity in v["identities"].as_array_mut().into_iter().flatten() {
         identity["user_id"] = json!("80351110224678912");

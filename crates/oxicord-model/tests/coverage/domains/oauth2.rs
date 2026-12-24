@@ -1,8 +1,8 @@
-//! 分野: oauth2 (公式ドキュメントの oauth2.mdx の表と例)
+//! Domain: oauth2 (the tables and examples of oauth2.mdx in the official docs)
 //!
-//! トークンの URL (`POST /oauth2/token`) は仕様 (`OpenAPI`) にないので、応答の型
-//! ([`AccessToken`]) をドキュメントの例と突き合わせる。表と例の名前には `OAuth2: ` を
-//! 前に付ける (docs.rs の `PREFIXES`)。
+//! The token URL (`POST /oauth2/token`) is not in the `OpenAPI` spec, so the response type
+//! ([`AccessToken`]) is matched against the docs examples. Table and example names are prefixed
+//! with `OAuth2: ` (`PREFIXES` in docs.rs).
 
 use oxicord_model::{AccessToken, CurrentAuthorization, Known, OAuth2Scope};
 use serde_json::Value;
@@ -19,20 +19,21 @@ pub fn register(r: &mut DocsRegistry) {
 fn tables(r: &mut DocsRegistry) {
     r.exclude_table(
         "OAuth2: OAuth2 URLs",
-        "URL の表。API の URL は oxicord-rest の CreateOauth2Token / RevokeOauth2Token が、\
-         認可の URL は oxicord-rest の oauth2::AuthorizationUrl が受け持つ \
-         (oxicord-rest の tests/endpoints の docs_only が、表の API の URL を確かめる)",
+        "a table of URLs. The API URLs are covered by CreateOauth2Token / RevokeOauth2Token in \
+         oxicord-rest, the authorization URL by oauth2::AuthorizationUrl in oxicord-rest \
+         (docs_only in tests/endpoints of oxicord-rest checks the table's API URLs)",
     );
     r.rows("OAuth2: OAuth2 Scopes", scopes);
     r.exclude_table(
         "OAuth2: Bot Auth Parameters",
-        "認可の URL のクエリ。oxicord-rest の oauth2::AuthorizationUrl が受け持つ \
-         (oxicord-rest の src/oauth2/tests.rs が、ドキュメントの URL の例と突き合わせる)",
+        "the authorization URL query; covered by oauth2::AuthorizationUrl in oxicord-rest \
+         (src/oauth2/tests.rs in oxicord-rest matches it against the docs URL examples)",
     );
     r.object::<CurrentAuthorization>("OAuth2: Response Structure");
 }
 
-/// スコープの表の名前 (`` `identify` `` の形) が、すべて [`OAuth2Scope`] の知っている値か。
+/// Checks that every name in the scopes table (in the form `` `identify` ``) is a known
+/// [`OAuth2Scope`] value.
 fn scopes(_: &Sampler, table: &Table) -> Vec<String> {
     let mut problems = Vec::new();
     if table.rows.is_empty() {
@@ -53,14 +54,16 @@ fn examples(r: &mut DocsRegistry) {
     r.example::<AccessToken>("OAuth2: Extended Bot Authorization Access Token Example");
     r.fixup(
         |v| {
-            // 例にない項目を、仕様の型のサンプルから足す (例にある項目はそのまま)
+            // Add fields missing from the example from the spec type's sample (fields in the
+            // example are kept)
             fill(&mut v["guild"], "GuildResponse");
             for role in v["guild"]["roles"].as_array_mut().into_iter().flatten() {
                 fill(role, "GuildRoleResponse");
-                // API v8 より前の項目 (v10 では届かない)
+                // A field from before API v8 (not sent in v10)
                 role.as_object_mut().map(|r| r.remove("permissions_new"));
             }
-            // Guild はこの 2 つが null のとき項目ごと省いて書く (null と省略を区別しない)
+            // Guild omits these two fields when they are null (it does not distinguish null from
+            // omitted)
             let guild = v["guild"].as_object_mut().expect("guild");
             for key in ["max_presences", "widget_channel_id"] {
                 if guild.get(key) == Some(&Value::Null) {
@@ -68,14 +71,15 @@ fn examples(r: &mut DocsRegistry) {
                 }
             }
         },
-        "例が古く (API v8 より前)、今のサーバーとロールに必ずある項目 (colors, nsfw_level など) が\
-         なく、v10 では届かない permissions_new がある。null の 2 項目は Guild が省いて書く",
+        "the example is old (before API v8): it lacks fields every guild and role has now (colors, \
+         nsfw_level and so on) and has permissions_new, which v10 does not send. Guild omits the \
+         two null fields",
     );
     r.example::<AccessToken>("OAuth2: Webhook Token Response Example");
     r.example::<CurrentAuthorization>("OAuth2: Example Authorization Information");
 }
 
-/// `value` にない項目を、仕様の型 `schema` のサンプルから足す。
+/// Adds the fields missing from `value` from the sample of the spec type `schema`.
 fn fill(value: &mut Value, schema: &str) {
     let Value::Object(sample) = spec::sample(spec::schema(schema), 0) else {
         return;

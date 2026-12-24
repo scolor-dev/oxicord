@@ -1,14 +1,15 @@
-//! 分野: message (メッセージ・部品・埋め込み・添付・リアクション・投票・検索など)
+//! Domain: message (messages, components, embeds, attachments, reactions, polls, search and so on)
 
 use oxicord_model::*;
 use serde::{Deserialize, Serialize};
 
 use crate::registry::Registry;
 
-/// 部品の中身の型に `type` を足したもの。
+/// A component's inner type with `type` added.
 ///
-/// 部品の `type` は [`Component`] が読み書きし、中身の型 ([`Button`] など) は持たない。
-/// 仕様の部品の型を、中身の型と `type` を合わせたものとして確かめる。
+/// A component's `type` is read and written by [`Component`]; the inner types ([`Button`] and so
+/// on) do not have it. The spec's component types are checked as the inner type combined with
+/// `type`.
 #[derive(Serialize, Deserialize)]
 struct WithType<T> {
     #[serde(rename = "type")]
@@ -18,7 +19,7 @@ struct WithType<T> {
 }
 
 pub fn register(r: &mut Registry) {
-    // メッセージ (検索の結果・返信先・転送の写しのものも)
+    // Messages (including those in search results, reply targets and forwarded snapshots)
     r.object::<Message>("MessageResponse");
     r.object::<Message>("BasicMessageResponse");
     r.object::<Message>("SearchMessageResponse");
@@ -42,7 +43,7 @@ pub fn register(r: &mut Registry) {
     r.enumeration::<BaseTheme>("MessageShareCustomUserThemeBaseTheme");
     r.object::<MessageLobbyMember>("MessageLobbyMemberResponse");
     r.object::<MessageInteraction>("MessageInteractionResponse");
-    // コマンド・部品・モーダルの interaction の情報を 1 つの型で
+    // Interaction info for commands, components and modals in one type
     r.object::<MessageInteractionMetadata>("ApplicationCommandInteractionMetadataResponse");
     r.object::<MessageInteractionMetadata>("MessageComponentInteractionMetadataResponse");
     r.object::<MessageInteractionMetadata>("ModalSubmitInteractionMetadataResponse");
@@ -51,10 +52,11 @@ pub fn register(r: &mut Registry) {
     r.object::<PinnedMessages>("PinnedMessagesResponse");
     r.exclude(
         "TypingIndicatorResponse",
-        "項目のない空の本文 (入力中の表示は返すものがない)",
+        "an empty body with no fields (the typing indicator returns nothing)",
     );
 
-    // 送る・編集する (フォーラムのスレッドの最初のメッセージ・ロビーのメッセージも同じ型)
+    // Sending and editing (the first message of a forum thread and lobby messages use the same
+    // type)
     r.object::<CreateMessage>("MessageCreateRequest");
     r.object::<CreateMessage>("BaseCreateMessageCreateRequest");
     r.object::<CreateMessage>("SDKMessageRequest");
@@ -63,13 +65,14 @@ pub fn register(r: &mut Registry) {
     r.object::<AllowedMentions>("MessageAllowedMentionsRequest");
     r.enumeration::<AllowedMentionType>("AllowedMentionTypes");
 
-    // 添付
+    // Attachments
     r.object::<Attachment>("MessageAttachmentResponse");
     r.object::<Attachment>("AttachmentResponse");
     r.object::<AttachmentRequest>("MessageAttachmentRequest");
     r.object::<ActivitiesAttachment>("ActivitiesAttachmentResponse");
 
-    // 埋め込み (受け取るものと送るものを同じ型で。画像・サムネイル・動画も同じ型)
+    // Embeds (the same type for received and sent ones; images, thumbnails and videos share a
+    // type too)
     r.object::<Embed>("MessageEmbedResponse");
     r.object::<Embed>("RichEmbed");
     r.object::<EmbedMedia>("MessageEmbedImageResponse");
@@ -88,13 +91,14 @@ pub fn register(r: &mut Registry) {
     r.object::<EmbedProvider>("MessageEmbedProviderResponse");
     r.object::<EmbedProvider>("RichEmbedProvider");
 
-    // リアクション (絵文字は PartialEmoji)
+    // Reactions (the emoji is a PartialEmoji)
     r.object::<Reaction>("MessageReactionResponse");
     r.object::<ReactionCountDetails>("MessageReactionCountDetailsResponse");
     r.object::<PartialEmoji>("MessageReactionEmojiResponse");
     r.enumeration::<ReactionType>("ReactionTypes");
 
-    // 投票 (問いと答えの中身・答えは、送るものと受け取るものを同じ型で)
+    // Polls (the question and answer media and the answers use the same type for sending and
+    // receiving)
     r.object::<Poll>("PollResponse");
     r.object::<CreatePoll>("PollCreateRequest");
     r.object::<PollAnswer>("PollAnswerResponse");
@@ -109,7 +113,7 @@ pub fn register(r: &mut Registry) {
     r.object::<PollAnswerCount>("PollResultsEntryResponse");
     r.object::<PollAnswerVoters>("PollAnswerDetailsResponse");
 
-    // 検索・一覧
+    // Search and listing
     r.object::<MessageSearchResults>("GuildSearchResponse");
     r.object::<SearchIndexNotReady>("SearchIndexNotReadyResponse");
     r.object::<ThreadList>("ThreadsResponse");
@@ -118,7 +122,7 @@ pub fn register(r: &mut Registry) {
     r.enumeration::<SearchHas>("HasOption");
     r.enumeration::<SearchEmbedType>("SearchableEmbedType");
 
-    // 部品 (メッセージ・モーダル、送るもの・受け取るものを同じ型で)
+    // Components (the same type for messages and modals, sent and received)
     r.enumeration::<ComponentType>("MessageComponentTypes");
     r.object::<WithType<ActionRow>>("ActionRowComponentForMessageRequest");
     r.object::<WithType<ActionRow>>("ActionRowComponentForModalRequest");
@@ -128,7 +132,7 @@ pub fn register(r: &mut Registry) {
     r.enumeration::<ButtonStyle>("ButtonStyleTypes");
     r.object::<PartialEmoji>("ComponentEmojiForRequest");
     r.object::<PartialEmoji>("ComponentEmojiResponse");
-    // セレクトメニュー (文字列・ユーザー・ロール・ユーザーとロール・チャンネル) を 1 つの型で
+    // Select menus (string, user, role, mentionable and channel) in one type
     r.object::<WithType<SelectMenu>>("StringSelectComponentForMessageRequest");
     r.object::<WithType<SelectMenu>>("StringSelectComponentForModalRequest");
     r.object::<WithType<SelectMenu>>("StringSelectComponentResponse");
@@ -144,7 +148,7 @@ pub fn register(r: &mut Registry) {
     r.object::<WithType<SelectMenu>>("ChannelSelectComponentForMessageRequest");
     r.object::<WithType<SelectMenu>>("ChannelSelectComponentForModalRequest");
     r.object::<WithType<SelectMenu>>("ChannelSelectComponentResponse");
-    // 選択肢 (セレクトメニュー・ラジオボタン・チェックボックスで同じ形)
+    // Options (the same shape for select menus, radio buttons and checkboxes)
     r.object::<SelectOption>("StringSelectOptionForRequest");
     r.object::<SelectOption>("StringSelectOptionResponse");
     r.object::<SelectOption>("RadioGroupOptionForRequest");
@@ -178,16 +182,16 @@ pub fn register(r: &mut Registry) {
     r.object::<WithType<Checkbox>>("CheckboxComponentForModalRequest");
     r.object::<WithType<ColorPicker>>("ColorPickerComponentForModalRequest");
     r.object::<WithType<Collapsible>>("CollapsibleComponentForMessageRequest");
-    // 仕様の受け取る形は `id` だけ (`type` もない)
+    // The spec's received shape is only `id` (no `type` either)
     r.object::<Collapsible>("CollapsibleComponentResponse");
     r.object::<CollapsibleItem>("CollapsibleItemRequest");
     r.object::<WithType<OverflowMenu>>("OverflowMenuComponentForMessageRequest");
-    // 仕様の受け取る形は `id` だけ (`type` もない)
+    // The spec's received shape is only `id` (no `type` either)
     r.object::<OverflowMenu>("OverflowMenuComponentResponse");
     r.object::<OverflowMenuGroup>("OverflowMenuGroupRequest");
     r.object::<WithType<MenuActionItem>>("MenuActionItemComponentForMessageRequest");
     r.enumeration::<MenuActionItemStyle>("MenuActionItemStyleTypes");
-    // 部品の中のメディア (送るときは url だけ)
+    // Media inside components (only url when sending)
     r.object::<UnfurledMedia>("UnfurledMediaRequest");
     r.object::<UnfurledMedia>("UnfurledMediaRequestWithAttachmentReferenceRequired");
     r.object::<UnfurledMedia>("UnfurledMediaResponse");

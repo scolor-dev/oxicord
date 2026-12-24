@@ -1,5 +1,6 @@
-//! Voice Gateway: voice-connections.mdx の表と例、opcodes-and-status-codes.mdx の Voice の表、
-//! DAVE の whitepaper (spec/dave-protocol/protocol.md) の例。
+//! Voice Gateway: the tables and examples of voice-connections.mdx, the Voice tables of
+//! opcodes-and-status-codes.mdx, and the examples of the DAVE whitepaper
+//! (spec/dave-protocol/protocol.md).
 
 use oxicord_model::{
     ClientDisconnect, ClientsConnect, DaveBinaryMessage, DaveExecuteTransition,
@@ -30,21 +31,22 @@ fn tables(r: &mut DocsRegistry) {
     r.rows("Binary Websocket Messages", binary_frame);
     r.exclude_table(
         "Payload Format",
-        "DAVE で暗号化した音声のフレームの形。oxicord-voice が使う DAVE の実装 (davey) が受け持つ",
+        "the format of DAVE-encrypted audio frames; \
+         covered by the DAVE implementation oxicord-voice uses (davey)",
     );
     r.exclude_table(
         "Voice Packet Structure",
-        "UDP の RTP の見出し (バイナリ)。oxicord-voice が受け持つ",
+        "the UDP RTP header (binary); covered by oxicord-voice",
     );
     r.exclude_table(
         "IP Discovery",
-        "UDP の IP Discovery のパケット (バイナリ)。oxicord-voice が受け持つ",
+        "the UDP IP Discovery packet (binary); covered by oxicord-voice",
     );
 }
 
-/// voice-connections.mdx の例。
+/// The examples of voice-connections.mdx.
 fn examples(r: &mut DocsRegistry) {
-    // メインの Gateway のもの (VC に入る段取りの説明にある)
+    // Ones for the main Gateway (in the description of the steps for joining a voice channel)
     r.gateway_example::<GatewayVoiceStateUpdate>(
         "Gateway Voice State Update Example",
         Opcode::VoiceStateUpdate,
@@ -60,13 +62,13 @@ fn examples(r: &mut DocsRegistry) {
     r.voice_receive::<VoiceReady>("Example Voice Ready Payload", VoiceOpcode::Ready);
     r.exclude_example(
         "Example Ready Payload",
-        "Example Voice Ready Payload の抜粋 (`...` で項目を省いている)。そちらで確かめる",
+        "an excerpt of Example Voice Ready Payload (fields elided with `...`); checked there",
     );
     r.voice_receive::<VoiceHello>("Example Hello Payload", VoiceOpcode::Hello);
     r.voice_send::<VoiceHeartbeat>("Example Heartbeat Payload since V8");
     r.exclude_example(
         "Example Heartbeat Payload below V8",
-        "バージョン 8 より前の形 (d が数値)。バージョン 8 だけを使う",
+        "the shape before version 8 (d is a number); only version 8 is used",
     );
     r.voice_receive::<VoiceHeartbeatAck>(
         "Example Heartbeat ACK Payload since V8",
@@ -74,7 +76,7 @@ fn examples(r: &mut DocsRegistry) {
     );
     r.exclude_example(
         "Example Heartbeat ACK Payload below V8",
-        "バージョン 8 より前の形 (d が数値)。バージョン 8 だけを使う",
+        "the shape before version 8 (d is a number); only version 8 is used",
     );
     r.voice_send::<SelectProtocol>("Example Select Protocol Payload");
     r.voice_receive::<SessionDescription>(
@@ -83,31 +85,33 @@ fn examples(r: &mut DocsRegistry) {
     );
     r.fixup(
         |v| v["d"]["secret_key"] = Value::from(vec![0u8; 32]),
-        "例の secret_key は `[ ...251, 100, 11...]` と省略されている (本当は 32 バイト)",
+        "secret_key in the example is elided as `[ ...251, 100, 11...]` (it is really 32 bytes)",
     );
     r.voice_send::<Speaking>("Example Speaking Payload");
     r.voice_receive::<Speaking>("Example Received Speaking Payload", VoiceOpcode::Speaking);
     r.voice_send::<MediaSinkWants>("Example Media Sink Wants Payload");
     r.voice_send::<VoiceResume>("Example Resume Connection Payload Since V8");
-    // バージョン 8 より前の形は seq_ack がないだけ (同じ型で読める)
+    // The shape before version 8 only lacks seq_ack (it decodes with the same type)
     r.voice_send::<VoiceResume>("Example Resume Connection Payload Before V8");
     r.voice_receive::<VoiceResumed>("Example Resumed Payload", VoiceOpcode::Resumed);
-    // サーバーから届く Speaking に、シーケンス番号 (seq) が付いたもの
+    // A Speaking from the server with a sequence number (seq)
     r.voice_receive::<Speaking>(
         "Example Message With Sequence Number",
         VoiceOpcode::Speaking,
     );
 }
 
-/// DAVE の whitepaper の例 (見出しは op コードの名前)。
+/// The examples of the DAVE whitepaper (the headings are opcode names).
 fn whitepaper(r: &mut DocsRegistry) {
     r.exclude_example(
         "identify (0)",
-        "DAVE の項目だけの抜粋。Discord のドキュメントの Example Voice Identify Payload で確かめる",
+        "an excerpt with only the DAVE fields; \
+         checked with Example Voice Identify Payload in the Discord docs",
     );
     r.exclude_example(
         "select_protocol_ack (4)",
-        "DAVE の項目だけの抜粋。Discord のドキュメントの Example Session Description Payload で確かめる",
+        "an excerpt with only the DAVE fields; \
+         checked with Example Session Description Payload in the Discord docs",
     );
     r.voice_receive::<ClientsConnect>("clients_connect (11)", VoiceOpcode::ClientsConnect);
     r.voice_receive::<ClientDisconnect>("client_disconnect (13)", VoiceOpcode::ClientDisconnect);
@@ -127,7 +131,8 @@ fn whitepaper(r: &mut DocsRegistry) {
     r.voice_send::<DaveMlsInvalidCommitWelcome>("dave_mls_invalid_commit_welcome (31)");
 }
 
-/// op コードを知っているか、バイナリか・どちらが送るかがドキュメントと同じか。
+/// Checks that the opcodes are known and that whether each is binary and which side sends it
+/// match the docs.
 fn opcodes(_: &Sampler, table: &Table) -> Vec<String> {
     let mut problems = check_enum_values::<VoiceOpcode>(&table.values());
     let (Some(binary), Some(sent_by)) = (table.column("Binary"), table.column("Sent By")) else {
@@ -159,7 +164,8 @@ fn opcodes(_: &Sampler, table: &Table) -> Vec<String> {
     problems
 }
 
-/// close code を知っているか、Resume・繋ぎ直しの判断がドキュメントの説明と同じか。
+/// Checks that the close codes are known and that the resume and reconnect decisions match the
+/// docs' explanations.
 fn close_codes(_: &Sampler, table: &Table) -> Vec<String> {
     let mut problems = check_enum_values::<VoiceCloseCode>(&table.values());
     let Some(col) = table.column("Explanation") else {
@@ -183,7 +189,7 @@ fn close_codes(_: &Sampler, table: &Table) -> Vec<String> {
     problems
 }
 
-/// 使うバージョンが「recommended」のものか。
+/// Checks that the version in use is the "recommended" one.
 fn versions(_: &Sampler, table: &Table) -> Vec<String> {
     let (Some(version), Some(status)) = (table.column("Version"), table.column("Status")) else {
         return vec!["no Version or Status column".into()];
@@ -202,7 +208,7 @@ fn versions(_: &Sampler, table: &Table) -> Vec<String> {
     Vec::new()
 }
 
-/// 暗号化モードを知っているか、非推奨かどうかがドキュメントと同じか。
+/// Checks that the encryption modes are known and that whether each is deprecated matches the docs.
 fn encryption_modes(_: &Sampler, table: &Table) -> Vec<String> {
     let (Some(key), Some(status)) = (table.column("Key"), table.column("Status")) else {
         return vec!["no Key or Status column".into()];
@@ -223,8 +229,8 @@ fn encryption_modes(_: &Sampler, table: &Table) -> Vec<String> {
     problems
 }
 
-/// バイナリのメッセージの枠 (シーケンス番号 2 バイト、op コード 1 バイト、中身) が
-/// ドキュメントの表と同じか。
+/// Checks that the binary message frame (2-byte sequence number, 1-byte opcode, payload) matches
+/// the docs table.
 fn binary_frame(_: &Sampler, table: &Table) -> Vec<String> {
     let (Some(field), Some(size)) = (table.column("Field"), table.column("Size")) else {
         return vec!["no Field or Size column".into()];
@@ -242,7 +248,7 @@ fn binary_frame(_: &Sampler, table: &Table) -> Vec<String> {
     if layout != expected {
         return vec![format!("the layout changed: {layout:?}")];
     }
-    // その形で書き、読み戻せる
+    // A message can be written in that layout and read back
     let message = DaveBinaryMessage::Welcome {
         transition_id: 2,
         welcome: vec![9, 8, 7],
@@ -259,8 +265,8 @@ fn binary_frame(_: &Sampler, table: &Table) -> Vec<String> {
     problems
 }
 
-/// whitepaper の op コードの節 (`## 名前 (番号)`) が、知っている op コードで、
-/// JSON かバイナリかが [`VoiceOpcode::is_binary`] と同じか。
+/// Checks that the whitepaper's opcode sections (`## <name> (<number>)`) are known opcodes and
+/// that whether each is JSON or binary matches [`VoiceOpcode::is_binary`].
 #[test]
 fn matches_whitepaper_opcodes() {
     let path = concat!(
@@ -295,12 +301,12 @@ fn matches_whitepaper_opcodes() {
             problems.push(format!("{title}: binary should be {binary}"));
         }
     }
-    // 15 個 (identify, select_protocol_ack, clients_connect, client_disconnect, 21-31)
+    // 15 of them (identify, select_protocol_ack, clients_connect, client_disconnect, 21-31)
     if seen != 15 {
         problems.push(format!("expected 15 opcode sections, found {seen}"));
     }
     assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));
-    // 例は DOCS に読みこまれている
+    // The examples are loaded into DOCS
     assert!(
         DOCS.examples
             .contains_key("dave_protocol_prepare_epoch (24)")

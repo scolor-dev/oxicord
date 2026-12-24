@@ -1,11 +1,11 @@
-//! 分野: core (ユーザー・メンバー・ロール・サーバー・チャンネル・絵文字・スタンプ・ID など)
+//! Domain: core (users, members, roles, guilds, channels, emojis, stickers, IDs and so on)
 
 use oxicord_model::*;
 
 use crate::registry::Registry;
 
 pub fn register(r: &mut Registry) {
-    // 値の形
+    // Value shapes
     r.object::<GenericId>("SnowflakeType");
     r.object::<i64>("Int53Type");
     r.object::<u32>("UInt32Type");
@@ -16,7 +16,7 @@ pub fn register(r: &mut Registry) {
     r.object::<GatewayBot>("GatewayBotResponse");
     r.object::<SessionStartLimit>("GatewayBotSessionStartLimitResponse");
 
-    // ユーザー (他人の情報と、自分の情報 (PII を含む) を 1 つの型で)
+    // Users (other users' info and your own info (including PII) in one type)
     r.object::<User>("UserResponse");
     r.object::<User>("UserPIIResponse");
     r.enumeration::<PremiumType>("PremiumTypes");
@@ -26,12 +26,12 @@ pub fn register(r: &mut Registry) {
     r.enumeration::<NameplatePalette>("NameplatePalette");
     r.object::<PrimaryGuild>("UserPrimaryGuildResponse");
 
-    // メンバー (user のないもの・権限つきのものも同じ型)
+    // Members (those without user and those with permissions use the same type)
     r.object::<Member>("GuildMemberResponse");
     r.object::<Member>("PrivateGuildMemberResponse");
     r.object::<Member>("BasicGuildMemberResponse");
 
-    // 権限とロール
+    // Permissions and roles
     r.object::<ComputedPermissions>("PermissionsResponse");
     r.object::<Role>("GuildRoleResponse");
     r.object::<RoleColors>("GuildRoleColorsResponse");
@@ -41,7 +41,7 @@ pub fn register(r: &mut Registry) {
     r.object::<EditRole>("UpdateRoleRequestPartial");
     r.object::<UpdateRolePosition>("UpdateRolePositionsRequest");
 
-    // サーバー
+    // Guilds
     r.object::<Guild>("GuildResponse");
     r.object::<Guild>("GuildWithCountsResponse");
     r.object::<GuildPreview>("GuildPreviewResponse");
@@ -58,10 +58,10 @@ pub fn register(r: &mut Registry) {
     r.enumeration::<GuildFeature>("GuildFeatures");
     r.exclude(
         "UnbanUserFromGuildRequest",
-        "項目のない空の本文 (BAN の解除は送るものがない)",
+        "an empty body with no fields (unbanning sends nothing)",
     );
 
-    // チャンネル (サーバーのチャンネル・スレッド・DM・グループ DM を 1 つの型で)
+    // Channels (guild channels, threads, DMs and group DMs in one type)
     r.object::<Channel>("GuildChannelResponse");
     r.object::<Channel>("ThreadResponse");
     r.object::<Channel>("CreatedThreadResponse");
@@ -84,7 +84,7 @@ pub fn register(r: &mut Registry) {
     r.object::<ForumTag>("CreateOrUpdateThreadTagRequest");
     r.object::<ForumTag>("UpdateThreadTagRequest");
     r.object::<CreateGuildChannel>("CreateGuildChannelRequest");
-    // PATCH /channels/{id} の本文は、チャンネルの種類ごとの形を 1 つの型で
+    // The PATCH /channels/{id} body covers the shape for each channel kind in one type
     r.object::<EditChannel>("UpdateGuildChannelRequestPartial");
     r.object::<EditChannel>("UpdateThreadRequestPartial");
     r.object::<EditChannel>("UpdateDMRequestPartial");
@@ -93,12 +93,12 @@ pub fn register(r: &mut Registry) {
     r.object::<CreateThread>("CreateTextThreadWithoutMessageRequest");
     r.object::<CreatePrivateChannel>("CreatePrivateChannelRequest");
 
-    // 検索の並べ方
+    // Search sort order
     r.enumeration::<SortingMode>("SortingMode");
     r.enumeration::<SortingOrder>("SortingOrder");
     r.enumeration::<ThreadSortingMode>("ThreadSortingMode");
 
-    // セレクトメニューの初期値 (ユーザー・ロール・チャンネルで同じ形)
+    // Select menu default values (the same shape for users, roles and channels)
     r.object::<SelectDefaultValue>("UserSelectDefaultValue");
     r.object::<SelectDefaultValue>("UserSelectDefaultValueResponse");
     r.object::<SelectDefaultValue>("RoleSelectDefaultValue");
@@ -107,7 +107,7 @@ pub fn register(r: &mut Registry) {
     r.object::<SelectDefaultValue>("ChannelSelectDefaultValueResponse");
     r.enumeration::<SelectDefaultValueType>("SnowflakeSelectDefaultValueTypes");
 
-    // 絵文字とスタンプ
+    // Emojis and stickers
     r.object::<Emoji>("EmojiResponse");
     r.object::<PartialEmoji>("SettingsEmojiResponse");
     r.object::<ApplicationEmojis>("ListApplicationEmojisResponse");
@@ -118,27 +118,27 @@ pub fn register(r: &mut Registry) {
     r.object::<StickerPack>("StickerPackResponse");
     r.object::<StickerPacks>("StickerPackCollectionResponse");
 
-    // ボイス
+    // Voice
     r.object::<VoiceState>("VoiceStateResponse");
     r.object::<EditVoiceState>("UpdateSelfVoiceStateRequestPartial");
     r.object::<EditVoiceState>("UpdateVoiceStateRequestPartial");
 
-    // REST のエラー本文は oxicord-rest が持つ (Error が code / message / errors を読む)
-    r.exclude("Error", "REST のエラー本文。oxicord-rest の Error が持つ");
+    // REST error bodies belong to oxicord-rest (its Error reads code / message / errors)
+    r.exclude("Error", "a REST error body; owned by Error in oxicord-rest");
     r.exclude(
         "InnerErrors",
-        "REST のエラー本文。oxicord-rest の Error が持つ",
+        "a REST error body; owned by Error in oxicord-rest",
     );
     r.exclude(
         "ErrorDetails",
-        "REST のエラー本文。oxicord-rest の Error が持つ",
+        "a REST error body; owned by Error in oxicord-rest",
     );
     r.exclude(
         "ErrorResponse",
-        "REST のエラー本文。oxicord-rest の Error が持つ",
+        "a REST error body; owned by Error in oxicord-rest",
     );
     r.exclude(
         "RatelimitedResponse",
-        "429 の本文。oxicord-rest のレート制限が読む",
+        "the body of a 429; read by the rate limiter in oxicord-rest",
     );
 }

@@ -1,12 +1,13 @@
-//! 分野: application
+//! Domain: application
 
 use oxicord_model::*;
 
 use crate::registry::Registry;
 
 pub fn register(r: &mut Registry) {
-    // アプリケーション (メッセージの一部の項目だけのもの・自分のアプリの全項目のものを 1 つの型で。
-    // メッセージ・添付の `application` が使うので、message の分野で先に作った)
+    // Applications (the partial one in messages and the full one for your own app in one type;
+    // created earlier in the message domain because `application` in messages and attachments
+    // uses it)
     r.object::<Application>("ApplicationResponse");
     r.object::<Application>("BasicApplicationResponseWithBot");
     r.object::<Application>("PrivateApplicationResponse");
@@ -14,75 +15,79 @@ pub fn register(r: &mut Registry) {
     r.enumeration::<ApplicationEventWebhookStatus>("ApplicationEventWebhooksStatus");
     r.enumeration::<ApplicationExplicitContentFilter>("ApplicationExplicitContentFilterTypes");
     r.object::<EditApplication>("ApplicationUpdateFormPartial");
-    // インストールの設定 (受け取る形と送る形で同じ型)
+    // Install settings (the same type for the received and sent shapes)
     r.object::<InstallParams>("ApplicationOAuth2InstallParamsResponse");
     r.object::<InstallParams>("ApplicationOAuth2InstallParams");
     r.enumeration::<ApplicationIntegrationType>("ApplicationIntegrationType");
     r.object::<IntegrationTypeConfig>("ApplicationIntegrationTypeConfigurationResponse");
     r.object::<IntegrationTypeConfig>("ApplicationIntegrationTypeConfiguration");
 
-    // チーム
+    // Teams
     r.object::<Team>("TeamResponse");
     r.object::<TeamMember>("TeamMemberResponse");
     r.enumeration::<TeamMemberRole>("TeamMemberRoles");
     r.enumeration::<TeamMembershipState>("TeamMembershipStates");
 
-    // OAuth2 と OpenID Connect
+    // OAuth2 and OpenID Connect
     r.enumeration::<OAuth2Scope>("OAuth2Scopes");
     r.object::<CurrentAuthorization>("OAuth2GetAuthorizationResponse");
     r.object::<OAuth2Keys>("OAuth2GetKeys");
     r.object::<OAuth2Key>("OAuth2Key");
     r.object::<OpenIdUserInfo>("OAuth2GetOpenIDConnectUserInfoResponse");
-    // guilds.join のアクセストークンでサーバーに入れる (PUT /guilds/{id}/members/{user_id})。
-    // 型はメンバーと同じ member.rs に置いた
+    // Adding a user to a guild with a guilds.join access token
+    // (PUT /guilds/{id}/members/{user_id}).
+    // The type lives in member.rs, next to members
     r.object::<AddGuildMember>("BotAddGuildMemberRequest");
-    // PATCH /users/@me。型はユーザーと同じ user.rs に置いた
+    // PATCH /users/@me. The type lives in user.rs, next to users
     r.object::<EditCurrentUser>("BotAccountPatchRequest");
 
-    // Social SDK の仮アカウント (トークンの応答は OAuth2 のトークンの応答と同じ型)
+    // Social SDK provisional accounts (the token response is the same type as the OAuth2 token
+    // response)
     r.object::<AccessToken>("ProvisionalTokenResponse");
     r.enumeration::<ExternalAuthType>("ApplicationIdentityProviderAuthType");
 
-    // エンタイトルメント (interaction の `entitlements` が使うので、interaction の分野で先に作った)
+    // Entitlements (created earlier in the interaction domain because `entitlements` in
+    // interactions uses them)
     r.object::<Entitlement>("EntitlementResponse");
     r.enumeration::<EntitlementType>("EntitlementTypes");
     r.enumeration::<EntitlementFulfillmentStatus>("EntitlementTenantFulfillmentStatusResponse");
     r.object::<CreateTestEntitlement>("CreateEntitlementRequestData");
     r.enumeration::<EntitlementOwnerType>("EntitlementOwnerTypes");
 
-    // サブスクリプション (SKU は仕様に型がない。公式ドキュメントから Sku を作った)
+    // Subscriptions (SKUs have no type in the OpenAPI spec; Sku was built from the official docs)
     r.object::<Subscription>("SubscriptionResponse");
     r.enumeration::<SubscriptionStatus>("SubscriptionResponseStatusType");
 
-    // 埋め込みのアクティビティのインスタンス (場所はサーバーのチャンネルと DM で 1 つの型)
+    // Embedded activity instances (the location is one type for guild channels and DMs)
     r.object::<EmbeddedActivityInstance>("EmbeddedActivityInstance");
     r.object::<ActivityLocation>("GuildChannelLocation");
     r.object::<ActivityLocation>("PrivateChannelLocation");
     r.enumeration::<ActivityLocationKind>("EmbeddedActivityLocationKind");
 
-    // ロビー
+    // Lobbies
     r.object::<Lobby>("LobbyResponse");
     r.object::<LobbyMember>("LobbyMemberResponse");
-    // メンバーを足す・変える (bulk の要素も同じ型)
+    // Adding and updating members (bulk elements use the same type)
     r.object::<EditLobbyMember>("LobbyMemberRequest");
     r.object::<EditLobbyMember>("BulkLobbyMemberRequest");
     r.object::<LobbyMessage>("LobbyMessageResponse");
     r.object::<LobbyInvite>("LobbyGuildInviteResponse");
 
-    // ロールの連携 (定義は受け取る形と送る形で同じ型。ユーザーの値も同じ)
+    // Role connections (the definition is one type for received and sent shapes; user values too)
     r.object::<ApplicationRoleConnectionMetadata>("ApplicationRoleConnectionsMetadataItemResponse");
     r.object::<ApplicationRoleConnectionMetadata>("ApplicationRoleConnectionsMetadataItemRequest");
     r.enumeration::<ApplicationRoleConnectionMetadataType>("MetadataItemTypes");
     r.object::<ApplicationRoleConnection>("ApplicationUserRoleConnectionResponse");
     r.object::<ApplicationRoleConnection>("UpdateApplicationUserRoleConnectionRequest");
 
-    // 連携している外部のアカウント
+    // Connected external accounts
     r.object::<Connection>("ConnectedAccountResponse");
     r.enumeration::<ConnectionService>("ConnectedAccountProviders");
     r.enumeration::<ConnectionVisibility>("ConnectedAccountVisibility");
     r.object::<ConnectionIntegration>("ConnectedAccountIntegrationResponse");
     r.object::<ConnectionGuild>("ConnectedAccountGuildResponse");
-    // サーバーの連携と共通の部品 (guild_admin の分野の連携の型からも使う)
+    // Parts shared with guild integrations (also used by the integration types in the
+    // guild_admin domain)
     r.object::<IntegrationAccount>("AccountResponse");
     r.enumeration::<IntegrationType>("IntegrationTypes");
 }

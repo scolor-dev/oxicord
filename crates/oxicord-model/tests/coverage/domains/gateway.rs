@@ -1,7 +1,8 @@
-//! 分野: gateway (公式ドキュメントの gateway-events.mdx / gateway.mdx /
-//! opcodes-and-status-codes.mdx の表とイベント)
+//! Domain: gateway (the tables and events of gateway-events.mdx / gateway.mdx /
+//! opcodes-and-status-codes.mdx in the official docs)
 //!
-//! 仕様 (`OpenAPI`) にない Gateway の型を、公式ドキュメントの表と突き合わせる。
+//! Matches Gateway types that are not in the `OpenAPI` spec against the tables of the official
+//! docs.
 
 use oxicord_model::*;
 use serde_json::{Value, json};
@@ -10,19 +11,19 @@ use crate::docs::{SNOWFLAKE, Sampler, Table};
 use crate::docs_registry::{DocsRegistry, SampleFn};
 use crate::registry::check_enum_values;
 
-/// 仕様の型のサンプル (`|s| schema(s, "UserResponse")` のように使う)。
+/// The sample of a spec type (used as `|s| schema(s, "UserResponse")`).
 #[expect(
     clippy::unnecessary_wraps,
-    reason = "登録する関数の形 (`Result` を返す) に合わせる"
+    reason = "matches the shape of registered functions (which return `Result`)"
 )]
 fn schema(s: &Sampler, name: &str) -> Result<Value, String> {
     Ok(s.schema(name))
 }
 
-/// 一部の項目だけの絵文字 (リアクションなど。`id`, `name`, `animated`)。
+/// A partial emoji (as in reactions; `id`, `name`, `animated`).
 #[expect(
     clippy::unnecessary_wraps,
-    reason = "登録する関数の形 (`Result` を返す) に合わせる"
+    reason = "matches the shape of registered functions (which return `Result`)"
 )]
 fn partial_emoji(_: &Sampler) -> Result<Value, String> {
     Ok(json!({"id": SNOWFLAKE, "name": "1", "animated": true}))
@@ -36,8 +37,8 @@ pub fn register(r: &mut DocsRegistry) {
     codes(r);
 }
 
-/// このリポジトリにないドキュメント (developers/resources/*.mdx など) へのリンク。
-/// 同じものを表す仕様の型のサンプルを使う。
+/// Links to docs not in this repository (developers/resources/*.mdx and so on).
+/// Uses the sample of the spec type that represents the same thing.
 fn links(r: &mut DocsRegistry) {
     r.link("/developers/resources/user#user-object", |s| {
         schema(s, "UserResponse")
@@ -52,7 +53,8 @@ fn links(r: &mut DocsRegistry) {
     r.link("/developers/resources/guild#guild-member-object", |s| {
         schema(s, "GuildMemberResponse")
     });
-    // 仕様にない。guild.mdx の Unavailable Guild Object は id と unavailable だけ
+    // Not in the OpenAPI spec. The Unavailable Guild Object in guild.mdx has only id and
+    // unavailable
     r.link(
         "/developers/resources/guild#unavailable-guild-object",
         |_| Ok(json!({"id": SNOWFLAKE, "unavailable": true})),
@@ -101,7 +103,7 @@ fn links(r: &mut DocsRegistry) {
     );
 }
 
-/// 送るもの (Send Events)。
+/// Sent events (Send Events).
 fn send(r: &mut DocsRegistry) {
     r.object::<Identify>("Identify Structure");
     r.object::<ConnectionProperties>("Identify Connection Properties");
@@ -138,26 +140,29 @@ fn send(r: &mut DocsRegistry) {
     );
 }
 
-/// 受け取るもの (Receive Events)。
-#[expect(clippy::too_many_lines, reason = "公式ドキュメントの表を順に登録する")]
+/// Received events (Receive Events).
+#[expect(
+    clippy::too_many_lines,
+    reason = "registers the tables of the official docs in order"
+)]
 fn receive(r: &mut DocsRegistry) {
-    // 接続まわり
+    // Connection
     r.object::<Hello>("Hello Structure");
     r.receive::<Hello>("Hello", Opcode::Hello, &[|s| s.table("Hello Structure")]);
     r.receive::<()>("Reconnect", Opcode::Reconnect, &[|_| Ok(Value::Null)]);
-    // d は Resume できるかの bool
+    // d is a bool telling whether the session can be resumed
     r.receive::<bool>(
         "Invalid Session",
         Opcode::InvalidSession,
         &[|_| Ok(json!(true)), |_| Ok(json!(false))],
     );
     r.object::<Ready>("Ready Event Fields");
-    // 説明に「id, flags, flags_new を持つ」とある
+    // The description says it "contains id, flags, flags_new"
     r.sample("Ready Event Fields", "application", |_| {
         Ok(json!({"id": SNOWFLAKE, "flags": 1, "flags_new": "1"}))
     });
     r.dispatch::<Ready>("Ready", &[|s| s.table("Ready Event Fields")]);
-    // 中身はドキュメントにない (DispatchEvent::Resumed は中身を読まない)
+    // The payload is not in the docs (DispatchEvent::Resumed does not read the payload)
     r.dispatch::<Value>("Resumed", &[|_| Ok(json!({}))]);
     r.object::<RateLimited>("Rate Limited Fields");
     r.sample("Rate Limited Fields", "opcode", |_| Ok(json!(8)));
@@ -171,7 +176,7 @@ fn receive(r: &mut DocsRegistry) {
     r.object::<RequestGuildMembersRateLimit>("Request Guild Member Rate Limit Metadata Structure");
     r.dispatch::<RateLimited>("Rate Limited", &[|s| s.table("Rate Limited Fields")]);
 
-    // コマンド
+    // Commands
     r.dispatch::<GuildCommandPermissions>(
         "Application Command Permissions Update",
         &[|s| schema(s, "CommandPermissionsResponse")],
@@ -194,7 +199,7 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| s.table("Auto Moderation Action Execution Event Fields")],
     );
 
-    // チャンネル
+    // Channels
     const CHANNELS: &[SampleFn] = &[
         |s| schema(s, "GuildChannelResponse"),
         |s| schema(s, "PrivateChannelResponse"),
@@ -222,8 +227,9 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| s.table("Channel Pins Update Event Fields")],
     );
 
-    // スレッド
-    // 作られたときは newly_created が、非公開のスレッドに入れられたときは member が入る
+    // Threads
+    // newly_created is set when the thread was just created, and member when added to a
+    // private thread
     r.dispatch::<Channel>(
         "Thread Create",
         &[|s| {
@@ -234,7 +240,7 @@ fn receive(r: &mut DocsRegistry) {
         }],
     );
     r.dispatch::<Channel>("Thread Update", &[|s| schema(s, "ThreadResponse")]);
-    // id, guild_id, parent_id, type だけ
+    // Only id, guild_id, parent_id and type
     r.dispatch::<Channel>(
         "Thread Delete",
         &[|_| {
@@ -258,7 +264,7 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| s.table("Thread Member Update Event Extra Fields")],
     );
     r.object::<ThreadMembersUpdate>("Thread Members Update Event Fields");
-    // 入った人には、メンバーと (null になりうる) プレゼンスも入る
+    // Added members also carry the member and a (possibly null) presence
     r.sample("Thread Members Update Event Fields", "added_members", |s| {
         let mut member = s.schema("ThreadMemberResponse");
         member["member"] = s.schema("GuildMemberResponse");
@@ -270,7 +276,7 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| s.table("Thread Members Update Event Fields")],
     );
 
-    // エンタイトルメント
+    // Entitlements
     r.dispatch::<Entitlement>(
         "Entitlement Create",
         &[|s| schema(s, "EntitlementResponse")],
@@ -284,7 +290,7 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| schema(s, "EntitlementResponse")],
     );
 
-    // サーバー
+    // Guilds
     r.extends::<Guild>("Guild Create Extra Fields", "GuildResponse");
     r.sample("Guild Create Extra Fields", "threads", |s| {
         Ok(json!([s.schema("ThreadResponse")]))
@@ -353,7 +359,7 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| s.table("Guild Member Update Event Fields")],
     );
     r.object::<GuildMembersChunk>("Guild Members Chunk Event Fields");
-    // 型は array だけ。見つからなかった ID が入る
+    // The type is just array. It holds the IDs that were not found
     r.sample("Guild Members Chunk Event Fields", "not_found", |_| {
         Ok(json!([SNOWFLAKE]))
     });
@@ -377,7 +383,7 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| s.table("Guild Role Delete Event Fields")],
     );
 
-    // イベント
+    // Scheduled events
     const EVENTS: &[SampleFn] = &[
         |s| schema(s, "ScheduledEventResponse"),
         |s| schema(s, "ExternalScheduledEventResponse"),
@@ -398,7 +404,7 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| s.table("Guild Scheduled Event User Remove Event Fields")],
     );
 
-    // サウンドボード
+    // Soundboard
     r.dispatch::<SoundboardSound>(
         "Guild Soundboard Sound Create",
         &[|s| schema(s, "SoundboardSoundResponse")],
@@ -423,7 +429,7 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| s.table("Soundboard Sounds Event Fields")],
     );
 
-    // 連携 (user は省かれる。Integration の user は Option)
+    // Integrations (user is omitted; user in Integration is an Option)
     r.extends::<Integration>(
         "Integration Create Event Additional Fields",
         "DiscordIntegrationResponse",
@@ -446,8 +452,8 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| s.table("Integration Delete Event Fields")],
     );
 
-    // interaction (Interaction の項目は src/interaction の単体テストで、
-    // developers/interactions/*.mdx の例と突き合わせている)
+    // Interactions (the fields of Interaction are matched against the examples in
+    // developers/interactions/*.mdx by the unit tests in src/interaction)
     r.dispatch::<Interaction>(
         "Interaction Create",
         &[|_| {
@@ -470,9 +476,9 @@ fn receive(r: &mut DocsRegistry) {
         }],
     );
 
-    // 招待
+    // Invites
     r.object::<InviteCreate>("Invite Create Event Fields");
-    // 招待の部分的なアプリ (REST の招待と同じ形)
+    // The partial application of an invite (the same shape as in REST invites)
     r.sample("Invite Create Event Fields", "target_application", |s| {
         schema(s, "InviteApplicationResponse")
     });
@@ -486,9 +492,9 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| s.table("Invite Delete Event Fields")],
     );
 
-    // メッセージ
+    // Messages
     r.extends::<Message>("Message Create Extra Fields", "MessageResponse");
-    // ユーザーに、部分的なメンバーが足されたもの
+    // Users with a partial member added
     r.sample("Message Create Extra Fields", "mentions", |s| {
         let mut user = s.schema("UserResponse");
         user["member"] = s.schema("GuildMemberResponse");
@@ -554,13 +560,13 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| s.table("Message Poll Vote Remove Fields")],
     );
 
-    // プレゼンス (型は presence() で)
+    // Presences (the types are in presence())
     r.dispatch::<Presence>(
         "Presence Update",
         &[|s| s.table("Presence Update Event Fields")],
     );
 
-    // ステージ
+    // Stages
     r.dispatch::<StageInstance>(
         "Stage Instance Create",
         &[|s| schema(s, "StageInstanceResponse")],
@@ -574,7 +580,7 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| schema(s, "StageInstanceResponse")],
     );
 
-    // サブスクリプション
+    // Subscriptions
     r.dispatch::<Subscription>(
         "Subscription Create",
         &[|s| schema(s, "SubscriptionResponse")],
@@ -588,7 +594,7 @@ fn receive(r: &mut DocsRegistry) {
         &[|s| schema(s, "SubscriptionResponse")],
     );
 
-    // 入力中・ユーザー
+    // Typing and users
     r.object::<TypingStart>("Typing Start Event Fields");
     r.dispatch::<TypingStart>("Typing Start", &[|s| s.table("Typing Start Event Fields")]);
     r.dispatch::<User>(
@@ -599,9 +605,9 @@ fn receive(r: &mut DocsRegistry) {
         ],
     );
 
-    // ボイス
+    // Voice
     r.object::<VoiceChannelEffectSend>("Voice Channel Effect Send Event Fields");
-    // 一部の項目だけの絵文字 (Unicode の絵文字は id が null。Emoji は id が要る)
+    // A partial emoji (Unicode emojis have a null id; Emoji requires an id)
     r.sample(
         "Voice Channel Effect Send Event Fields",
         "emoji",
@@ -627,7 +633,7 @@ fn receive(r: &mut DocsRegistry) {
     );
 }
 
-/// プレゼンスとアクティビティ。
+/// Presences and activities.
 fn presence(r: &mut DocsRegistry) {
     r.object::<Presence>("Presence Update Event Fields");
     r.object::<ClientStatus>("Client Status Object");
@@ -635,37 +641,39 @@ fn presence(r: &mut DocsRegistry) {
     r.values::<ActivityKind>("Activity Types");
     r.values::<StatusDisplayType>("Status Display Types");
     r.object::<ActivityTimestamps>("Activity Timestamps");
-    // カスタムステータスの絵文字は、ほかの部分的な絵文字と同じ型
+    // The custom status emoji is the same type as the other partial emojis
     r.object::<PartialEmoji>("Activity Emoji");
     r.object::<ActivityParty>("Activity Party");
     r.object::<ActivityAssets>("Activity Assets");
     r.exclude_table(
         "Activity Asset Image",
-        "画像の文字列の書き方 (アセットの ID か mp:...)。ActivityAssets の各項目は String",
+        "the format of image strings (an asset ID or mp:...); \
+         each field of ActivityAssets is a String",
     );
     r.object::<ActivitySecrets>("Activity Secrets");
     r.values::<ActivityFlags>("Activity Flags");
-    // 送るときの形 (受け取るときは文字列。ActivityButton はどちらも読む)
+    // The sent shape (received ones are strings; ActivityButton reads both)
     r.object::<ActivityButton>("Activity Buttons");
 }
 
-/// op コード・close code・Intents と、gateway.mdx の表。
+/// Opcodes, close codes, intents, and the tables of gateway.mdx.
 fn codes(r: &mut DocsRegistry) {
     r.exclude_table(
         "Payload Structure",
-        "封筒 ({op, d, s, t})。oxicord-gateway の payload.rs が持つ (d を必要になるまで読まない)",
+        "the envelope ({op, d, s, t}); owned by payload.rs in oxicord-gateway \
+         (d is not read until needed)",
     );
     r.exclude_table(
         "Send Events",
-        "送るイベントの一覧。各イベントを send で確かめる",
+        "the list of sent events; each event is checked with send",
     );
     r.exclude_table(
         "Receive Events",
-        "受け取るイベントの一覧。各イベントを dispatch / receive で確かめる",
+        "the list of received events; each event is checked with dispatch / receive",
     );
     r.exclude_table(
         "Gateway URL Query String Params",
-        "接続先の URL のクエリ (JSON ではない)。oxicord-gateway が URL を組み立てる",
+        "the query of the connection URL (not JSON); oxicord-gateway builds the URL",
     );
     r.object::<GatewayBot>("JSON Response");
     r.object::<SessionStartLimit>("Session Start Limit Structure");
@@ -673,21 +681,24 @@ fn codes(r: &mut DocsRegistry) {
 
     r.values::<Opcode>("Gateway Opcodes");
     r.rows("Gateway Close Event Codes", close_codes);
-    // Voice Opcodes / Voice Close Event Codes は domains/voice.rs
+    // Voice Opcodes / Voice Close Event Codes are in domains/voice.rs
     r.exclude_table(
         "HTTP Response Codes",
-        "REST の HTTP の状態コード。oxicord-rest が StatusCode で扱う",
+        "REST HTTP status codes; oxicord-rest handles them as StatusCode",
     );
     r.exclude_table(
         "JSON Error Codes",
-        "REST のエラー本文の code。oxicord-rest の Error が数値のまま持つ",
+        "the code of REST error bodies; Error in oxicord-rest keeps it as a number",
     );
     for table in ["RPC Error Codes", "RPC Close Event Codes"] {
-        r.exclude_table(table, "RPC (クライアントとの通信) のもの。bot は使わない");
+        r.exclude_table(
+            table,
+            "for RPC (communication with the client); bots do not use it",
+        );
     }
 }
 
-/// Intents の値と、それぞれのイベント名を知っているか。
+/// Checks that the intent values and each of their event names are known.
 fn intents(_: &Sampler, table: &Table) -> Vec<String> {
     let mut problems = check_enum_values::<Intents>(&table.values());
     for row in &table.rows {
@@ -700,7 +711,7 @@ fn intents(_: &Sampler, table: &Table) -> Vec<String> {
     problems
 }
 
-/// close code を知っているか、繋ぎ直してよいかがドキュメントと同じか。
+/// Checks that the close codes are known and whether reconnecting is allowed matches the docs.
 fn close_codes(_: &Sampler, table: &Table) -> Vec<String> {
     let mut problems = check_enum_values::<CloseCode>(&table.values());
     let Some(col) = table.column("Reconnect") else {
@@ -718,7 +729,7 @@ fn close_codes(_: &Sampler, table: &Table) -> Vec<String> {
     problems
 }
 
-/// op コードごとの `meta` の型を、[`RateLimitMetadata`] が知っているか。
+/// Checks that [`RateLimitMetadata`] knows the `meta` type for each opcode.
 fn rate_limit_metadata(s: &Sampler, table: &Table) -> Vec<String> {
     let mut problems = Vec::new();
     for row in &table.rows {

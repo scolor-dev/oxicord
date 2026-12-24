@@ -1,18 +1,18 @@
-//! 分野: interaction (アプリケーションコマンド・interaction への応答)
+//! Domain: interaction (application commands, interaction responses)
 //!
-//! 受け取る interaction そのもの (`INTERACTION_CREATE`) は仕様にないので、
-//! [`Interaction`] は src/interaction の単体テストで確かめる。
+//! The received interaction itself (`INTERACTION_CREATE`) is not in the `OpenAPI` spec, so
+//! [`Interaction`] is checked by the unit tests in src/interaction.
 
 use oxicord_model::*;
 
 use crate::registry::Registry;
 
 pub fn register(r: &mut Registry) {
-    // メッセージの interaction の情報が使うので、message の分野で先に作った
+    // Created earlier in the message domain because message interaction info uses it
     r.enumeration::<InteractionType>("InteractionTypes");
     r.enumeration::<InteractionContextType>("InteractionContextType");
 
-    // コマンド (作る・変える・まとめて上書きする本文を 1 つの型で)
+    // Commands (the bodies for creating, editing and bulk overwriting in one type)
     r.object::<ApplicationCommand>("ApplicationCommandResponse");
     r.object::<EditCommand>("ApplicationCommandCreateRequest");
     r.object::<EditCommand>("ApplicationCommandPatchRequestPartial");
@@ -20,7 +20,7 @@ pub fn register(r: &mut Registry) {
     r.enumeration::<CommandType>("ApplicationCommandType");
     r.enumeration::<CommandHandler>("ApplicationCommandHandler");
 
-    // オプション (11 種類の、送る形と受け取る形を 1 つの型で)
+    // Options (the sent and received shapes of all 11 kinds in one type)
     r.enumeration::<CommandOptionType>("ApplicationCommandOptionType");
     for name in [
         "ApplicationCommandAttachmentOption",
@@ -48,7 +48,7 @@ pub fn register(r: &mut Registry) {
     ] {
         r.object::<CommandOption>(name);
     }
-    // 選べる値 (文字列・整数・小数の、送る形と受け取る形を 1 つの型で)
+    // Choices (the sent and received shapes for strings, integers and numbers in one type)
     for name in [
         "ApplicationCommandOptionIntegerChoice",
         "ApplicationCommandOptionIntegerChoiceResponse",
@@ -60,13 +60,13 @@ pub fn register(r: &mut Registry) {
         r.object::<CommandOptionChoice>(name);
     }
 
-    // コマンドの権限
+    // Command permissions
     r.object::<GuildCommandPermissions>("CommandPermissionsResponse");
     r.object::<CommandPermission>("CommandPermissionResponse");
     r.object::<CommandPermission>("ApplicationCommandPermission");
     r.enumeration::<CommandPermissionType>("ApplicationCommandPermissionType");
 
-    // 応答 (種類ごとの本文を 1 つの型で)
+    // Responses (the body for each kind in one type)
     r.enumeration::<InteractionCallbackType>("InteractionCallbackTypes");
     for name in [
         "PongInteractionCallbackRequest",
@@ -79,8 +79,9 @@ pub fn register(r: &mut Registry) {
     ] {
         r.object::<InteractionResponse>(name);
     }
-    // 応答のメッセージ (送るときと書き換えるときを 1 つの型で)。
-    // IncomingWebhookInteractionRequest は応答でしか使わないので guild_admin の分野から移した
+    // Response messages (sending and editing in one type).
+    // IncomingWebhookInteractionRequest moved here from the guild_admin domain since only
+    // responses use it
     r.object::<InteractionMessage>("IncomingWebhookInteractionRequest");
     r.object::<InteractionMessage>("IncomingWebhookUpdateForInteractionCallbackRequestPartial");
     r.object::<AutocompleteResult>("InteractionApplicationCommandAutocompleteCallbackIntegerData");
@@ -88,12 +89,12 @@ pub fn register(r: &mut Registry) {
     r.object::<AutocompleteResult>("InteractionApplicationCommandAutocompleteCallbackStringData");
     r.object::<Modal>("ModalInteractionCallbackRequestData");
     r.object::<SkuPurchaseEligibility>("SocialLayerSKUPurchaseEligibilityCallbackData");
-    // 応答でしか使わないので application の分野から移した
+    // Moved here from the application domain since only responses use it
     r.enumeration::<SkuIneligibilityReason>("SKUIneligibilityReason");
 
-    // 応答の結果 (作られたもの 3 種類を 1 つの型で)
+    // Response results (the three kinds of created resources in one type)
     r.object::<InteractionCallbackResponse>("InteractionCallbackResponse");
-    // 仕様の InteractionResponse は、公式ドキュメントの Interaction Callback Object
+    // The spec's InteractionResponse is the Interaction Callback Object of the official docs
     r.object::<InteractionCallback>("InteractionResponse");
     r.object::<InteractionCallbackResource>("CreateMessageInteractionCallbackResponse");
     r.object::<InteractionCallbackResource>("UpdateMessageInteractionCallbackResponse");

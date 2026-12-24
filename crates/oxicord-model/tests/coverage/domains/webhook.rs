@@ -1,7 +1,8 @@
-//! 分野: webhook (公式ドキュメントの webhook-events.mdx の表と例)
+//! Domain: webhook (the tables and examples of webhook-events.mdx in the official docs)
 //!
-//! Webhook Events (Discord から HTTP で届くイベント) の型を、公式ドキュメントの表と例と
-//! 突き合わせる。表と例の名前には `Webhook Events: ` を前に付ける (docs.rs の `PREFIXES`)。
+//! Matches the Webhook Events types (events Discord delivers over HTTP) against the tables and
+//! examples of the official docs. Table and example names are prefixed with `Webhook Events: `
+//! (`PREFIXES` in docs.rs).
 
 use oxicord_model::{
     ApplicationAuthorized, ApplicationDeauthorized, Entitlement, GameDirectMessage, LobbyMessage,
@@ -20,7 +21,8 @@ pub fn register(r: &mut DocsRegistry) {
     examples(r);
 }
 
-/// このリポジトリにないドキュメントへのリンク。同じものを表す仕様の型のサンプルを使う。
+/// Links to docs not in this repository. Uses the sample of the spec type that represents the
+/// same thing.
 fn links(r: &mut DocsRegistry) {
     r.link(
         "/developers/resources/user#user-object-user-structure",
@@ -37,26 +39,27 @@ fn links(r: &mut DocsRegistry) {
 }
 
 fn tables(r: &mut DocsRegistry) {
-    // 封筒
+    // The envelope
     r.object::<WebhookEventPayload>("Webhook Events: Payload Structure");
-    // 型の欄が値の表 (Webhook Types) へのリンク
+    // The type cell links to a value table (Webhook Types)
     r.sample("Webhook Events: Payload Structure", "type", |_| {
         Ok(json!(1))
     });
     r.values::<WebhookPayloadType>("Webhook Events: Webhook Types");
     r.object::<WebhookEventBody>("Webhook Events: Event Body Object");
-    // 説明のリンクが値の表 (Event Types) を指す。形は種類で変わる (JSON の値で持つ)
+    // The link in the description points at a value table (Event Types). The shape depends on
+    // the kind (held as a JSON value)
     r.sample("Webhook Events: Event Body Object", "data", |_| {
         Ok(json!({}))
     });
     r.values::<WebhookEventType>("Webhook Events: Event Types");
 
-    // イベントの中身
+    // Event payloads
     r.object::<ApplicationAuthorized>("Webhook Events: Application Authorized Structure");
     r.object::<ApplicationDeauthorized>("Webhook Events: Application Deauthorized Structure");
     r.object::<LobbyMessageDelete>("Webhook Events: Lobby Message Delete Structure");
     r.object::<LobbyMessage>("Webhook Events: Lobby Message Structure");
-    // 型の欄が `object` だけで、説明にリンクがない (文字列の組)
+    // The type cell is just `object` and the description has no link (string pairs)
     r.sample(
         "Webhook Events: Lobby Message Structure",
         "metadata",
@@ -70,7 +73,7 @@ fn tables(r: &mut DocsRegistry) {
     });
 }
 
-/// 例は `"user": { // user data }` のようにユーザーを省いている。
+/// The examples elide the user, as in `"user": { // user data }`.
 fn user() -> Value {
     json!({
         "id": "111178765189277770",
@@ -81,8 +84,8 @@ fn user() -> Value {
     })
 }
 
-/// 例の `promotion_id` は null。[`Entitlement`] は `None` を書き出さない (省いたのと同じ) ので、
-/// 書き出したものと突き合わせられるように除く。
+/// `promotion_id` in the example is null. [`Entitlement`] does not write `None` (same as
+/// omitted), so it is removed to allow matching against what is written.
 fn remove_null_promotion_id(v: &mut Value) {
     if let Some(data) = v["event"]["data"].as_object_mut() {
         data.remove("promotion_id");
@@ -90,9 +93,9 @@ fn remove_null_promotion_id(v: &mut Value) {
 }
 
 const PROMOTION_ID_NULL: &str =
-    "例の promotion_id は null で、Entitlement は None を書き出さない (省いたのと同じ)";
+    "promotion_id in the example is null, and Entitlement does not write None (same as omitted)";
 
-const USER_OMITTED: &str = "例のユーザーは `// user data` と省略されている";
+const USER_OMITTED: &str = "the example elides the user as `// user data`";
 
 fn examples(r: &mut DocsRegistry) {
     r.webhook_example::<ApplicationAuthorized>(
@@ -151,11 +154,11 @@ fn examples(r: &mut DocsRegistry) {
     r.fixup(|v| v["event"]["data"]["author"] = user(), USER_OMITTED);
 }
 
-/// `GAME_DIRECT_MESSAGE_*` の中身の表を [`GameDirectMessage`] で確かめる。
+/// Checks the payload tables of `GAME_DIRECT_MESSAGE_*` with [`GameDirectMessage`].
 ///
-/// [`GameDirectMessage`] は型を付けていない項目を `other` に残す (`#[serde(flatten)]`) ので、
-/// 読み落としは見つからない。そこで、表の項目が `other` に落ちず、型の付いた項目で
-/// 読まれていることを確かめる。`base` は「この型 + 表の項目」のときの元の仕様の型。
+/// [`GameDirectMessage`] keeps untyped fields in `other` (`#[serde(flatten)]`), so unread fields
+/// cannot be found. Instead, this checks that the table's fields do not fall into `other` and are
+/// read by typed fields. `base` is the base spec type for "this type + the table's fields".
 fn game_direct_message(s: &Sampler, table: &Table, base: Option<&str>) -> Vec<String> {
     let mut problems = Vec::new();
     for mode in [Mode::Full, Mode::Nulls, Mode::Required] {
