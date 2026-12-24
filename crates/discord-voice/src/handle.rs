@@ -108,6 +108,18 @@ impl VoiceHandle {
         self.commands.is_closed()
     }
 
+    /// 送った指示を、接続のタスクがすべて受け取るまで待つ (テスト用)。
+    ///
+    /// 受け取った指示はその場で (次に WebSocket を読む前に) 処理するので、これが返れば
+    /// それまでの指示は反映されている。
+    #[cfg(test)]
+    pub(crate) async fn wait_commands_taken(&self) {
+        while !self.commands.is_closed() && self.commands.capacity() < self.commands.max_capacity()
+        {
+            tokio::task::yield_now().await;
+        }
+    }
+
     async fn command(&self, command: Command) -> Result<(), VoiceHandleError> {
         self.commands
             .send(command)

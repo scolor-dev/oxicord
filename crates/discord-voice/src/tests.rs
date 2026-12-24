@@ -6,7 +6,7 @@ use discord_model::{
     ChannelId, DaveBinaryMessage, GuildId, UserId, VoiceCloseCode, VoiceOpcode as Op,
 };
 use serde_json::json;
-use tokio::time::{Instant, sleep, timeout};
+use tokio::time::{Instant, timeout};
 
 use crate::dave::tests::TestExternalSender;
 use crate::packet::{Incoming, Outgoing, open};
@@ -417,6 +417,28 @@ async fn reconnects_after_a_broken_heartbeat_interval() {
     join(voice).await.unwrap();
 }
 
+/// 接続の途中で届いた Hello の間隔がおかしくても、接続を切らずに続ける。
+#[tokio::test]
+async fn keeps_connection_after_a_broken_mid_connection_hello() {
+    let (_server, mut conn, mut voice) = connect(0).await;
+    conn.send_json(
+        Op::Hello,
+        json!({"heartbeat_interval": 1e300, "v": 8}),
+        None,
+    )
+    .await;
+    conn.send_json(Op::ClientsConnect, json!({"user_ids": ["7"]}), None)
+        .await;
+    assert_eq!(
+        next_event(&mut voice.events).await,
+        VoiceEvent::ClientsConnect(VoiceClientsConnect {
+            user_ids: vec![UserId::new(7)]
+        })
+    );
+    voice.handle.shutdown();
+    join(voice).await.unwrap();
+}
+
 /// Session Description のすぐあとに切られるのを繰り返すと、待ち時間を延ばしていく。
 #[tokio::test]
 async fn backs_off_when_closed_right_after_connecting() {
@@ -453,8 +475,8 @@ async fn identifies_with_the_new_session_after_update_session() {
         .update_session("session-2", ChannelId::new(CHANNEL))
         .await
         .unwrap();
-    // 指示が先に届くよう、少し待ってから閉じる
-    sleep(Duration::from_millis(100)).await;
+    // 指示を処理し終えてから閉じる
+    voice.handle.wait_commands_taken().await;
     conn.close(VoiceCloseCode::VoiceServerCrashed.value()).await;
     assert_eq!(
         next_event(&mut voice.events).await,

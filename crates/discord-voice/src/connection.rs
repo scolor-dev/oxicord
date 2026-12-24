@@ -55,6 +55,14 @@ const CLOSE_NORMAL: u16 = 1000;
 /// 長くは待たない。
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// 再接続の待ち時間を倍にしていく回数の上限 (単位 × 2^16)。上限 (`backoff_max`) に
+/// 届いたあとも試行の回数は増え続けるので、シフトで桁あふれしないよう止める。
+const MAX_BACKOFF_SHIFT: u32 = 16;
+
+/// サーバーが言ってきたハートビートの間隔の下限。これより短い (0 より大きい) 値は、
+/// ACK を待たずに次を送って空回りしないよう、ここまで延ばす (ふつうは十数秒)。
+const MIN_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(1);
+
 /// サーバーが言ってきたハートビートの間隔として受け入れる上限。これより長いものは
 /// おかしな値として扱う (ふつうは十数秒)。
 const MAX_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -603,8 +611,15 @@ impl Runner {
             }
             VoiceServerMessage::HeartbeatAck(_) => heartbeat.awaiting_ack = false,
             VoiceServerMessage::Hello(h) => {
-                // 接続の途中で届いたら、間隔だけ合わせる
-                heartbeat.interval = heartbeat_interval(h.heartbeat_interval)?;
+                // 接続の途中で届いたら、間隔だけ合わせる。おかしな値なら今の間隔のまま続ける
+                match heartbeat_interval(h.heartbeat_interval) {
+                    Ok(interval) => heartbeat.interval = interval,
+                    Err(e) => tracing::warn!(
+                        error = &e as &dyn std::error::Error,
+                        interval = h.heartbeat_interval,
+                        "ignoring a mid-connection Hello with an invalid heartbeat interval"
+                    ),
+                }
             }
             VoiceServerMessage::Speaking(s) => {
                 if let Some(user_id) = s.user_id {
@@ -948,9 +963,15 @@ async fn close(sink: &mut Sink, code: u16) {
 }
 
 /// Hello の `heartbeat_interval` (ミリ秒) を間隔にする。0 以下・NaN・大きすぎる値はエラー。
+/// 0 より大きく [`MIN_HEARTBEAT_INTERVAL`] より短い値は、下限まで延ばす。
 fn heartbeat_interval(millis: f64) -> Result<Duration, ConnectionError> {
+    if millis.is_nan() || millis <= 0.0 {
+        return Err(ConnectionError::Protocol("invalid heartbeat interval"));
+    }
     match Duration::try_from_secs_f64(millis / 1000.0) {
-        Ok(interval) if !interval.is_zero() && interval <= MAX_HEARTBEAT_INTERVAL => Ok(interval),
+        Ok(interval) if interval <= MAX_HEARTBEAT_INTERVAL => {
+            Ok(interval.max(MIN_HEARTBEAT_INTERVAL))
+        }
         _ => Err(ConnectionError::Protocol("invalid heartbeat interval")),
     }
 }
@@ -992,7 +1013,7 @@ impl Backoff {
             0 => Duration::ZERO,
             n => self
                 .unit
-                .saturating_mul(1u32 << (n - 1).min(16))
+                .saturating_mul(1u32 << (n - 1).min(MAX_BACKOFF_SHIFT))
                 .min(self.max),
         };
         self.attempts = self.attempts.saturating_add(1);
@@ -1055,13 +1076,24 @@ mod tests {
             heartbeat_interval(13_750.0).unwrap(),
             Duration::from_millis(13_750)
         );
-        for broken in [0.0, -1.0, f64::NAN, f64::INFINITY, 1e300, 1e-9] {
+        for broken in [0.0, -1.0, f64::NAN, f64::INFINITY, 1e300] {
             assert!(
                 matches!(
                     heartbeat_interval(broken),
                     Err(ConnectionError::Protocol(_))
                 ),
                 "{broken}"
+            );
+        }
+    }
+
+    #[test]
+    fn raises_short_heartbeat_intervals_to_the_floor() {
+        for short in [0.5, 1e-9, 999.0] {
+            assert_eq!(
+                heartbeat_interval(short).unwrap(),
+                MIN_HEARTBEAT_INTERVAL,
+                "{short}"
             );
         }
     }
