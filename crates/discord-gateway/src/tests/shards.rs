@@ -340,10 +340,10 @@ async fn identify_limiter_overrides_zero_max_concurrency() {
     stop_group(&handle, task).await;
 }
 
-/// すべてのシャードへ送るものは、止まっているシャードがあっても残りには送り、
+/// 複数のシャードへ送るものは、止まっているシャードがあっても残りには送り、
 /// 失敗したシャードのエラー (`Closed`) を返す。
 #[tokio::test]
-async fn presence_reaches_running_shards_when_one_has_stopped() {
+async fn sends_to_running_shards_when_one_has_stopped() {
     let server = FakeGateway::new().await;
     let ShardGroup {
         handle,
@@ -384,6 +384,19 @@ async fn presence_reaches_running_shards_when_one_has_stopped() {
     assert_eq!(
         conn1.recv_op(UpdatePresence::OPCODE.value()).await["d"]["status"],
         "idle"
+    );
+    // サーバーをシャードごとに分けて送るものも同じ (シャード 0 の分は送れない)
+    assert_eq!(
+        handle
+            .send(Command::RequestSoundboardSounds(RequestSoundboardSounds {
+                guild_ids: vec![guild(2), guild(1)],
+            }))
+            .await,
+        Err(GatewayHandleError::Closed)
+    );
+    assert_eq!(
+        conn1.recv_op(RequestSoundboardSounds::OPCODE.value()).await["d"]["guild_ids"],
+        json!([guild(1).to_string()])
     );
 
     stop_group(&handle, task).await;

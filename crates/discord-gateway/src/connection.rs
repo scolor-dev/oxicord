@@ -720,7 +720,10 @@ impl Backoff {
     fn next_delay(&mut self) -> Duration {
         let delay = match self.attempts {
             0 => Duration::ZERO,
-            n => (self.unit * (1u32 << (n - 1).min(MAX_BACKOFF_SHIFT))).min(self.max),
+            n => self
+                .unit
+                .saturating_mul(1u32 << (n - 1).min(MAX_BACKOFF_SHIFT))
+                .min(self.max),
         };
         self.attempts = self.attempts.saturating_add(1);
         delay

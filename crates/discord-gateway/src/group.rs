@@ -254,8 +254,9 @@ impl ShardGroupHandle {
     ///
     /// 送り先のシャードを動かしていなければ [`GatewayHandleError::ShardNotRunning`]
     /// (何も送らない)。
-    /// すべてのシャードへ送るものは、止まっているシャードがあっても残りには送り、
-    /// 最初に失敗したシャードのエラー ([`GatewayHandleError::Closed`]) を返す。
+    /// 複数のシャードへ送るもの (Update Presence と Request Soundboard Sounds) は、
+    /// 止まっているシャードがあっても残りには送り、最初に失敗したシャードのエラー
+    /// ([`GatewayHandleError::Closed`]) を返す。
     pub async fn send(&self, command: Command) -> Result<(), GatewayHandleError> {
         match command {
             Command::UpdatePresence(presence) => self.update_presence(presence).await,
@@ -278,12 +279,16 @@ impl ShardGroupHandle {
                 if let Some(&id) = by_shard.keys().find(|&&id| self.shard(id).is_none()) {
                     return Err(GatewayHandleError::ShardNotRunning(id));
                 }
+                let mut result = Ok(());
                 for (id, guild_ids) in by_shard {
                     let command =
                         Command::RequestSoundboardSounds(RequestSoundboardSounds { guild_ids });
-                    self.shard(id).expect("checked above").send(command).await?;
+                    let sent = self.shard(id).expect("checked above").send(command).await;
+                    if result.is_ok() {
+                        result = sent;
+                    }
                 }
-                Ok(())
+                result
             }
         }
     }
