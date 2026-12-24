@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Discord voice connections for oxicord: Voice Gateway, RTP, transport encryption and DAVE E2EE"
-readme = "../../README.md"
+readme = "README.md"
 keywords = ["discord", "bot", "voice", "dave", "e2ee"]
 categories = ["api-bindings", "asynchronous", "multimedia::audio"]
 
