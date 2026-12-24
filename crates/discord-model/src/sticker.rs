@@ -18,8 +18,8 @@ pub struct Sticker {
     #[serde(rename = "type")]
     pub kind: StickerType,
     pub format_type: Option<StickerFormatType>,
-    /// サーバーのスタンプが使えるか (ブーストが減って使えなくなると false)。省かれたら true。
-    #[serde(default = "crate::default_true")]
+    /// サーバーのスタンプが使えるか (ブーストが減って使えなくなると `false`)。省かれたら `true`。
+    #[serde(default = "crate::serde_helpers::default_true")]
     pub available: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,

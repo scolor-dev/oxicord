@@ -336,7 +336,7 @@ pub struct Button {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// 押せなくするか。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub disabled: bool,
 }
 
@@ -390,7 +390,7 @@ pub struct SelectMenu {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
     /// 選べなくするか (メッセージだけ。モーダルで使うとエラー)。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub disabled: bool,
 }
 
@@ -408,7 +408,7 @@ pub struct SelectOption {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji: Option<PartialEmoji>,
     /// 最初から選んでおくか。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub default: bool,
 }
 
@@ -480,7 +480,7 @@ pub struct Thumbnail {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// ネタバレ (ぼかす) か。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub spoiler: bool,
     /// 大きさ (省くと `LARGE_RESPONSIVE`)。
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -519,7 +519,7 @@ pub struct MediaGalleryItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// ネタバレ (ぼかす) か。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub spoiler: bool,
 }
 
@@ -530,7 +530,7 @@ pub struct FileDisplay {
     pub id: Option<u32>,
     pub file: UnfurledMedia,
     /// ネタバレ (ぼかす) か。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub spoiler: bool,
     /// ファイル名 (受け取るときだけ)。
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -545,8 +545,8 @@ pub struct FileDisplay {
 pub struct Separator {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 線を引くか (省くと true)。
-    #[serde(default = "crate::default_true")]
+    /// 線を引くか (省くと `true`)。
+    #[serde(default = "crate::serde_helpers::default_true")]
     pub divider: bool,
     /// すき間の大きさ (省くと `SMALL`)。
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -582,7 +582,7 @@ pub struct Container {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accent_color: Option<u32>,
     /// ネタバレ (ぼかす) か。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub spoiler: bool,
 }
 
@@ -663,7 +663,7 @@ pub struct Checkbox {
     /// 送られたときに届く ID (1-100 文字)。
     pub custom_id: String,
     /// 最初からチェックしておくか。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub default: bool,
 }
 
@@ -700,7 +700,7 @@ pub struct CollapsibleItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// 最初から開いておくか。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub expanded: bool,
     /// 開いたときに出す部品 (アクションロウ・セクション・文・メディア・ファイル・すき間)。
     pub components: Vec<Component>,
@@ -742,7 +742,7 @@ pub struct MenuActionItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<MenuActionItemStyle>,
     /// 選べなくするか。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub disabled: bool,
     /// 項目の下の文 (1-100 文字)。
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -176,7 +176,7 @@ pub struct CommandOption {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description_localizations: Option<Localizations>,
     /// 必須か (サブコマンドとサブコマンドグループ以外)。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub required: bool,
     /// 選べる値 (25 個まで)。あれば、これ以外の値は選べない。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -200,7 +200,7 @@ pub struct CommandOption {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_length: Option<u16>,
     /// 入力中に候補を求める (`APPLICATION_COMMAND_AUTOCOMPLETE` が届く) か。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub autocomplete: bool,
     /// 選べるファイルの種類 (`image`, `video`, `audio` か、`.pdf` のような拡張子。10 個まで)。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

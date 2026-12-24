@@ -1,6 +1,6 @@
 //! ロール。
 
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 
 use crate::{IntegrationId, Nullable, Permissions, RoleId, SkuId, UserId};
 
@@ -55,32 +55,29 @@ pub struct RoleTags {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integration_id: Option<IntegrationId>,
     /// サーバーブースターのロールか。
-    #[serde(default, with = "null_flag", skip_serializing_if = "crate::is_false")]
+    #[serde(
+        default,
+        with = "crate::serde_helpers::null_flag",
+        skip_serializing_if = "crate::serde_helpers::is_false"
+    )]
     pub premium_subscriber: bool,
     /// ロールのサブスクリプションの SKU (とリスティング)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subscription_listing_id: Option<SkuId>,
     /// 購入できるロールか。
-    #[serde(default, with = "null_flag", skip_serializing_if = "crate::is_false")]
+    #[serde(
+        default,
+        with = "crate::serde_helpers::null_flag",
+        skip_serializing_if = "crate::serde_helpers::is_false"
+    )]
     pub available_for_purchase: bool,
     /// サーバーのリンクロールか。
-    #[serde(default, with = "null_flag", skip_serializing_if = "crate::is_false")]
+    #[serde(
+        default,
+        with = "crate::serde_helpers::null_flag",
+        skip_serializing_if = "crate::serde_helpers::is_false"
+    )]
     pub guild_connections: bool,
-}
-
-/// 「null で入っていれば true」の項目。項目がないときは `default` で false になる。
-mod null_flag {
-    use super::{Deserialize, Deserializer, Serializer};
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-        // 値は null。項目があること自体が true
-        Option::<()>::deserialize(deserializer).map(|_| true)
-    }
-
-    #[allow(clippy::trivially_copy_pass_by_ref)]
-    pub fn serialize<S: Serializer>(_: &bool, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_none()
-    }
 }
 
 flags! {

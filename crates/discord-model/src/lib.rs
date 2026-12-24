@@ -21,13 +21,25 @@
 //! - `Option` には `#[serde(default)]` を付けない。serde は項目がないときも
 //!   null のときも None にする。
 //! - bool や数値で Discord が項目ごと省くことがあるものには `#[serde(default)]` を
-//!   付ける (false / 0 になる)。付けないと、省かれたときにデコードが失敗する。
-//!   省かれたら true とみなすもの (絵文字の `available` など) は
-//!   `#[serde(default = "crate::default_true")]` にする。
+//!   付ける (`false` / 0 になる)。付けないと、省かれたときにデコードが失敗する。
+//!   省かれたら `true` とみなすもの (絵文字の `available` など) は
+//!   `#[serde(default = "crate::serde_helpers::default_true")]` にする。
 //! - 配列で Discord が省くことがあるものは `#[serde(default)]` で空にする。
-//! - 送るときにも使う型 (リクエストの本文) は、`Option` に
-//!   `skip_serializing_if = "Option::is_none"` を付けて、入れなかった項目を送らない。
-//!   「触らない (送らない)」と「消す (null)」を区別する項目は [`Nullable`] にする。
+//! - 公式の表で `?` の bool と配列は、さらに `skip_serializing_if` (`crate::serde_helpers::is_false`
+//!   / `Vec::is_empty`) を付ける。必ずある項目に付けるのは `default` だけ。
+//!
+//! 送る型 (リクエストの本文。`Create*` / `Edit*` など):
+//! - 項目はすべて `Option` (配列も `Option<Vec<_>>`) にし、`skip_serializing_if = "Option::is_none"`
+//!   を付けて、入れなかった項目を送らない。
+//! - 「触らない (送らない)」と「消す (null)」を区別する項目は [`Nullable`] にする。
+//!
+//! そのほか:
+//! - serde に渡す補助の関数は `serde_helpers` にまとめ、`crate::serde_helpers::x` で参照する。
+//! - 知らない項目の受け皿 (`#[serde(flatten)]`) の名前は `other` にする。JSON のまま持つときの
+//!   型は `Map<String, Value>`。
+//! - Gateway のイベントで REST の型に項目が足されるときは、包む型を作って `#[serde(flatten)]`
+//!   するのではなく、元の型に省かれうる項目として足す。包むと読み落とした項目を
+//!   見つけられなくなるため。
 
 #[macro_use]
 mod macros;
@@ -48,6 +60,7 @@ mod permissions;
 mod role;
 mod search;
 mod select;
+mod serde_helpers;
 mod sticker;
 mod timestamp;
 mod token;
@@ -100,14 +113,3 @@ pub use webhook_event::{
     ApplicationAuthorized, ApplicationDeauthorized, GameDirectMessage, LobbyMessageDelete,
     WebhookEvent, WebhookEventBody, WebhookEventPayload, WebhookPayloadType,
 };
-
-/// `#[serde(default = "crate::default_true")]` 用。省かれたら true とみなす項目に使う。
-pub(crate) const fn default_true() -> bool {
-    true
-}
-
-/// `skip_serializing_if` 用。false なら項目ごと省く。
-#[allow(clippy::trivially_copy_pass_by_ref)]
-pub(crate) const fn is_false(value: &bool) -> bool {
-    !*value
-}

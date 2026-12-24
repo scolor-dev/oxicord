@@ -37,7 +37,7 @@ pub struct Attachment {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placeholder_version: Option<u32>,
     /// しばらくすると消える添付か (メッセージにあるものは、メッセージがある間は消えない)。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub ephemeral: bool,
     /// 音声・動画の長さ (秒)。ボイスメッセージで使う。
     #[serde(skip_serializing_if = "Option::is_none")]

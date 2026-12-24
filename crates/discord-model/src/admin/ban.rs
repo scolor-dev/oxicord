@@ -65,7 +65,7 @@ pub struct BeginPrune {
     /// 仕様ではカンマ区切りの文字列も取る。
     #[serde(
         default,
-        with = "super::id_list",
+        with = "crate::serde_helpers::id_list",
         skip_serializing_if = "Option::is_none"
     )]
     pub include_roles: Option<Vec<RoleId>>,

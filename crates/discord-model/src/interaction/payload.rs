@@ -216,7 +216,7 @@ pub struct CommandDataOption {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<CommandDataOption>,
     /// オートコンプリートで入力中のオプションか。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub focused: bool,
 }
 

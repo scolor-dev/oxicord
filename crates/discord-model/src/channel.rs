@@ -125,7 +125,7 @@ pub struct Channel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_tag_setting: Option<ThreadSearchTagSetting>,
     /// 作られたばかりのスレッドか (`THREAD_CREATE` のときだけ)。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub newly_created: bool,
 }
 

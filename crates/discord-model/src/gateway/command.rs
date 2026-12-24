@@ -120,7 +120,7 @@ pub struct RequestGuildMembers {
     /// どちらも受け付ける (書くときは配列)。
     #[serde(
         default,
-        with = "crate::admin::id_list",
+        with = "crate::serde_helpers::id_list",
         skip_serializing_if = "Option::is_none"
     )]
     pub user_ids: Option<Vec<UserId>>,

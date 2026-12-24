@@ -23,8 +23,8 @@ pub struct Emoji {
     pub managed: bool,
     #[serde(default)]
     pub animated: bool,
-    /// 使えるか (ブーストが減って使えなくなると false)。省かれたら true。
-    #[serde(default = "crate::default_true")]
+    /// 使えるか (ブーストが減って使えなくなると `false`)。省かれたら `true`。
+    #[serde(default = "crate::serde_helpers::default_true")]
     pub available: bool,
 }
 

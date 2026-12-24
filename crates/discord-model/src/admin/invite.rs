@@ -243,14 +243,14 @@ pub struct CreateInvite {
     /// 招待を受けた人に付けるロール (250 個まで。仕様ではカンマ区切りの文字列も取る)。
     #[serde(
         default,
-        with = "super::id_list",
+        with = "crate::serde_helpers::id_list",
         skip_serializing_if = "Option::is_none"
     )]
     pub role_ids: Option<Vec<RoleId>>,
     /// 招待を受けられる人 (1000 人まで。仕様ではカンマ区切りの文字列も取る)。
     #[serde(
         default,
-        with = "super::id_list",
+        with = "crate::serde_helpers::id_list",
         skip_serializing_if = "Option::is_none"
     )]
     pub target_user_ids: Option<Vec<UserId>>,

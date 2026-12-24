@@ -10,7 +10,7 @@ mod search;
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 pub use attachment::{ActivitiesAttachment, Attachment, AttachmentFlags};
 pub use component::{
@@ -172,7 +172,7 @@ pub struct Message {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_type: Option<ChannelType>,
     /// 検索の条件に合ったメッセージか (検索の結果だけ)。
-    #[serde(default, skip_serializing_if = "crate::is_false")]
+    #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub hit: bool,
     /// 検索の結果だけにある項目 (公式ドキュメントにない)。
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -591,27 +591,27 @@ pub struct MessageInteractionMetadata {
 pub struct Resolved {
     #[serde(
         default,
-        deserialize_with = "null_as_default",
+        deserialize_with = "crate::serde_helpers::null_as_default",
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub users: BTreeMap<UserId, User>,
     /// メンバー (`user`, `deaf`, `mute` はない)。
     #[serde(
         default,
-        deserialize_with = "null_as_default",
+        deserialize_with = "crate::serde_helpers::null_as_default",
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub members: BTreeMap<UserId, Member>,
     #[serde(
         default,
-        deserialize_with = "null_as_default",
+        deserialize_with = "crate::serde_helpers::null_as_default",
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub roles: BTreeMap<RoleId, Role>,
     /// チャンネル (一部の項目だけ)。
     #[serde(
         default,
-        deserialize_with = "null_as_default",
+        deserialize_with = "crate::serde_helpers::null_as_default",
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub channels: BTreeMap<ChannelId, Channel>,
@@ -637,15 +637,6 @@ pub struct PinnedMessages {
     pub items: Vec<PinnedMessage>,
     /// まだ続きがあるか。
     pub has_more: bool,
-}
-
-/// null を既定の値 (空など) として読む。仕様で null がありうる辞書・配列に使う。
-fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-where
-    D: Deserializer<'de>,
-    T: Deserialize<'de> + Default,
-{
-    Option::<T>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
 #[cfg(test)]

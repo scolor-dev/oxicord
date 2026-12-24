@@ -21,8 +21,8 @@ pub struct SoundboardSound {
     /// 音のあるサーバー (既定の音にはない)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// 使えるか (ブーストが減ると false になることがある)。
-    #[serde(default = "crate::default_true")]
+    /// 使えるか (ブーストが減ると `false` になることがある)。
+    #[serde(default = "crate::serde_helpers::default_true")]
     pub available: bool,
     /// 作った人 (`CREATE_GUILD_EXPRESSIONS` か `MANAGE_GUILD_EXPRESSIONS` があるとき)。
     #[serde(skip_serializing_if = "Option::is_none")]

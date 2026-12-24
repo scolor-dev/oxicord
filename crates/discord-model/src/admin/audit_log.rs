@@ -40,7 +40,7 @@ pub struct AuditLog {
     #[serde(default)]
     pub application_commands: Vec<ApplicationCommand>,
     /// 参照している自動モデレーションのルール (仕様では要素に null を許す。null は読み飛ばす)。
-    #[serde(default, deserialize_with = "super::skip_nulls")]
+    #[serde(default, deserialize_with = "crate::serde_helpers::skip_nulls")]
     pub auto_moderation_rules: Vec<AutoModerationRule>,
 }
 

@@ -102,7 +102,7 @@ pub struct VoiceHeartbeat {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "seq_ack"
+        deserialize_with = "crate::serde_helpers::seq_ack"
     )]
     pub seq_ack: Option<u16>,
 }
@@ -197,7 +197,7 @@ pub struct VoiceResume {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "seq_ack"
+        deserialize_with = "crate::serde_helpers::seq_ack"
     )]
     pub seq_ack: Option<u16>,
 }
@@ -312,15 +312,4 @@ pub struct DaveMlsInvalidCommitWelcome {
 
 impl VoiceCommand for DaveMlsInvalidCommitWelcome {
     const OPCODE: VoiceOpcode = VoiceOpcode::DaveMlsInvalidCommitWelcome;
-}
-
-/// `seq_ack` を読む。負の値 (-1 は「まだ受け取っていない」) は None。
-fn seq_ack<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>, D::Error> {
-    match Option::<i64>::deserialize(deserializer)? {
-        None => Ok(None),
-        Some(n) if n < 0 => Ok(None),
-        Some(n) => u16::try_from(n)
-            .map(Some)
-            .map_err(|_| de::Error::custom(format!("seq_ack out of range: {n}"))),
-    }
 }
