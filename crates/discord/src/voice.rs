@@ -9,7 +9,8 @@
 //! ```
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use discord_gateway::{GatewayHandle, HandleError};
@@ -34,7 +35,7 @@ pub enum JoinError {
     Gateway(#[source] HandleError),
     /// Discord から音声サーバーの割り当て (`VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE`) が
     /// 届かなかった (チャンネルに入る権限がない、チャンネルが満員など)。
-    #[error("timed out waiting for discord to assign a voice server")]
+    #[error("timed out waiting for Discord to assign a voice server")]
     Timeout,
     /// 同じサーバーで、ほかの参加か退出が始まった。
     #[error("the join was superseded by another join or leave in the same guild")]
@@ -52,6 +53,8 @@ struct GuildVoice {
     waiter: Option<oneshot::Sender<(String, VoiceServer)>>,
     /// 接続している VC。
     handle: Option<VoiceHandle>,
+    /// 最後に始まった `join` の番号 (時間切れの `join` が、あとの `join` の状態を消さないため)。
+    join_id: u64,
 }
 
 impl GuildVoice {
@@ -81,6 +84,8 @@ pub(crate) struct VoiceRouter {
     /// 自分 (bot) の ID。Ready で分かる。
     me: watch::Sender<Option<UserId>>,
     guilds: Mutex<HashMap<GuildId, GuildVoice>>,
+    /// 次の `join` の番号 (1 から。0 は `join` が始めていない状態)。
+    next_join_id: AtomicU64,
 }
 
 impl VoiceRouter {
@@ -88,13 +93,12 @@ impl VoiceRouter {
         Self {
             me: watch::Sender::new(None),
             guilds: Mutex::new(HashMap::new()),
+            next_join_id: AtomicU64::new(1),
         }
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<GuildId, GuildVoice>> {
-        self.guilds
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, HashMap<GuildId, GuildVoice>> {
+        self.guilds.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Gateway のイベントを見る。
@@ -178,10 +182,12 @@ impl VoiceRouter {
         wait: Duration,
     ) -> Result<Voice, JoinError> {
         let (tx, rx) = oneshot::channel();
+        let join_id = self.next_join_id.fetch_add(1, Ordering::Relaxed);
         let previous = {
             let mut guilds = self.lock();
             let g = guilds.entry(guild_id).or_default();
             // 前の参加を待っていたら、その `join` は Cancelled になる
+            g.join_id = join_id;
             g.waiter = Some(tx);
             g.session_id = None;
             g.server = None;
@@ -220,7 +226,7 @@ impl VoiceRouter {
                 let mut guilds = self.lock();
                 if guilds
                     .get(&guild_id)
-                    .is_some_and(|g| g.waiter.as_ref().is_some_and(oneshot::Sender::is_closed))
+                    .is_some_and(|g| g.join_id == join_id && g.handle.is_none())
                 {
                     guilds.remove(&guild_id);
                 }
@@ -261,5 +267,31 @@ impl VoiceRouter {
                 self_deaf: false,
             })
             .await
+    }
+}
+
+#[cfg(test)]
+impl VoiceRouter {
+    /// 状態を持っているサーバーの数。
+    pub(crate) fn guild_count(&self) -> usize {
+        self.lock().len()
+    }
+
+    /// 音声サーバーの割り当てがそろったことにして、待っている `join` に渡す。渡せたら `true`。
+    pub(crate) fn assign(
+        &self,
+        guild_id: GuildId,
+        session_id: &str,
+        endpoint: &str,
+        token: &str,
+    ) -> bool {
+        let mut guilds = self.lock();
+        let Some(g) = guilds.get_mut(&guild_id) else {
+            return false;
+        };
+        g.session_id = Some(session_id.to_owned());
+        g.server = Some((Some(endpoint.to_owned()), Token::new(token)));
+        g.try_complete();
+        g.waiter.is_none()
     }
 }

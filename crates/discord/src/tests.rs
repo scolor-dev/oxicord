@@ -15,6 +15,9 @@ use crate::*;
 const WAIT: Duration = Duration::from_secs(5);
 const TOKEN: &str = "test-token";
 
+/// 偽の Gateway の接続。
+type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
+
 /// 1 件だけ HTTP リクエストに答える。届いたリクエストの先頭行と Authorization を返す。
 async fn serve_http_once(listener: TcpListener, status: &str, body: String) -> (String, String) {
     let (mut tcp, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
@@ -44,10 +47,15 @@ async fn serve_http_once(listener: TcpListener, status: &str, body: String) -> (
 }
 
 fn gateway_bot(url: &str, remaining: u32) -> String {
+    gateway_bot_sharded(url, remaining, 1, 1)
+}
+
+/// `GET /gateway/bot` の答え。
+fn gateway_bot_sharded(url: &str, remaining: u32, shards: u32, max_concurrency: u32) -> String {
     json!({
         "url": url,
-        "shards": 1,
-        "session_start_limit": {"total": 1000, "remaining": remaining, "reset_after": 3_600_000, "max_concurrency": 1}
+        "shards": shards,
+        "session_start_limit": {"total": 1000, "remaining": remaining, "reset_after": 3_600_000, "max_concurrency": max_concurrency}
     })
     .to_string()
 }
@@ -364,10 +372,7 @@ fn debug_hides_token() {
 }
 
 /// 偽の REST と Gateway で起動し、Ready まで進める。
-async fn ready_bot() -> (
-    Bot,
-    tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
-) {
+async fn ready_bot() -> (Bot, Ws) {
     let ws = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws_url = format!("ws://{}", ws.local_addr().unwrap());
     let (http, base) = http_server().await;
@@ -397,10 +402,7 @@ async fn ready_bot() -> (
 }
 
 /// 偽の Gateway で、次に届いた op コードのメッセージの `d` を返す (ハートビートは読み飛ばす)。
-async fn next_op(
-    conn: &mut tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
-    op: u64,
-) -> Value {
+async fn next_op(conn: &mut Ws, op: u64) -> Value {
     loop {
         let message = timeout(WAIT, conn.next()).await.unwrap().unwrap().unwrap();
         let WsMessage::Text(t) = message else {
@@ -415,12 +417,8 @@ async fn next_op(
     }
 }
 
-async fn dispatch(
-    conn: &mut tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
-    seq: u64,
-    name: &str,
-    d: Value,
-) {
+/// 偽の Gateway から Dispatch (op 0) を送る。
+async fn dispatch(conn: &mut Ws, seq: u64, name: &str, d: Value) {
     conn.send(WsMessage::text(
         json!({"op":0,"t":name,"s":seq,"d":d}).to_string(),
     ))
@@ -543,20 +541,39 @@ async fn join_times_out_without_a_voice_server() {
         .await;
     assert!(matches!(result, Err(JoinError::Timeout)), "{result:?}");
     next_op(&mut gw, 4).await;
+    assert_eq!(bot.discord.voice.guild_count(), 0);
     bot.discord.shutdown();
 }
 
-// ---- シャード ----
-
-type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
-
-fn gateway_bot_sharded(url: &str, remaining: u32, shards: u32, max_concurrency: u32) -> String {
-    json!({
-        "url": url,
-        "shards": shards,
-        "session_start_limit": {"total": 1000, "remaining": remaining, "reset_after": 3_600_000, "max_concurrency": max_concurrency}
-    })
-    .to_string()
+/// 割り当てが届いたあと、自分の ID (Ready) を待つあいだに時間切れになっても、
+/// 途中までの状態を残さない。
+#[tokio::test]
+async fn leaves_no_state_when_join_times_out_after_the_assignment() {
+    let (bot, mut gw) = ready_bot().await;
+    // Ready をまだ見ていない (自分の ID を知らない) 段取り
+    let router = Arc::new(voice::VoiceRouter::new());
+    let guild = model::GuildId::new(5);
+    let joining = tokio::spawn({
+        let router = router.clone();
+        let gateway = bot.discord.gateway().clone();
+        async move {
+            router
+                .join(
+                    &gateway,
+                    guild,
+                    model::ChannelId::new(6),
+                    Duration::from_millis(300),
+                )
+                .await
+        }
+    });
+    next_op(&mut gw, 4).await;
+    // 割り当てがそろったことにする (待っている `join` に渡す)
+    assert!(router.assign(guild, "voice-session", "voice.example", "t"));
+    let result = timeout(WAIT, joining).await.unwrap().unwrap();
+    assert!(matches!(result, Err(JoinError::Timeout)), "{result:?}");
+    assert_eq!(router.guild_count(), 0);
+    bot.discord.shutdown();
 }
 
 /// サーバーの ID のうち、シャードを決める部分 (`>> 22`) が `n` になるもの。
