@@ -110,6 +110,12 @@
 
 #![warn(missing_docs)]
 
+// Compiles the examples in the README files as doctests (they use the server).
+#[cfg(all(doctest, feature = "server"))]
+#[doc = include_str!("../README.md")]
+#[doc = include_str!("../README.ja.md")]
+struct ReadmeDoctests;
+
 mod request;
 mod response;
 #[cfg(feature = "server")]

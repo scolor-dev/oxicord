@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Receiver for Discord HTTP interactions and Webhook Events: Ed25519 verification, typed bodies and an optional server"
-readme = "../../README.md"
+readme = "README.md"
 keywords = ["discord", "bot", "interactions", "webhook", "ed25519"]
 categories = ["api-bindings", "web-programming::http-server"]
 
