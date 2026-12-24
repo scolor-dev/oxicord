@@ -1,0 +1,88 @@
+# oxicord: a Discord bot library. Every crate lives under crates/.
+#
+#   discord-model           Discord API types only
+#   discord-gateway         the main Gateway (WebSocket)
+#   discord-rest            the HTTP API (calling Discord)
+#   discord-webhook-server  HTTP receiver (interactions and Webhook Events sent by Discord)
+#   discord-voice           voice connections (sending and receiving audio)
+#   discord                 the facade an application uses to run a bot
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/scolor-dev/oxicord"
+
+[workspace.dependencies]
+discord-model = { path = "crates/discord-model" }
+discord-gateway = { path = "crates/discord-gateway" }
+discord-rest = { path = "crates/discord-rest" }
+discord-webhook-server = { path = "crates/discord-webhook-server" }
+discord = { path = "crates/discord" }
+discord-voice = { path = "crates/discord-voice" }
+
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["raw_value"] }
+thiserror = "2.0.21"
+# Discord timestamps (RFC 3339)
+time = { version = "0.3.55", default-features = false, features = ["std", "formatting", "parsing"] }
+# Finds fields the types did not read (debug-build warnings and the spec coverage tests)
+serde_ignored = "0.1.14"
+tokio = { version = "1.54.2", features = ["sync", "time"] }
+# The TLS crypto provider (aws-lc-rs), used by the WebSocket TLS. reqwest uses the same one
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+# WebSocket for the Gateway and the Voice Gateway (TLS via rustls above)
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tracing = "0.1.44"
+# Prints logs. Used only by the examples (dev-dependencies)
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "ansi"] }
+# Voice transport encryption. Both are RustCrypto
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc"] }
+# Voice E2EE (the DAVE protocol): the MLS group and media frame encryption (MIT)
+davey = "0.2.1"
+# Plays the Voice Gateway's external sender in the DAVE tests (same versions as davey)
+openmls = "0.8.1"
+openmls_basic_credential = "0.5.0"
+openmls_rust_crypto = "0.5.1"
+# Gateway transport compression.
+# zlib-stream uses flate2 with its pure Rust backend (miniz_oxide), so no C library is needed
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+# zstd-stream uses zstd (builds the official C implementation, libzstd). It is the very
+# ZSTD_decompressStream that Discord's documentation describes. A C compiler is already
+# needed to build aws-lc-rs
+zstd = { version = "0.14.6", default-features = false }
+# Verifies signatures (Ed25519) on requests received over HTTP (RustCrypto's dalek)
+ed25519-dalek = { version = "2.2.0", default-features = false, features = ["std"] }
+# HTTP receiver (the server feature of discord-webhook-server). Only the HTTP/1 server is used
+hyper = { version = "1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"] }
+http-body-util = "0.1.5"
+# OAuth2 PKCE (S256 code_challenge and a random code_verifier). RustCrypto / rust-random
+sha2 = { version = "0.10.9", default-features = false }
+getrandom = "0.3.4"
+
+# The same clippy rules for every crate (each crate opts in with `[lints] workspace = true`).
+# Only the pedantic lints that help keep the style consistent are enabled; noisy ones such as
+# cast warnings or digit separators are left out.
+[workspace.lints.clippy]
+# Wrap identifiers (type names, event names, ...) in documentation in backticks
+doc_markdown = "warn"
+# Add #[must_use] to functions and methods whose return value is pointless to discard
+must_use_candidate = "warn"
+return_self_not_must_use = "warn"
+# Use finish_non_exhaustive() when Debug leaves fields out (e.g. hiding a token)
+missing_fields_in_debug = "warn"
+# Subtract times in a way that cannot overflow
+unchecked_time_subtraction = "warn"
+# Readability
+semicolon_if_nothing_returned = "warn"
+ignored_unit_patterns = "warn"
+nonminimal_bool = "warn"
+map_unwrap_or = "warn"
