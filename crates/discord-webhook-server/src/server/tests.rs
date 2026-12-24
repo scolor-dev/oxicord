@@ -249,6 +249,21 @@ async fn answers_500_at_once_when_the_responder_is_dropped() {
 }
 
 #[tokio::test]
+async fn counts_what_the_app_has_not_received_yet() {
+    let WebhookServer {
+        handle, mut events, ..
+    } = start(config()).await;
+    assert_eq!(events.pending(), 0);
+    for _ in 0..2 {
+        let reply = post_signed(&handle, "/events", &deauthorized_body()).await;
+        assert_eq!(reply.status, 204);
+    }
+    assert_eq!(events.pending(), 2);
+    assert!(matches!(events.recv().await, Some(Incoming::Event(_))));
+    assert_eq!(events.pending(), 1);
+}
+
+#[tokio::test]
 async fn answers_503_when_no_one_receives() {
     let WebhookServer { handle, events, .. } = start(config()).await;
     drop(events);

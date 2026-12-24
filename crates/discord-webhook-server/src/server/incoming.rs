@@ -1,6 +1,8 @@
 //! サーバーから app に渡すもの。
 
 use std::fmt;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use discord_model::{Interaction, InteractionResponse};
 use tokio::sync::{mpsc, oneshot};
@@ -83,18 +85,72 @@ pub struct Late {
     pub response: Box<InteractionResponse>,
 }
 
-/// サーバーに届いたものを受け取る口。
+/// この件数ごとに警告する。
+const BACKLOG_WARN_STEP: usize = 1000;
+
+/// サーバーから app へのチャネルを作る。
+pub(crate) fn channel() -> (IncomingSender, Events) {
+    let (tx, rx) = mpsc::unbounded_channel();
+    let backlog = Arc::new(AtomicUsize::new(0));
+    (
+        IncomingSender {
+            tx,
+            backlog: backlog.clone(),
+        },
+        Events { rx, backlog },
+    )
+}
+
+/// サーバーが app に届いたものを送る口。受け取る側が詰まると、一定数ごとに警告する。
+pub(crate) struct IncomingSender {
+    tx: mpsc::UnboundedSender<Incoming>,
+    backlog: Arc<AtomicUsize>,
+}
+
+impl IncomingSender {
+    /// 受け取り手がいなくなっていたら `false`。
+    pub(crate) fn send(&self, item: Incoming) -> bool {
+        // 先に数えてから入れる。入れたあとに数えると、その間に受け取る側が読んで
+        // 引いてしまい、数が 0 を下回ることがある
+        let pending = self.backlog.fetch_add(1, Ordering::Relaxed) + 1;
+        if self.tx.send(item).is_err() {
+            self.backlog.fetch_sub(1, Ordering::Relaxed);
+            return false;
+        }
+        if pending.is_multiple_of(BACKLOG_WARN_STEP) {
+            tracing::warn!(
+                pending,
+                "requests are piling up in discord_webhook_server::Events; is the receiver stuck?"
+            );
+        }
+        true
+    }
+}
+
+/// サーバーに届いたものの受け口。
 ///
 /// 容量は無制限 (署名を確かめたもの、つまり Discord が送ったものだけが入る)。
 /// drop すると、サーバーはそれからのリクエストに 503 を返す。
 #[derive(Debug)]
 pub struct Events {
-    pub(crate) rx: mpsc::UnboundedReceiver<Incoming>,
+    rx: mpsc::UnboundedReceiver<Incoming>,
+    backlog: Arc<AtomicUsize>,
 }
 
 impl Events {
     /// 次に届いたもの。サーバーが止まると None。
     pub async fn recv(&mut self) -> Option<Incoming> {
-        self.rx.recv().await
+        let item = self.rx.recv().await?;
+        // 念のため 0 より下には引かない
+        let _ = self
+            .backlog
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
+        Some(item)
+    }
+
+    /// まだ受け取っていないものの数。
+    #[must_use]
+    pub fn pending(&self) -> usize {
+        self.backlog.load(Ordering::Relaxed)
     }
 }

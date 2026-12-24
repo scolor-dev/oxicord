@@ -61,7 +61,7 @@ impl WebhookServer {
     /// 待ち受け済みの `listener` で始める。
     pub fn serve(listener: TcpListener, config: ServerConfig) -> io::Result<Self> {
         let local_addr = listener.local_addr()?;
-        let (events_tx, events_rx) = mpsc::unbounded_channel();
+        let (events_tx, events) = incoming::channel();
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let state = Arc::new(State {
             config,
@@ -74,7 +74,7 @@ impl WebhookServer {
                 shutdown: Arc::new(shutdown_tx),
                 local_addr,
             },
-            events: Events { rx: events_rx },
+            events,
             task,
         })
     }

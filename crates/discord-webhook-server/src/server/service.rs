@@ -8,11 +8,11 @@ use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Bytes, Incoming as Body};
 use hyper::header::{ALLOW, CONTENT_LENGTH, CONTENT_TYPE, HeaderValue};
 use hyper::{Method, Request};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::oneshot;
 use tokio::time::Instant;
 
 use super::config::{ServerConfig, TimeoutAction};
-use super::incoming::{Incoming, PendingInteraction, Responder};
+use super::incoming::{Incoming, IncomingSender, PendingInteraction, Responder};
 use crate::request::{InteractionRequest, WebhookRequest};
 use crate::response::Response;
 use crate::verify::SignatureHeaders;
@@ -20,7 +20,7 @@ use crate::verify::SignatureHeaders;
 /// リクエストを扱うのに要るもの (接続ごとに共有する)。
 pub(crate) struct State {
     pub(crate) config: ServerConfig,
-    pub(crate) events: mpsc::UnboundedSender<Incoming>,
+    pub(crate) events: IncomingSender,
 }
 
 /// どの受け口か。
@@ -120,8 +120,8 @@ async fn interaction(
         interaction,
         responder: Responder { tx, deadline },
     };
-    if state.events.send(Incoming::Interaction(pending)).is_err() {
-        tracing::warn!(%id, "no one is receiving events; answering 503");
+    if !state.events.send(Incoming::Interaction(pending)) {
+        tracing::warn!(%id, "no one is receiving interactions; answering 503");
         return Response::text(503, "service unavailable");
     }
     match tokio::time::timeout_at(deadline, rx).await {
@@ -167,7 +167,7 @@ fn event(state: &State, headers: SignatureHeaders<'_>, body: &[u8]) -> Response 
         }
         Ok(WebhookRequest::Event(event)) => {
             let kind = event.event.kind.clone();
-            if state.events.send(Incoming::Event(event)).is_err() {
+            if !state.events.send(Incoming::Event(event)) {
                 // 受け取れないなら 204 を返さない (Discord が送り直してくる)
                 tracing::warn!(
                     event = kind.as_str(),
