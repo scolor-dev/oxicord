@@ -27,9 +27,6 @@ mod opcode;
 mod presence;
 mod session;
 
-#[cfg(test)]
-mod tests;
-
 use serde::{Deserialize, Serialize};
 
 pub use command::{
@@ -87,3 +84,6 @@ pub struct SessionStartLimit {
     /// 5 秒あたりに同時に Identify できる数。
     pub max_concurrency: u32,
 }
+
+#[cfg(test)]
+mod tests;

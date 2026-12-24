@@ -19,9 +19,6 @@ mod message;
 mod opcode;
 mod payload;
 
-#[cfg(test)]
-mod tests;
-
 pub use binary::{BinaryMessageError, DaveBinaryMessage, ProposalsOperation};
 pub use message::VoiceServerMessage;
 pub use opcode::{
@@ -34,3 +31,6 @@ pub use payload::{
     SelectProtocol, SelectProtocolData, SessionDescription, Speaking, VoiceCommand, VoiceHeartbeat,
     VoiceHeartbeatAck, VoiceHello, VoiceIdentify, VoiceReady, VoiceResume, VoiceResumed,
 };
+
+#[cfg(test)]
+mod tests;

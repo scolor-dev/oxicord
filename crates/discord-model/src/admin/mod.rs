@@ -17,9 +17,6 @@ mod webhook_compat;
 mod welcome;
 mod widget;
 
-#[cfg(test)]
-mod tests;
-
 pub use audit_log::{AuditLog, AuditLogChange, AuditLogEntry, AuditLogEvent, AuditLogOptions};
 pub use auto_moderation::{
     AutoModerationAction, AutoModerationActionExecution, AutoModerationActionMetadata,
@@ -79,3 +76,6 @@ pub use widget::{
     EditWidgetSettings, Widget, WidgetActivity, WidgetChannel, WidgetDiscriminator, WidgetMember,
     WidgetSettings, WidgetStyle,
 };
+
+#[cfg(test)]
+mod tests;
