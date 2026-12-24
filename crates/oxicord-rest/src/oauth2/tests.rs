@@ -1,4 +1,4 @@
-//! [`super`] (認可の URL・PKCE・戻り先の読み方) のテスト。
+//! Tests for [`super`] (the authorization URL, PKCE, and reading redirects).
 
 use oxicord_model::{ApplicationId, ApplicationIntegrationType, GuildId, OAuth2Scope, Permissions};
 
@@ -8,7 +8,7 @@ const CLIENT_ID: ApplicationId = ApplicationId::new(157_730_590_492_196_864);
 
 #[test]
 fn builds_the_documented_authorization_url() {
-    // 公式ドキュメントの Authorization URL Example とまったく同じ
+    // Exactly the same as the Authorization URL Example in the official docs
     let url = AuthorizationUrl::code(
         CLIENT_ID,
         [OAuth2Scope::Identify, OAuth2Scope::GuildsJoin],
@@ -24,7 +24,7 @@ fn builds_the_documented_authorization_url() {
          &redirect_uri=https%3A%2F%2Fnicememe.website&prompt=consent&integration_type=0"
     );
 
-    // Webhooks の URL Example
+    // The Webhooks URL Example
     let url = AuthorizationUrl::code(
         CLIENT_ID,
         [OAuth2Scope::WebhookIncoming],
@@ -41,14 +41,14 @@ fn builds_the_documented_authorization_url() {
 
 #[test]
 fn builds_bot_and_implicit_urls() {
-    // Bot Authorization Flow の URL Example
+    // The Bot Authorization Flow URL Example
     let url = AuthorizationUrl::bot(CLIENT_ID, Permissions::from_bits(1));
     assert_eq!(
         url.to_url(),
         "https://discord.com/oauth2/authorize?client_id=157730590492196864&scope=bot&permissions=1"
     );
 
-    // Bot Auth Parameters の残り
+    // The rest of the Bot Auth Parameters
     let url = AuthorizationUrl::bot(CLIENT_ID, Permissions::SEND_MESSAGES)
         .scope(OAuth2Scope::ApplicationsCommands)
         .guild_id(GuildId::new(42))
@@ -61,7 +61,7 @@ fn builds_bot_and_implicit_urls() {
          &guild_id=42&disable_guild_select=true"
     );
 
-    // Implicit Grant の Authorization URL Example (項目の順だけが違う)
+    // The Implicit Grant Authorization URL Example (only the field order differs)
     let url = AuthorizationUrl::implicit(
         ApplicationId::new(290_926_444_748_734_499),
         [OAuth2Scope::Identify],
@@ -98,7 +98,7 @@ fn encodes_values_that_need_it() {
         ),
         "{query}"
     );
-    // 自分で作った URL を読み戻すと同じ値になる
+    // Parsing back a URL we built gives the same values
     let back = AuthorizationRedirect::parse(&query);
     assert_eq!(back.state.as_deref(), Some("ステート/&=+ #"));
 }
@@ -106,7 +106,7 @@ fn encodes_values_that_need_it() {
 #[test]
 fn makes_pkce_challenges() {
     let pkce = Pkce::from_verifier("abcdefghijklmnopqrstuvwxyz-._~ABCDEFGHIJKLMNOPQ").unwrap();
-    // Python の hashlib と base64 で計算した値
+    // Values computed with Python's hashlib and base64
     assert_eq!(
         pkce.challenge(),
         "0kSwJO2gOnL0WlQF9VU-H2TN8pfGdeiKNYz7YJS1GBo"
@@ -142,7 +142,7 @@ fn keeps_the_random_error_as_the_source() {
         source.to_string(),
         getrandom::Error::UNSUPPORTED.to_string()
     );
-    // 原因は表示に繰り返さない
+    // The cause is not repeated in the Display output
     assert_eq!(
         e.to_string(),
         "failed to get random bytes for code_verifier"
@@ -151,7 +151,7 @@ fn keeps_the_random_error_as_the_source() {
 
 #[test]
 fn reads_the_documented_redirects() {
-    // Authorization Code Grant の Redirect URL Example
+    // The Authorization Code Grant Redirect URL Example
     let redirect = AuthorizationRedirect::parse(
         "https://nicememe.website/?code=NhhvTDYsFcdgNLnnLijcl7Ku7bEEeee&state=15773059ghq9183habn&iss=https%3A%2F%2Fdiscord.com",
     );
@@ -162,7 +162,7 @@ fn reads_the_documented_redirects() {
     assert_eq!(redirect.iss.as_deref(), Some(ISSUER));
     assert!(!format!("{redirect:?}").contains("NhhvTDYs"));
 
-    // Implicit Grant の Redirect URL Example
+    // The Implicit Grant Redirect URL Example
     let redirect = AuthorizationRedirect::parse(
         "https://findingfakeurlsisprettyhard.tv/#access_token=RTfP0OK99U3kbRtHOoKLmJbOn45PjL&token_type=Bearer&expires_in=604800&scope=identify&state=15773059ghq9183habn&iss=https%3A%2F%2Fdiscord.com",
     );
@@ -178,7 +178,7 @@ fn reads_the_documented_redirects() {
     assert_eq!(redirect.code, None);
     assert!(!format!("{redirect:?}").contains("RTfP0OK9"));
 
-    // bot と他のスコープを一緒に求めたとき (Advanced Bot Authorization)
+    // When bot is requested together with other scopes (Advanced Bot Authorization)
     let redirect = AuthorizationRedirect::parse("?code=c&state=s&guild_id=42&permissions=2048");
     assert_eq!(redirect.guild_id, Some(GuildId::new(42)));
     assert_eq!(redirect.permissions, Some(Permissions::SEND_MESSAGES));
@@ -208,12 +208,12 @@ fn rejects_bad_redirects() {
     );
     let redirect = AuthorizationRedirect::parse("state=s");
     assert_eq!(redirect.code("s").unwrap_err(), RedirectError::Missing);
-    // state を送っていないのに付いてきた
+    // state came back even though none was sent
     assert_eq!(
         AuthorizationRedirect::parse("code=c&state=s").verify(None),
         Err(RedirectError::StateMismatch)
     );
-    // 壊れた %
+    // A malformed %
     assert_eq!(
         AuthorizationRedirect::parse("state=%E3%2&code=%zz")
             .state
@@ -235,7 +235,7 @@ fn encodes_base64_and_basic_credentials() {
         assert_eq!(base64(bytes, STANDARD, true), standard);
         assert_eq!(base64(bytes, URL_SAFE, false), url_safe);
     }
-    // 公式ドキュメントの例の ID と秘密 (Python の requests と同じ値)
+    // The ID and secret from the official docs' example (the same value as Python's requests)
     assert_eq!(
         basic_credentials(
             ApplicationId::new(332_269_999_912_132_097),
@@ -252,7 +252,7 @@ fn hides_secrets() {
     let post = OAuth2Client::with_secret_in_body(CLIENT_ID, &secret);
     let shown = format!("{secret:?} {client:?} {post:?}");
     assert!(!shown.contains("client-secret"), "{shown}");
-    // クライアントは前後の空白を取り除いて持つ
+    // The client holds the secret with surrounding whitespace trimmed
     for credential in [client.credential, post.credential] {
         let (ClientCredential::Basic(secret) | ClientCredential::Post(secret)) = credential else {
             panic!("no secret");

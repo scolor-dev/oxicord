@@ -1,4 +1,4 @@
-//! 分野: `guild_admin`。偽の HTTP サーバーに送って確かめる。
+//! Area: `guild_admin`. Checked by sending to a fake HTTP server.
 
 use oxicord_model::{
     AuditLogEntryId, AuditLogEvent, BulkBan, GuildId, RoleId, UserId, WidgetStyle,

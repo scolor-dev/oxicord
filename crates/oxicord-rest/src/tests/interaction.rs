@@ -1,4 +1,4 @@
-//! 分野: interaction (interaction への応答と Webhook)。偽の HTTP サーバーに送って確かめる。
+//! Area: interaction (interaction responses and Webhooks). Checked by sending to a fake HTTP server.
 
 use oxicord_model::{
     self as model, ApplicationId, InteractionId, InteractionMessage, InteractionResponse,
@@ -47,7 +47,7 @@ fn execute(wait: bool) -> ExecuteWebhook {
 #[tokio::test]
 async fn interaction_callback_sends_no_token_and_skips_the_global_limit() {
     let server = Server::start(vec![
-        // bot のリクエストにグローバルの 429 を返す (しばらく bot のリクエストは止まる)
+        // Return a global 429 to a bot request (bot requests stop for a while)
         reply(
             "429 Too Many Requests",
             r#"{"message":"You are being rate limited.","retry_after":0.5,"global":true}"#,
@@ -76,7 +76,7 @@ async fn interaction_callback_sends_no_token_and_skips_the_global_limit() {
     );
     let start = Instant::now();
     assert_eq!(send(&rest, &callback).await.unwrap(), None);
-    // グローバルの待ち (0.5 秒) を受けない
+    // Not subject to the global wait (0.5 s)
     assert!(start.elapsed() < Duration::from_millis(400));
     blocked.await.unwrap().unwrap();
 
@@ -125,7 +125,7 @@ async fn execute_webhook_returns_the_message_only_when_waiting() {
 #[tokio::test]
 async fn followup_with_a_file_is_multipart() {
     let server = Server::start(vec![reply("200 OK", message_json())]).await;
-    // followup は、アプリケーションの ID と interaction のトークンで Webhook として送る
+    // Followups are sent as a Webhook with the application ID and the interaction token
     let token = InteractionToken::new(INTERACTION_TOKEN);
     let followup = ExecuteWebhook::new(
         ApplicationId::new(7).cast(),
@@ -187,7 +187,7 @@ async fn webhook_tokens_never_appear_in_errors_or_debug() {
 
 #[tokio::test]
 async fn reads_a_non_json_reply_from_the_slack_compatible_webhook() {
-    // 仕様は JSON の文字列と書いているが、JSON でない形で返ることもあると言われている (未確認)
+    // The OpenAPI spec says it is a JSON string, but it reportedly may come back as non-JSON (unconfirmed)
     let server = Server::start(vec![
         reply("200 OK", "ok").header("content-type", "text/plain; charset=utf-8"),
         reply("200 OK", r#""ok""#).header("content-type", "application/json"),
@@ -222,8 +222,8 @@ async fn reads_a_non_json_reply_from_the_slack_compatible_webhook() {
     assert_eq!(sent, br#"{"text":"hi"}"#);
 }
 
-/// コマンドの権限の書き換えは、公式ドキュメントのとおり bot のトークンではなく、
-/// ユーザーのアクセストークンを Bearer で送る。
+/// Editing command permissions sends a user access token as Bearer, not the bot token,
+/// as the official docs say.
 #[tokio::test]
 async fn sets_command_permissions_with_the_bearer_token() {
     let server = Server::start(vec![reply(

@@ -1,19 +1,19 @@
-//! `OAuth2` の、トークンの URL より前と後ろの部分 (認可の URL を作る・戻り先の URL を読む)。
+//! The parts of `OAuth2` before and after the token URL (building the authorization URL, reading the redirect URL).
 //!
-//! # 責務
-//! - 認可の URL (`https://discord.com/oauth2/authorize`) を作る ([`AuthorizationUrl`])。
-//!   認可コードの流れ・implicit grant・bot を入れる流れ・Webhook の流れと、PKCE ([`Pkce`])。
-//! - 戻り先 (`redirect_uri`) に付いてきたものを読み、`state` と `iss` を確かめる
-//!   ([`AuthorizationRedirect`])。
-//! - アプリがクライアントとして名乗るための情報 ([`OAuth2Client`])。
+//! # Responsibilities
+//! - Builds the authorization URL (`https://discord.com/oauth2/authorize`) ([`AuthorizationUrl`]):
+//!   the authorization code flow, implicit grant, the bot flow, the Webhook flow, and PKCE ([`Pkce`]).
+//! - Reads what comes back to the redirect (`redirect_uri`) and verifies `state` and `iss`
+//!   ([`AuthorizationRedirect`]).
+//! - The information the app uses to identify itself as a client ([`OAuth2Client`]).
 //!
-//! # 責務でないもの
-//! - トークンの URL を呼ぶこと (エンドポイントの [`crate::endpoints::CreateOauth2Token`] と
-//!   [`crate::endpoints::RevokeOauth2Token`] の役目)。
-//! - 戻り先を受ける HTTP のサーバー、`state` を覚えておくこと、トークンを保存すること (app の役目)。
-//! - `OpenID` Connect の ID トークン (JWT) の検証。
+//! # Out of scope
+//! - Calling the token URL (the job of the endpoints [`crate::endpoints::CreateOauth2Token`] and
+//!   [`crate::endpoints::RevokeOauth2Token`]).
+//! - The HTTP server receiving the redirect, remembering `state`, and storing tokens (the job of the app).
+//! - Verifying `OpenID` Connect ID tokens (JWT).
 //!
-//! # 使い方
+//! # Usage
 //! ```no_run
 //! # async fn f(rest: oxicord_rest::Rest) -> Result<(), Box<dyn std::error::Error>> {
 //! use oxicord_model::{ApplicationId, OAuth2Scope};
@@ -24,13 +24,13 @@
 //! let redirect_uri = "https://example.com/callback";
 //! let pkce = Pkce::generate()?;
 //! let url = AuthorizationUrl::code(client_id, [OAuth2Scope::Identify], redirect_uri)
-//!     .state("ランダムな値")
+//!     .state("random-value")
 //!     .pkce(&pkce);
-//! println!("{url}"); // ユーザーに開いてもらう
+//! println!("{url}"); // Have the user open this
 //!
-//! // 戻り先に付いてきたクエリ (`?code=...&state=...&iss=...`) を読む
+//! // Read the query that came back to the redirect (`?code=...&state=...&iss=...`)
 //! let redirect = AuthorizationRedirect::parse("code=abc&state=...&iss=https%3A%2F%2Fdiscord.com");
-//! let code = redirect.code("ランダムな値")?;
+//! let code = redirect.code("random-value")?;
 //!
 //! let client = OAuth2Client::new(client_id, "client-secret");
 //! let token = rest
@@ -39,12 +39,14 @@
 //! # Ok(()) }
 //! ```
 //!
-//! # 動き
-//! - 認可の URL の値は、英数字と `-_.~` 以外を `%XX` にする (スコープの区切りの空白は `%20`)。
-//!   項目は公式ドキュメントの例と同じ順に並べる。
-//! - 秘密の文字列は oxicord-model の型で持つ (クライアントの秘密は [`ClientSecret`]、認可コードは
-//!   [`AuthorizationCode`]、PKCE の `code_verifier` は [`CodeVerifier`])。どれも Debug で伏せ字にし、
-//!   Display を持たない。中身は `expose` でだけ取り出す。前後の空白は、受け取るときに取り除く。
+//! # Behavior
+//! - Values in the authorization URL have everything except alphanumerics and `-_.~` encoded as
+//!   `%XX` (the spaces separating scopes become `%20`). Fields are in the same order as the
+//!   examples in the official docs.
+//! - Secret strings are held in oxicord-model types ([`ClientSecret`] for the client secret,
+//!   [`AuthorizationCode`] for authorization codes, [`CodeVerifier`] for the PKCE `code_verifier`).
+//!   All are redacted in Debug and have no Display. The contents are taken out only with `expose`.
+//!   Surrounding whitespace is trimmed when they are received.
 
 use std::fmt;
 
@@ -56,39 +58,39 @@ use sha2::{Digest, Sha256};
 
 use crate::request::percent_encode;
 
-/// 認可の URL。
+/// The authorization URL.
 pub const AUTHORIZE_URL: &str = "https://discord.com/oauth2/authorize";
 
-/// 戻り先の `iss` (RFC 9207)。Discord が認可したことを表す。
+/// The `iss` of the redirect (RFC 9207). Indicates that Discord authorized the request.
 pub const ISSUER: &str = "https://discord.com";
 
-/// アプリがクライアントとして名乗るための情報 (トークンの URL で使う)。
+/// The information the app uses to identify itself as a client (used at the token URL).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OAuth2Client {
-    /// アプリの ID (`client_id`)。
+    /// The application ID (`client_id`).
     pub client_id: ApplicationId,
-    /// クライアントの秘密と、その送り方。
+    /// The client secret and how it is sent.
     pub credential: ClientCredential,
 }
 
-/// クライアントの秘密の送り方 (Discord の `token_endpoint_auth_methods_supported`)。
+/// How the client secret is sent (Discord's `token_endpoint_auth_methods_supported`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ClientCredential {
-    /// `client_secret_basic`: HTTP の Basic 認証で送る (公式ドキュメントの例の形)。
+    /// `client_secret_basic`: sent with HTTP Basic authentication (the form in the official docs' examples).
     Basic(ClientSecret),
-    /// `client_secret_post`: 本文に `client_id` と `client_secret` を入れて送る。
+    /// `client_secret_post`: sends `client_id` and `client_secret` in the body.
     Post(ClientSecret),
-    /// `none`: 秘密を送らず、本文に `client_id` だけを入れる。認可コードの交換は
-    /// PKCE の `code_verifier` があるときだけ、リフレッシュは公開クライアントのアプリだけが使える。
-    /// client credentials grant には使えない。
+    /// `none`: sends no secret, only `client_id` in the body. Exchanging an authorization code
+    /// works only with a PKCE `code_verifier`, and refreshing only for public client apps.
+    /// Cannot be used for the client credentials grant.
     None,
 }
 
 impl OAuth2Client {
-    /// 秘密を HTTP の Basic 認証で送るクライアント (ふつうはこれ)。
+    /// Creates a client that sends the secret with HTTP Basic authentication (the usual choice).
     ///
-    /// 秘密の前後の空白は取り除く (環境変数やファイルの末尾の改行など)。
+    /// Surrounding whitespace is trimmed from the secret (e.g. a trailing newline from an environment variable or file).
     #[must_use]
     pub fn new(client_id: ApplicationId, client_secret: impl Into<ClientSecret>) -> Self {
         Self {
@@ -97,9 +99,9 @@ impl OAuth2Client {
         }
     }
 
-    /// 秘密を本文に入れて送るクライアント (`client_secret_post`)。
+    /// Creates a client that sends the secret in the body (`client_secret_post`).
     ///
-    /// 秘密の前後の空白は取り除く。
+    /// Surrounding whitespace is trimmed from the secret.
     #[must_use]
     pub fn with_secret_in_body(
         client_id: ApplicationId,
@@ -111,7 +113,7 @@ impl OAuth2Client {
         }
     }
 
-    /// 秘密を持たないクライアント (`none`。PKCE と組み合わせる)。
+    /// Creates a client without a secret (`none`; combine with PKCE).
     #[must_use]
     pub fn public(client_id: ApplicationId) -> Self {
         Self {
@@ -121,7 +123,7 @@ impl OAuth2Client {
     }
 }
 
-/// 前後の空白を取り除いた秘密。
+/// The secret with surrounding whitespace trimmed.
 fn trimmed(secret: ClientSecret) -> ClientSecret {
     let raw = secret.expose();
     if raw.trim().len() == raw.len() {
@@ -131,9 +133,9 @@ fn trimmed(secret: ClientSecret) -> ClientSecret {
     }
 }
 
-/// `Authorization: Basic` の値。RFC 6749 の 2.3.1 のとおり、ID と秘密は
-/// `application/x-www-form-urlencoded` の形にしてから `:` で繋ぐ
-/// (Discord の ID と秘密は英数字と `-_` なので、そのままの形と同じになる)。
+/// The `Authorization: Basic` value. As in RFC 6749 section 2.3.1, the ID and secret are
+/// encoded as `application/x-www-form-urlencoded` and then joined with `:`
+/// (Discord IDs and secrets are alphanumerics and `-_`, so this equals the raw form).
 pub(crate) fn basic_credentials(client_id: ApplicationId, client_secret: &ClientSecret) -> String {
     let raw = format!(
         "{}:{}",
@@ -143,18 +145,18 @@ pub(crate) fn basic_credentials(client_id: ApplicationId, client_secret: &Client
     format!("Basic {}", base64(raw.as_bytes(), STANDARD, true))
 }
 
-/// `response_type` (認可のあとに何を返してもらうか)。
+/// `response_type` (what to get back after authorization).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ResponseType {
-    /// 認可コード (`code`。トークンの URL で交換する)。
+    /// An authorization code (`code`; exchanged at the token URL).
     Code,
-    /// アクセストークンをそのまま (`token`。implicit grant。戻り先の URL の `#` の後ろに付く)。
+    /// The access token itself (`token`; implicit grant; appended after the `#` of the redirect URL).
     Token,
 }
 
 impl ResponseType {
-    /// URL に入れる値。
+    /// The value put in the URL.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -164,18 +166,18 @@ impl ResponseType {
     }
 }
 
-/// `prompt` (すでに認可されているときにどうするか)。
+/// `prompt` (what to do when already authorized).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Prompt {
-    /// もう一度認可してもらう。
+    /// Asks for authorization again.
     Consent,
-    /// 認可の画面を出さずに戻す (`bot` と `webhook.incoming` はいつも画面を出す)。
+    /// Returns without showing the authorization screen (`bot` and `webhook.incoming` always show it).
     None,
 }
 
 impl Prompt {
-    /// URL に入れる値。
+    /// The value put in the URL.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -185,34 +187,34 @@ impl Prompt {
     }
 }
 
-/// 認可の URL (`https://discord.com/oauth2/authorize?...`)。
+/// The authorization URL (`https://discord.com/oauth2/authorize?...`).
 ///
-/// 流れに合わせて [`AuthorizationUrl::code`] (認可コード・Webhook)、
-/// [`AuthorizationUrl::implicit`]、[`AuthorizationUrl::bot`] から作り、任意の項目をメソッドで足す。
-/// 文字列にするのは [`AuthorizationUrl::to_url`] (Display でも同じ)。
+/// Created, depending on the flow, from [`AuthorizationUrl::code`] (authorization code, Webhook),
+/// [`AuthorizationUrl::implicit`], or [`AuthorizationUrl::bot`], with optional fields added by methods.
+/// Turned into a string with [`AuthorizationUrl::to_url`] (Display gives the same).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorizationUrl {
-    /// アプリの ID。
+    /// The application ID.
     pub client_id: ApplicationId,
-    /// None なら送らない (bot を入れる流れ)。
+    /// Not sent if None (the bot flow).
     pub response_type: Option<ResponseType>,
-    /// 空白で区切って送る。空なら送らない (bot の流れで、開発者ポータルの既定の設定を使うとき)。
+    /// Sent separated by spaces. Not sent if empty (in the bot flow, to use the Developer Portal's default settings).
     pub scopes: Vec<OAuth2Scope>,
-    /// CSRF を防ぐための値 ([`AuthorizationUrl::state`])。
+    /// A value that prevents CSRF ([`AuthorizationUrl::state`]).
     pub state: Option<String>,
-    /// 戻り先。
+    /// The redirect.
     pub redirect_uri: Option<String>,
-    /// すでに認可されているときにどうするか。
+    /// What to do when already authorized.
     pub prompt: Option<Prompt>,
-    /// インストール先 (`applications.commands` のスコープのときだけ意味がある)。
+    /// Where to install (meaningful only with the `applications.commands` scope).
     pub integration_type: Option<ApplicationIntegrationType>,
-    /// bot に求める権限 (bot の流れ)。
+    /// The permissions requested for the bot (the bot flow).
     pub permissions: Option<Permissions>,
-    /// 最初から選んでおくサーバー (bot の流れ)。
+    /// The guild preselected (the bot flow).
     pub guild_id: Option<GuildId>,
-    /// サーバーを選び直せなくする (bot の流れ)。
+    /// Prevents choosing a different guild (the bot flow).
     pub disable_guild_select: Option<bool>,
-    /// PKCE の `code_challenge` (S256)。[`AuthorizationUrl::pkce`] で入れる。
+    /// The PKCE `code_challenge` (S256). Set with [`AuthorizationUrl::pkce`].
     pub code_challenge: Option<String>,
 }
 
@@ -233,8 +235,8 @@ impl AuthorizationUrl {
         }
     }
 
-    /// 認可コードの流れ (`response_type=code`)。Webhook の流れも、スコープを
-    /// `webhook.incoming` にしてこれを使う。`bot` のほかのスコープも求めるときもこれ。
+    /// The authorization code flow (`response_type=code`). The Webhook flow also uses this, with
+    /// the `webhook.incoming` scope. Also used when requesting scopes in addition to `bot`.
     #[must_use]
     pub fn code(
         client_id: ApplicationId,
@@ -248,8 +250,8 @@ impl AuthorizationUrl {
         }
     }
 
-    /// implicit grant (`response_type=token`)。アクセストークンが戻り先の URL に出るので、
-    /// 公式ドキュメントは試作のほかでは勧めていない (認可コードと PKCE を使う)。
+    /// The implicit grant (`response_type=token`). The access token appears in the redirect URL,
+    /// so the official docs advise against it except for prototyping (use an authorization code and PKCE).
     #[must_use]
     pub fn implicit(
         client_id: ApplicationId,
@@ -261,7 +263,7 @@ impl AuthorizationUrl {
         }
     }
 
-    /// bot をサーバーに入れる流れ (`scope=bot`。`response_type` と `redirect_uri` は要らない)。
+    /// The flow that adds the bot to a guild (`scope=bot`; no `response_type` or `redirect_uri` needed).
     #[must_use]
     pub fn bot(client_id: ApplicationId, permissions: Permissions) -> Self {
         Self {
@@ -271,14 +273,14 @@ impl AuthorizationUrl {
         }
     }
 
-    /// スコープを足す。
+    /// Adds a scope.
     #[must_use]
     pub fn scope(mut self, scope: OAuth2Scope) -> Self {
         self.scopes.push(scope);
         self
     }
 
-    /// CSRF を防ぐための値 (戻り先で同じ値が返ってくるか確かめる)。
+    /// A value that prevents CSRF (check that the same value comes back to the redirect).
     #[must_use]
     pub fn state(mut self, state: impl Into<String>) -> Self {
         self.state = Some(state.into());
@@ -321,15 +323,15 @@ impl AuthorizationUrl {
         self
     }
 
-    /// PKCE の `code_challenge` (と `code_challenge_method=S256`) を足す。
-    /// 同じ [`Pkce`] の `code_verifier` を、交換するときに送る。
+    /// Adds the PKCE `code_challenge` (and `code_challenge_method=S256`).
+    /// Send the `code_verifier` of the same [`Pkce`] when exchanging.
     #[must_use]
     pub fn pkce(mut self, pkce: &Pkce) -> Self {
         self.code_challenge = Some(pkce.challenge.clone());
         self
     }
 
-    /// 名前と値の組 (エンコードする前)。公式ドキュメントの例と同じ順に並べる。
+    /// The name-value pairs (before encoding), in the same order as the examples in the official docs.
     #[must_use]
     pub fn pairs(&self) -> Vec<(&'static str, String)> {
         let mut out = Vec::new();
@@ -369,7 +371,7 @@ impl AuthorizationUrl {
         out
     }
 
-    /// URL の文字列。
+    /// The URL string.
     #[must_use]
     pub fn to_url(&self) -> String {
         let query: Vec<String> = self
@@ -387,49 +389,49 @@ impl fmt::Display for AuthorizationUrl {
     }
 }
 
-/// PKCE (RFC 7636) の `code_verifier` と、そこから作る `code_challenge` (S256)。
+/// A PKCE (RFC 7636) `code_verifier` and the `code_challenge` (S256) derived from it.
 ///
-/// 認可の URL に `code_challenge` を付け ([`AuthorizationUrl::pkce`])、交換するときに
-/// `code_verifier` を送る ([`crate::endpoints::CreateOauth2Token::code_verifier`])。
-/// 秘密を持たないクライアント ([`OAuth2Client::public`]) は、これがないと交換できない。
+/// Add the `code_challenge` to the authorization URL ([`AuthorizationUrl::pkce`]) and send the
+/// `code_verifier` when exchanging ([`crate::endpoints::CreateOauth2Token::code_verifier`]).
+/// A client without a secret ([`OAuth2Client::public`]) cannot exchange without it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pkce {
     verifier: CodeVerifier,
     challenge: String,
 }
 
-/// `code_verifier` の長さの下限 (RFC 7636 の 4.1)。
+/// The minimum length of a `code_verifier` (RFC 7636 section 4.1).
 const VERIFIER_MIN_LEN: usize = 43;
-/// `code_verifier` の長さの上限 (RFC 7636 の 4.1)。
+/// The maximum length of a `code_verifier` (RFC 7636 section 4.1).
 const VERIFIER_MAX_LEN: usize = 128;
 
-/// [`Pkce`] を作れなかった。
+/// A [`Pkce`] could not be created.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum PkceError {
-    /// `code_verifier` が 43〜128 文字の `A-Z a-z 0-9 - . _ ~` でない。
+    /// The `code_verifier` is not 43 to 128 characters of `A-Z a-z 0-9 - . _ ~`.
     #[error(
         "code_verifier must be {}-{} characters of A-Z, a-z, 0-9, '-', '.', '_' or '~'",
         VERIFIER_MIN_LEN,
         VERIFIER_MAX_LEN
     )]
     InvalidVerifier,
-    /// OS から乱数を得られなかった。
+    /// Random bytes could not be obtained from the OS.
     #[error("failed to get random bytes for code_verifier")]
     Random(#[source] getrandom::Error),
 }
 
 impl Pkce {
-    /// OS の乱数 32 バイトから `code_verifier` を作る (Base64url で 43 文字)。
+    /// Creates a `code_verifier` from 32 random bytes from the OS (43 characters of Base64url).
     pub fn generate() -> Result<Self, PkceError> {
         let mut bytes = [0u8; 32];
         getrandom::fill(&mut bytes).map_err(PkceError::Random)?;
         Self::from_verifier(base64(&bytes, URL_SAFE, false))
     }
 
-    /// 前に作った `code_verifier` から作り直す (認可の URL を出したときに保存したもの)。
+    /// Recreates it from a previously created `code_verifier` (the one saved when the authorization URL was issued).
     ///
-    /// 前後の空白は取り除く (保存したファイルの末尾の改行など)。
+    /// Surrounding whitespace is trimmed (e.g. a trailing newline in the saved file).
     pub fn from_verifier(verifier: impl Into<CodeVerifier>) -> Result<Self, PkceError> {
         let verifier = verifier.into();
         let verifier = CodeVerifier::new(verifier.expose().trim());
@@ -447,76 +449,76 @@ impl Pkce {
         })
     }
 
-    /// `code_verifier` (交換するときに送る。秘密)。
+    /// The `code_verifier` (sent when exchanging; secret).
     #[must_use]
     pub fn verifier(&self) -> &CodeVerifier {
         &self.verifier
     }
 
-    /// `code_challenge` (認可の URL に付ける。秘密ではない)。
+    /// The `code_challenge` (added to the authorization URL; not secret).
     #[must_use]
     pub fn challenge(&self) -> &str {
         &self.challenge
     }
 }
 
-/// 認可のあとに、戻り先 (`redirect_uri`) の URL に付いてきたもの。
+/// What came back on the redirect (`redirect_uri`) URL after authorization.
 ///
-/// 認可コードの流れではクエリ (`?code=...`)、implicit grant では `#` の後ろ
-/// (`#access_token=...`) に付く。どちらも [`AuthorizationRedirect::parse`] で読める。
+/// In the authorization code flow it is in the query (`?code=...`); in the implicit grant it is
+/// after the `#` (`#access_token=...`). Both are read by [`AuthorizationRedirect::parse`].
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AuthorizationRedirect {
-    /// 認可コード (認可コードの流れ)。
+    /// The authorization code (authorization code flow).
     pub code: Option<AuthorizationCode>,
-    /// アクセストークン (implicit grant)。
+    /// The access token (implicit grant).
     pub token: Option<AccessToken>,
-    /// 認可の URL に付けた `state` (そのまま返ってくる)。
+    /// The `state` added to the authorization URL (returned as is).
     pub state: Option<String>,
-    /// 認可した側 (Discord なら `https://discord.com`)。
+    /// The issuer (`https://discord.com` for Discord).
     pub iss: Option<String>,
-    /// bot を入れたサーバー (bot と他のスコープを一緒に求めたとき)。目安にだけ使う。
+    /// The guild the bot was added to (when `bot` was requested with other scopes). Use only as a hint.
     pub guild_id: Option<GuildId>,
-    /// bot に与えられた権限 (同上)。
+    /// The permissions granted to the bot (same as above).
     pub permissions: Option<Permissions>,
-    /// 認可されなかったときの理由 (`access_denied` など。RFC 6749 の 4.1.2.1)。
+    /// Why authorization was not granted (`access_denied`, etc.; RFC 6749 section 4.1.2.1).
     pub error: Option<String>,
-    /// `error` の説明。
+    /// The description of `error`.
     pub error_description: Option<String>,
 }
 
-/// 戻り先に付いてきたものを受け入れられない。
+/// What came back on the redirect cannot be accepted.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum RedirectError {
-    /// ユーザーが断った、などで認可されなかった。
+    /// Authorization was not granted, e.g. the user declined.
     #[error("authorization failed: {error}{}", description.as_ref().map(|d| format!(" ({d})")).unwrap_or_default())]
     Denied {
-        /// `error` (`access_denied` など)。
+        /// `error` (`access_denied`, etc.).
         error: String,
         /// `error_description`。
         description: Option<String>,
     },
-    /// `state` が送ったものと違う (CSRF のおそれ)。
+    /// `state` differs from the one sent (possible CSRF).
     #[error("state does not match the one sent")]
     StateMismatch,
-    /// `iss` が Discord ではない (認可サーバーの取り違えのおそれ。RFC 9207)。
+    /// `iss` is not Discord (possible authorization server mix-up; RFC 9207).
     #[error("iss is not {ISSUER}")]
     IssuerMismatch,
-    /// 認可コードもアクセストークンも付いていない。
+    /// Neither an authorization code nor an access token is present.
     #[error("neither code nor access_token is present")]
     Missing,
 }
 
 impl AuthorizationRedirect {
-    /// クエリか `#` の後ろ (`a=1&b=2`) を読む。URL ごと渡してもよい (`?` か `#` の後ろを読む)。
-    /// 知らない項目は捨てる。
+    /// Reads a query or the part after `#` (`a=1&b=2`). A whole URL may be passed (the part after
+    /// `?` or `#` is read). Unknown fields are discarded.
     #[must_use]
     pub fn parse(input: &str) -> Self {
         let params = match input.find(['?', '#']) {
             Some(i) => &input[i + 1..],
             None => input,
         };
-        // implicit grant のトークンは `?` ではなく `#` の後ろ。URL に両方あれば `#` を読む
+        // The implicit grant token is after `#`, not `?`. If the URL has both, `#` is read
         let params = match params.split_once('#') {
             Some((_, fragment)) => fragment,
             None => params,
@@ -564,12 +566,12 @@ impl AuthorizationRedirect {
         out
     }
 
-    /// 受け入れてよいか確かめる。
+    /// Checks whether it can be accepted.
     ///
-    /// - 認可されなかった (`error`) なら [`RedirectError::Denied`]。
-    /// - `state` が `expected_state` と違えば [`RedirectError::StateMismatch`]
-    ///   (`expected_state` が None なら、`state` が付いていないことを確かめる)。
-    /// - `iss` が付いていて Discord でなければ [`RedirectError::IssuerMismatch`]。
+    /// - [`RedirectError::Denied`] if authorization was not granted (`error`).
+    /// - [`RedirectError::StateMismatch`] if `state` differs from `expected_state`
+    ///   (if `expected_state` is None, checks that no `state` is present).
+    /// - [`RedirectError::IssuerMismatch`] if `iss` is present and is not Discord.
     pub fn verify(&self, expected_state: Option<&str>) -> Result<(), RedirectError> {
         if let Some(error) = &self.error {
             return Err(RedirectError::Denied {
@@ -586,14 +588,14 @@ impl AuthorizationRedirect {
         Ok(())
     }
 
-    /// 確かめてから ([`AuthorizationRedirect::verify`])、認可コードを返す。
+    /// Verifies ([`AuthorizationRedirect::verify`]) and returns the authorization code.
     pub fn code(&self, expected_state: &str) -> Result<&AuthorizationCode, RedirectError> {
         self.verify(Some(expected_state))?;
         self.code.as_ref().ok_or(RedirectError::Missing)
     }
 }
 
-/// `%XX` と `+` (空白) を戻す。壊れた `%` はそのまま残す。
+/// Decodes `%XX` and `+` (space). Malformed `%` sequences are left as is.
 fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -605,7 +607,7 @@ fn percent_decode(s: &str) -> String {
                 let hex = |b: u8| char::from(b).to_digit(16);
                 match (hex(bytes[i + 1]), hex(bytes[i + 2])) {
                     (Some(hi), Some(lo)) => {
-                        // 2 桁の 16 進数なので u8 に収まる
+                        // Two hex digits, so it fits in a u8
                         out.push(u8::try_from(hi * 16 + lo).unwrap_or(b'?'));
                         i += 2;
                     }
@@ -622,7 +624,7 @@ fn percent_decode(s: &str) -> String {
 const STANDARD: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const URL_SAFE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-/// Base64 (RFC 4648)。`pad` なら `=` で 4 文字ずつにそろえる。
+/// Base64 (RFC 4648). With `pad`, pads with `=` to a multiple of 4 characters.
 fn base64(bytes: &[u8], alphabet: &[u8; 64], pad: bool) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {

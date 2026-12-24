@@ -1,4 +1,4 @@
-//! 分野: `guild_event` (招待・イベント・サウンドボード)。偽の HTTP サーバーに送って確かめる。
+//! Area: `guild_event` (invites, events, soundboard). Checked by sending to a fake HTTP server.
 
 use oxicord_model::{self as model, GuildId, ScheduledEventId, SoundboardSoundId, UserId};
 
@@ -18,7 +18,7 @@ async fn resolves_an_invite_with_query() {
     assert_eq!(invite.code, "a/b c");
 
     let head = &server.requests().await[0];
-    // コードの `/` や空白はパスの区切りにならないようにエンコードする
+    // `/` and spaces in the code are encoded so they do not act as path separators
     assert!(
         head.starts_with(
             "get /invites/a%2fb%20c?with_counts=true&guild_scheduled_event_id=42 http/1.1"

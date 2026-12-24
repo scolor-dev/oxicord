@@ -1,7 +1,7 @@
-//! 手元に立てる偽の HTTP サーバー。
+//! A fake local HTTP server.
 //!
-//! `src/tests` (crate の中のテスト) と `tests/common` (外から確かめるテスト) の両方が使う
-//! (`tests/common` は `#[path]` でこのファイルを読みこむ)。そのため crate の中のものは使わない。
+//! Used by both `src/tests` (tests inside the crate) and `tests/common` (tests from outside)
+//! (`tests/common` loads this file with `#[path]`), so nothing from inside the crate is used.
 
 use std::time::Duration;
 
@@ -10,13 +10,13 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
-/// 待つ時間の上限。
+/// The upper limit on waiting.
 pub const WAIT: Duration = Duration::from_secs(5);
 
-/// 届いたリクエスト (先頭行とヘッダを小文字にしたもの、本文)。
+/// A received request (the request line and headers, lowercased, and the body).
 pub type Received = (String, Vec<u8>);
 
-/// 偽サーバーが返す 1 件の応答。
+/// One reply returned by the fake server.
 pub struct Reply {
     status: &'static str,
     headers: Vec<(&'static str, String)>,
@@ -39,7 +39,7 @@ impl Reply {
     }
 }
 
-/// 決めた応答を順に 1 件ずつ返す偽サーバー。返し終わったら閉じる (以降の接続は拒否される)。
+/// A fake server that returns the given replies one at a time, in order. Closes once done (later connections are refused).
 pub struct Server {
     pub base: String,
     task: JoinHandle<Vec<Received>>,
@@ -66,7 +66,7 @@ impl Server {
         Self { base, task }
     }
 
-    /// 届いたリクエスト (先頭行とヘッダ。小文字にしたもの) を、届いた順に返す。
+    /// Returns the received requests (request line and headers, lowercased), in the order received.
     pub async fn requests(self) -> Vec<String> {
         self.requests_with_bodies()
             .await
@@ -75,7 +75,7 @@ impl Server {
             .collect()
     }
 
-    /// 届いたリクエストの、先頭行とヘッダ (小文字にしたもの) と本文。
+    /// The request line and headers (lowercased) and the body of the received requests.
     pub async fn requests_with_bodies(self) -> Vec<Received> {
         timeout(WAIT, self.task).await.unwrap().unwrap()
     }
@@ -107,10 +107,10 @@ async fn read_request(tcp: &mut TcpStream) -> Received {
 
 async fn write_reply(tcp: &mut TcpStream, reply: Reply) {
     let mut response = format!("HTTP/1.1 {}\r\nConnection: close\r\n", reply.status);
-    // 204 には Content-Length を付けない
+    // No Content-Length for a 204
     if !reply.status.starts_with("204") {
         response += &format!("Content-Length: {}\r\n", reply.body.len());
-        // 本物の Discord と同じく、指定がなければ JSON として返す
+        // Like real Discord, return JSON unless told otherwise
         if !reply
             .headers
             .iter()

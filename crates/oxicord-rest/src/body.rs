@@ -1,4 +1,4 @@
-//! リクエストの本文 (JSON と `multipart/form-data` と `application/x-www-form-urlencoded`)。
+//! Request bodies (JSON, `multipart/form-data`, and `application/x-www-form-urlencoded`).
 
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -9,30 +9,30 @@ use serde_json::Value;
 
 use crate::request::percent_encode;
 
-/// リクエストの本文。
+/// A request body.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum Body {
-    /// 本文なし。
+    /// No body.
     Empty,
-    /// JSON にしたバイト列 ([`Body::json`] で作る)。
+    /// Bytes encoded as JSON (built with [`Body::json`]).
     Json(Vec<u8>),
-    /// `multipart/form-data` (ファイルを送るとき)。
+    /// `multipart/form-data` (for sending files).
     Multipart(Form),
-    /// `application/x-www-form-urlencoded` (`OAuth2` のトークンの URL だけが使う)。
+    /// `application/x-www-form-urlencoded` (used only by the `OAuth2` token URL).
     UrlEncoded(UrlEncoded),
 }
 
 impl Body {
-    /// 値を JSON にした本文。
+    /// A body holding the value encoded as JSON.
     pub fn json<T: Serialize + ?Sized>(value: &T) -> Result<Self, serde_json::Error> {
         serde_json::to_vec(value).map(Self::Json)
     }
 
-    /// ファイルがなければ JSON、あれば `payload_json` と `files[n]` の multipart にする
-    /// (メッセージの送信・編集、Webhook の実行など)。
+    /// JSON if there are no files; otherwise multipart with `payload_json` and `files[n]`
+    /// (sending and editing messages, executing Webhooks, etc.).
     ///
-    /// 本文の `attachments` の `id` には、`files` の中の位置 (0 から) を入れる。
+    /// Set the `id` of each entry in the body's `attachments` to its position in `files` (from 0).
     pub fn json_with_files<T: Serialize + ?Sized>(
         value: &T,
         files: &[File],
@@ -46,19 +46,19 @@ impl Body {
     }
 }
 
-/// 送るファイル。
+/// A file to send.
 #[derive(Clone, PartialEq, Eq)]
 pub struct File {
-    /// ファイル名 (Discord に表示される)。
+    /// The file name (shown in Discord).
     pub name: String,
-    /// MIME の種類 (`image/png` など)。None なら `application/octet-stream`。
+    /// The MIME type (`image/png`, etc.). None means `application/octet-stream`.
     pub content_type: Option<String>,
-    /// 中身。
+    /// The contents.
     pub data: Vec<u8>,
 }
 
 impl File {
-    /// MIME の種類を付けずに作る ([`File::content_type`] で足す)。
+    /// Creates a file without a MIME type (add one with [`File::content_type`]).
     #[must_use]
     pub fn new(name: impl Into<String>, data: impl Into<Vec<u8>>) -> Self {
         Self {
@@ -68,7 +68,7 @@ impl File {
         }
     }
 
-    /// MIME の種類 (`image/png` など)。
+    /// The MIME type (`image/png`, etc.).
     #[must_use]
     pub fn content_type(mut self, content_type: impl Into<String>) -> Self {
         self.content_type = Some(content_type.into());
@@ -76,7 +76,7 @@ impl File {
     }
 }
 
-// 中身はログに出さない (大きく、秘密のこともある)
+// The contents are never logged (they can be large, and may be secret)
 impl fmt::Debug for File {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("File")
@@ -87,26 +87,26 @@ impl fmt::Debug for File {
     }
 }
 
-/// `multipart/form-data` の本文。部分 ([`Part`]) を順に並べたもの。
+/// A `multipart/form-data` body. A sequence of parts ([`Part`]).
 #[derive(Debug, Clone, Default)]
 pub struct Form {
     parts: Vec<Part>,
 }
 
-/// multipart の 1 つの部分。
+/// One part of a multipart body.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Part {
-    /// 部分の名前 (`payload_json`、`files[0]` など)。
+    /// The part name (`payload_json`, `files[0]`, etc.).
     pub name: String,
-    /// ファイル名。ファイルのときだけ。
+    /// The file name. Only for files.
     pub filename: Option<String>,
-    /// 部分の `Content-Type`。None なら付けない。
+    /// The part's `Content-Type`. None means none is sent.
     pub content_type: Option<String>,
-    /// 中身。
+    /// The contents.
     pub data: Vec<u8>,
 }
 
-// 中身はログに出さない (大きく、秘密のこともある)
+// The contents are never logged (they can be large, and may be secret)
 impl fmt::Debug for Part {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Part")
@@ -124,7 +124,7 @@ impl Form {
         Self::default()
     }
 
-    /// 文字の部分を足す。
+    /// Adds a text part.
     #[must_use]
     pub fn text(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.parts.push(Part {
@@ -136,7 +136,7 @@ impl Form {
         self
     }
 
-    /// JSON の部分を足す (`payload_json` など)。
+    /// Adds a JSON part (`payload_json`, etc.).
     pub fn json<T: Serialize + ?Sized>(
         mut self,
         name: impl Into<String>,
@@ -151,8 +151,8 @@ impl Form {
         Ok(self)
     }
 
-    /// 構造体の項目を、1 つずつ文字の部分として足す (スタンプの作成など、
-    /// JSON を使わない multipart 用)。null の項目は省く。文字列以外は JSON の形で書く。
+    /// Adds each field of a struct as its own text part (for multipart bodies that do not use
+    /// JSON, such as creating stickers). Null fields are skipped. Non-strings are written as JSON.
     pub fn fields<T: Serialize + ?Sized>(mut self, value: &T) -> Result<Self, serde_json::Error> {
         let Value::Object(map) = serde_json::to_value(value)? else {
             return Err(<serde_json::Error as serde::ser::Error>::custom(
@@ -169,7 +169,7 @@ impl Form {
         Ok(self)
     }
 
-    /// ファイルの部分を足す。
+    /// Adds a file part.
     #[must_use]
     pub fn file(mut self, name: impl Into<String>, file: &File) -> Self {
         self.parts.push(Part {
@@ -185,7 +185,7 @@ impl Form {
         self
     }
 
-    /// ファイルを `files[0]`, `files[1]`, ... として足す。
+    /// Adds files as `files[0]`, `files[1]`, ...
     #[must_use]
     pub fn files(mut self, files: &[File]) -> Self {
         for (i, file) in files.iter().enumerate() {
@@ -194,13 +194,13 @@ impl Form {
         self
     }
 
-    /// 足した部分 (足した順)。
+    /// The parts added (in the order added).
     #[must_use]
     pub fn parts(&self) -> &[Part] {
         &self.parts
     }
 
-    /// 本文のバイト列と、`Content-Type` の値。
+    /// The body bytes and the `Content-Type` value.
     pub(crate) fn encode(&self) -> (Vec<u8>, String) {
         let boundary = self.boundary();
         let mut out = Vec::new();
@@ -226,7 +226,7 @@ impl Form {
         (out, format!("multipart/form-data; boundary={boundary}"))
     }
 
-    /// どの部分の中身にも現れない区切り。
+    /// A boundary that appears in the contents of no part.
     fn boundary(&self) -> String {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let nanos = SystemTime::now()
@@ -248,9 +248,9 @@ impl Form {
     }
 }
 
-/// `application/x-www-form-urlencoded` の本文。名前と値の組を、足した順に並べたもの。
+/// An `application/x-www-form-urlencoded` body. Name-value pairs, in the order added.
 ///
-/// 値には秘密 (クライアントの秘密・認可コード・トークン) が入るので、Debug には名前だけを出す。
+/// Values hold secrets (client secrets, authorization codes, tokens), so Debug shows only the names.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct UrlEncoded {
     pairs: Vec<(String, String)>,
@@ -262,20 +262,20 @@ impl UrlEncoded {
         Self::default()
     }
 
-    /// 項目を足す。
+    /// Adds a field.
     #[must_use]
     pub fn field(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.pairs.push((name.into(), value.into()));
         self
     }
 
-    /// 足した項目 (名前と、エンコードする前の値)。
+    /// The fields added (names and values before encoding).
     #[must_use]
     pub fn pairs(&self) -> &[(String, String)] {
         &self.pairs
     }
 
-    /// `a=1&b=2` の形。英数字と `-_.~` 以外は `%XX` にする (空白も `%20`)。
+    /// The `a=1&b=2` form. Everything except alphanumerics and `-_.~` becomes `%XX` (spaces too, as `%20`).
     #[must_use]
     pub fn encode(&self) -> String {
         self.pairs
@@ -286,7 +286,7 @@ impl UrlEncoded {
     }
 }
 
-// 値は秘密のことがあるので出さない
+// Values may be secret, so they are not shown
 impl fmt::Debug for UrlEncoded {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("UrlEncoded")
@@ -302,7 +302,7 @@ impl fmt::Debug for UrlEncoded {
     }
 }
 
-/// `name="..."` の中に入れられるようにする (HTML の form と同じく `"` と改行を `%XX` に)。
+/// Makes a value safe to put inside `name="..."` (like HTML forms, `"` and newlines become `%XX`).
 fn escape_quoted(s: &str) -> String {
     s.replace('"', "%22")
         .replace('\r', "%0D")

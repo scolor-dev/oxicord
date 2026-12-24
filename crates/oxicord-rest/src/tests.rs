@@ -1,4 +1,4 @@
-//! 手元に立てた偽の HTTP サーバーで、送信まわり ([`Rest::send`]) を確かめる。
+//! Checks sending ([`Rest::send`]) against a fake local HTTP server.
 
 mod server;
 
@@ -21,7 +21,7 @@ use crate::*;
 use server::{Server, WAIT, reply};
 
 const BOT_TOKEN: &str = "secret-bot-token";
-/// テストでの再試行の待ち時間。本番の値だと遅いので短くする。
+/// The retry delay in tests. The production value is slow, so it is shortened.
 const BACKOFF: Duration = Duration::from_millis(1);
 
 fn rest(base: &str) -> Rest {
@@ -30,7 +30,7 @@ fn rest(base: &str) -> Rest {
         .with_backoff(BACKOFF)
 }
 
-/// 何も待ち受けていないアドレス (接続は拒否される)。
+/// An address nothing listens on (connections are refused).
 async fn closed_addr() -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     listener.local_addr().unwrap()
@@ -70,7 +70,7 @@ impl Request for Delete {
     }
 }
 
-/// URL にトークンが入るエンドポイント (webhook や interaction の followup など)。
+/// An endpoint with a token in the URL (webhooks, interaction followups, etc.).
 const WEBHOOK_TOKEN: &str = "secret-webhook-token";
 
 struct ExecuteWebhook;
@@ -127,11 +127,11 @@ async fn gives_up_after_server_error_retries() {
 
 #[tokio::test]
 async fn does_not_retry_post_on_server_error() {
-    // 届いたかもしれない POST を送り直すと、メッセージが 2 回送られたりする
+    // Resending a POST that may have arrived could, e.g., send a message twice
     let server = Server::start(vec![reply("500 Internal Server Error", "")]).await;
 
     let err = send(&rest(&server.base), &Post).await.unwrap_err();
-    // 再試行していれば、サーバーが閉じたあとなので通信エラーになるはず
+    // Had it retried, the server is already closed, so it would be a transport error
     assert_eq!(err.status(), Some(StatusCode::INTERNAL_SERVER_ERROR));
     let requests = server.requests().await;
     assert_eq!(requests.len(), 1);
@@ -141,13 +141,13 @@ async fn does_not_retry_post_on_server_error() {
 
 #[tokio::test]
 async fn retries_post_when_connection_is_refused() {
-    // 接続できなかったならリクエストは届いていないので、POST でも送り直してよい
+    // A failed connection means the request never arrived, so even a POST may be resent
     let addr = closed_addr().await;
     let rest = Rest::with_base(BOT_TOKEN, format!("http://{addr}"))
         .unwrap()
         .with_backoff(Duration::from_millis(300));
 
-    // 1 回目は拒否され、再試行を待っている間に待ち受けを始める
+    // The first attempt is refused, and listening starts while the retry is waiting
     let server = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let listener = TcpListener::bind(addr).await.unwrap();
@@ -182,7 +182,7 @@ async fn waits_and_retries_after_429() {
     .await;
 
     let start = Instant::now();
-    // 429 は冪等でないメソッドでも、待ってから送り直す (処理されていないため)
+    // A 429 is resent after waiting even for non-idempotent methods (it was not processed)
     let value = send(&rest(&server.base), &Post).await.unwrap();
     assert_eq!(value, json!({"ok": true}));
     assert!(start.elapsed() >= Duration::from_millis(200));
@@ -217,7 +217,7 @@ async fn decodes_empty_body_as_unit() {
 
 #[tokio::test]
 async fn reports_only_the_length_of_non_json_error_bodies() {
-    // Cloudflare の HTML などは中身を出さない
+    // Do not show the contents of Cloudflare HTML pages and the like
     let html = "<html><body>secret page</body></html>";
     let server = Server::start(vec![reply("502 Bad Gateway", html)]).await;
 
@@ -299,7 +299,7 @@ async fn errors_never_contain_the_token_or_url() {
     ])
     .await;
     let rest = rest(&server.base);
-    // 接続先のアドレス (IP とポート) は出てよいが、URL は出さない
+    // The address connected to (IP and port) may be shown, but not the URL
     let url = server.base.clone();
 
     let mut errors = vec![
@@ -308,7 +308,7 @@ async fn errors_never_contain_the_token_or_url() {
         send(&rest, &ExecuteWebhook).await.unwrap_err(),
     ];
     server.requests().await;
-    // 通信エラー (サーバーは閉じた)
+    // A transport error (the server has closed)
     errors.push(send(&rest, &ExecuteWebhook).await.unwrap_err());
     errors.push(send(&rest, &Get).await.unwrap_err());
     assert!(matches!(errors[1], Error::Decode { .. }), "{:?}", errors[1]);
@@ -324,7 +324,7 @@ async fn errors_never_contain_the_token_or_url() {
     assert!(!format!("{rest:?}").contains(BOT_TOKEN));
 }
 
-/// クエリ・監査ログの理由・ユーザーのアクセストークンを付けるリクエスト。
+/// A request with a query, an audit log reason, and a user access token.
 struct Search {
     token: BearerToken,
 }
@@ -368,7 +368,7 @@ async fn sends_query_audit_log_reason_and_bearer_token() {
         head.starts_with("get /test?with_counts=true&id=1&id=2&q=a%20b http/1.1"),
         "{head}"
     );
-    // UTF-8 を URL エンコードして送る (ヘッダは小文字にしてある)
+    // UTF-8 is sent URL-encoded (the headers are lowercased)
     assert!(
         head.contains(
             "x-audit-log-reason: %e8%8d%92%e3%82%89%e3%81%97%e5%af%be%e7%ad%96%20%2f%20spam\r\n"
@@ -403,7 +403,7 @@ async fn rejects_tokens_that_cannot_be_sent_in_a_header() {
     assert!(server.requests().await.is_empty());
 }
 
-/// ファイルを付けて送る。
+/// Sends with a file.
 struct Upload;
 
 impl Request for Upload {
@@ -446,7 +446,7 @@ async fn sends_files_as_multipart() {
     assert_eq!(body, expected);
 }
 
-/// 画像を受け取る。
+/// Receives an image.
 struct Image;
 
 impl Request for Image {

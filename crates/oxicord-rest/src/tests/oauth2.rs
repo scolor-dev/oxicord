@@ -1,5 +1,5 @@
-//! 分野: application のうち `OAuth2` のトークンの URL (`application/x-www-form-urlencoded` の本文と
-//! Basic 認証)。偽の HTTP サーバーに送って確かめる。
+//! Area: the `OAuth2` token URL within application (`application/x-www-form-urlencoded` bodies
+//! and Basic authentication). Checked by sending to a fake HTTP server.
 
 use oxicord_model::{ApplicationId, OAuth2Scope, RefreshToken};
 
@@ -7,16 +7,16 @@ use super::*;
 use crate::endpoints::{CreateOauth2Token, GetMyUser, RevokeOauth2Token, TokenTypeHint};
 use crate::oauth2::{OAuth2Client, Pkce};
 
-/// 公式ドキュメントの例の ID と秘密。
+/// The ID and secret from the official docs' examples.
 const CLIENT_ID: ApplicationId = ApplicationId::new(332_269_999_912_132_097);
 const CLIENT_SECRET: &str = "937it3ow87i4ery69876wqire";
-/// `332269999912132097:937it3ow87i4ery69876wqire` の Base64 (小文字にしたもの)。
+/// The Base64 of `332269999912132097:937it3ow87i4ery69876wqire` (lowercased).
 const BASIC: &str =
     "authorization: basic mzmymjy5otk5oteymtmymdk3ojkzn2l0m293oddpngvyety5odc2d3fpcmu=\r\n";
 const CODE: &str = "secret-authorization-code";
 const REFRESH: &str = "secret-refresh-token";
 
-/// Access Token Response の例。
+/// The Access Token Response example.
 const TOKEN_RESPONSE: &str = r#"{
   "access_token": "6qrZcUqja7812RVdnEKjpzOL4CvHBFG",
   "token_type": "Bearer",
@@ -29,7 +29,7 @@ fn client() -> OAuth2Client {
     OAuth2Client::new(CLIENT_ID, CLIENT_SECRET)
 }
 
-/// bot のトークンを持たないクライアント。
+/// A client without a bot token.
 fn oauth_rest(base: &str) -> Rest {
     Rest::without_token_with_base(base)
         .unwrap()
@@ -52,7 +52,7 @@ fn form_head(head: &str, path: &str) {
 async fn exchanges_a_code_with_basic_auth() {
     let server = Server::start(vec![reply("200 OK", TOKEN_RESPONSE)]).await;
     let request = CreateOauth2Token::authorization_code(client(), CODE, "https://nicememe.website");
-    // bot のトークンを持つクライアントでも、bot のトークンは送らない
+    // Even a client with a bot token does not send it
     let token = send(&rest(&server.base), &request).await.unwrap();
     assert_eq!(
         token.access_token.expose(),
@@ -101,7 +101,7 @@ async fn refreshes_with_the_secret_in_the_body() {
 
 #[tokio::test]
 async fn gets_a_client_credentials_token() {
-    // Client Credentials Access Token Response の例
+    // The Client Credentials Access Token Response example
     let response = r#"{
       "access_token": "6qrZcUqja7812RVdnEKjpzOL4CvHBFG",
       "token_type": "Bearer",
@@ -152,7 +152,7 @@ async fn exchanges_a_code_with_pkce_as_a_public_client() {
 
 #[tokio::test]
 async fn revokes_tokens() {
-    // 本文が空でも JSON でも読み捨てる
+    // The body is read and discarded whether empty or JSON
     let server = Server::start(vec![reply("200 OK", "{}"), reply("200 OK", "")]).await;
     let rest = oauth_rest(&server.base);
     send(&rest, &RevokeOauth2Token::refresh_token(client(), REFRESH))
@@ -247,7 +247,7 @@ async fn reports_oauth2_errors_without_secrets() {
     let revoke = RevokeOauth2Token::refresh_token(client(), REFRESH);
     let invalid_client = send(&rest, &revoke).await.unwrap_err();
     server.requests().await;
-    // 通信エラー (サーバーは閉じた)
+    // A transport error (the server has closed)
     let http = send(&rest, &exchange).await.unwrap_err();
 
     assert_eq!(invalid_grant.status(), Some(StatusCode::BAD_REQUEST));

@@ -1,4 +1,4 @@
-//! [`Request`] (1 つのエンドポイント) と、認証・クエリの組み立て。
+//! [`Request`] (one endpoint), and building authentication and queries.
 
 use std::fmt;
 
@@ -8,63 +8,63 @@ use serde_json::Value;
 
 use crate::{Body, FromResponse, Route};
 
-/// 1 つのエンドポイント。
+/// One endpoint.
 ///
-/// エンドポイントを足すときは、この trait を実装した構造体を 1 つ作るだけでよい。
-/// 送信・レート制限・エラー処理 ([`crate::Rest::send`]) には手を入れない。
+/// Adding an endpoint only takes one struct implementing this trait. Sending, rate limits, and
+/// error handling ([`crate::Rest::send`]) need no changes.
 pub trait Request {
-    /// 成功したときの戻り値。本文がない (204) エンドポイントは `()`。
-    /// JSON でない本文 (画像など) は [`crate::RawResponse`]。
+    /// The value returned on success. `()` for endpoints with no body (204).
+    /// [`crate::RawResponse`] for non-JSON bodies (images, etc.).
     type Response: FromResponse;
 
-    /// メソッドとパス ([`crate::Route`]。crate の中では `route!` で作る)。
+    /// The method and path ([`crate::Route`]; built with `route!` inside the crate).
     fn route(&self) -> Route;
 
-    /// クエリ文字列。あるときだけ実装し、項目を [`Query::push`] で足す。
+    /// The query string. Implement it only when there is one, adding fields with [`Query::push`].
     fn query(&self, query: &mut Query) {
         let _ = query;
     }
 
-    /// 本文。ないときは実装しない ([`Body::Empty`])。
+    /// The body. Leave unimplemented when there is none ([`Body::Empty`]).
     fn body(&self) -> Result<Body, serde_json::Error> {
         Ok(Body::Empty)
     }
 
-    /// どの認証で送るか。既定は bot のトークン ([`Auth::Bot`])。
+    /// Which authentication to send with. Defaults to the bot token ([`Auth::Bot`]).
     fn auth(&self) -> Auth<'_> {
         Auth::Bot
     }
 
-    /// 監査ログに残す理由 (`X-Audit-Log-Reason`)。対応するエンドポイントだけが実装する。
+    /// The reason recorded in the audit log (`X-Audit-Log-Reason`). Implemented only by endpoints that support it.
     fn audit_log_reason(&self) -> Option<&str> {
         None
     }
 }
 
-/// どの認証で送るか。
+/// Which authentication to send with.
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Auth<'a> {
-    /// `Authorization: Bot <token>` を付ける ([`crate::Rest`] が持つ bot のトークン)。
+    /// Adds `Authorization: Bot <token>` (the bot token held by [`crate::Rest`]).
     Bot,
-    /// 付けない。interaction への返答や followup、Webhook など、URL の token で
-    /// 認証されるエンドポイント用。グローバルのレート制限も受けない。
+    /// Adds nothing. For endpoints authenticated by the token in the URL, such as interaction
+    /// responses, followups, and Webhooks. Not subject to the global rate limit either.
     None,
-    /// `Authorization: Bearer <token>` を付ける (`OAuth2` のユーザーのアクセストークン)。
-    /// bot のグローバルのレート制限は受けない。
+    /// Adds `Authorization: Bearer <token>` (an `OAuth2` user access token).
+    /// Not subject to the bot's global rate limit.
     Bearer(&'a BearerToken),
-    /// `Authorization: Basic <base64(client_id:client_secret)>` を付ける
-    /// (`OAuth2` のトークンの URL で、アプリがクライアントとして名乗る。`client_secret_basic`)。
-    /// bot のグローバルのレート制限は受けない。
+    /// Adds `Authorization: Basic <base64(client_id:client_secret)>`
+    /// (the app identifying itself as a client at the `OAuth2` token URL; `client_secret_basic`).
+    /// Not subject to the bot's global rate limit.
     Basic {
-        /// アプリの ID。
+        /// The application ID.
         client_id: ApplicationId,
-        /// クライアントの秘密。
+        /// The client secret.
         client_secret: &'a ClientSecret,
     },
 }
 
-// トークンと秘密を出さない
+// Do not show tokens or secrets
 impl fmt::Debug for Auth<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -76,10 +76,10 @@ impl fmt::Debug for Auth<'_> {
     }
 }
 
-/// bot のトークンの代わりに、ユーザーのアクセストークンで送る。
+/// Sends with a user access token instead of the bot token.
 ///
-/// bot と `OAuth2` のどちらでも使えるエンドポイント (`GET /users/@me` など) を、
-/// ユーザーとして呼ぶときに包む。
+/// Wraps an endpoint usable with both a bot and `OAuth2` (`GET /users/@me`, etc.) to call it
+/// as the user.
 ///
 /// ```no_run
 /// # async fn f(rest: oxicord_rest::Rest) -> Result<(), oxicord_rest::Error> {
@@ -90,9 +90,9 @@ impl fmt::Debug for Auth<'_> {
 /// ```
 #[derive(Debug, Clone)]
 pub struct Bearer<R> {
-    /// 包むエンドポイント。
+    /// The wrapped endpoint.
     pub request: R,
-    /// ユーザーのアクセストークン。
+    /// The user access token.
     pub token: BearerToken,
 }
 
@@ -130,14 +130,14 @@ impl<R: Request> Request for Bearer<R> {
     }
 }
 
-/// クエリ文字列。
+/// A query string.
 ///
-/// 値は JSON にしたときの形で書く (Discord の決まりに合わせる)。
-/// - null (`None`) は項目ごと省く。
-/// - 真偽値は `true` / `false`、数値はそのまま、文字列 (ID や時刻も) はそのまま。
-/// - 配列は同じ名前を繰り返す (`?id=1&id=2`)。
+/// Values are written in their JSON form (following Discord's conventions).
+/// - Null (`None`) omits the field entirely.
+/// - Booleans are `true` / `false`, numbers as is, strings (including IDs and timestamps) as is.
+/// - Arrays repeat the same name (`?id=1&id=2`).
 ///
-/// 値を JSON にできなかったときは、送るときに [`crate::Error::Encode`] になる。
+/// If a value cannot be encoded as JSON, sending fails with [`crate::Error::Encode`].
 #[derive(Debug, Default)]
 pub struct Query {
     pairs: Vec<(&'static str, String)>,
@@ -145,7 +145,7 @@ pub struct Query {
 }
 
 impl Query {
-    /// 項目を足す。`None` なら何もしない。
+    /// Adds a field. Does nothing for `None`.
     pub fn push<T: Serialize + ?Sized>(&mut self, key: &'static str, value: &T) {
         if self.error.is_some() {
             return;
@@ -156,8 +156,8 @@ impl Query {
         }
     }
 
-    /// 配列を、同じ名前の繰り返しではなく `,` で繋いだ 1 つの値で足す
-    /// (`?sku_ids=1,2` のように、公式ドキュメントが区切りを指定しているもの)。
+    /// Adds an array as one value joined with `,`, instead of repeating the name
+    /// (for fields where the official docs specify a separator, like `?sku_ids=1,2`).
     pub fn push_joined<T: Serialize>(&mut self, key: &'static str, values: Option<&[T]>) {
         let Some(values) = values else {
             return;
@@ -199,19 +199,19 @@ impl Query {
         }
     }
 
-    /// 足した項目 (名前と、エンコードする前の値)。
+    /// The fields added (names and values before encoding).
     #[must_use]
     pub fn pairs(&self) -> &[(&'static str, String)] {
         &self.pairs
     }
 
-    /// 項目が 1 つもないか。
+    /// Whether there are no fields.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.pairs.is_empty()
     }
 
-    /// `a=1&b=2` の形 (先頭の `?` はつけない)。
+    /// The `a=1&b=2` form (without the leading `?`).
     #[must_use]
     pub fn encode(&self) -> String {
         self.pairs
@@ -221,7 +221,7 @@ impl Query {
             .join("&")
     }
 
-    /// 値を JSON にできなかったときはそのエラー。
+    /// The error, if a value could not be encoded as JSON.
     pub fn into_result(self) -> Result<Self, serde_json::Error> {
         match self.error {
             Some(e) => Err(e),
@@ -230,7 +230,7 @@ impl Query {
     }
 }
 
-/// クエリの 1 つの値。null は None。
+/// One query value. Null is None.
 fn scalar(value: Value) -> Result<Option<String>, serde_json::Error> {
     match value {
         Value::Null => Ok(None),
@@ -245,7 +245,7 @@ fn scalar(value: Value) -> Result<Option<String>, serde_json::Error> {
     }
 }
 
-/// URL の中に入れられるようにする (英数字と `-_.~` 以外を `%XX` に)。
+/// Makes a value safe to put in a URL (everything except alphanumerics and `-_.~` becomes `%XX`).
 pub(crate) fn percent_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {

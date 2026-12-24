@@ -1,5 +1,5 @@
-//! 仕様 (`OpenAPI`) になく、公式ドキュメントから作るエンドポイント
-//! (SKU の一覧・Social SDK のアプリの身元・自分のニックネーム)。偽の HTTP サーバーに送って確かめる。
+//! Endpoints not in the `OpenAPI` spec, built from the official docs (listing SKUs, Social SDK
+//! application identities, the bot's own nickname). Checked by sending to a fake HTTP server.
 
 use oxicord_model::{
     self as model, ApplicationId, DynamicField, EditCurrentUserNick, GuildId, Nullable,
@@ -16,7 +16,7 @@ use crate::endpoints::{
 const APP: ApplicationId = ApplicationId::new(788_708_323_867_885_999);
 const USER: UserId = UserId::new(80_351_110_224_678_912);
 
-/// Example Application Identity Profile Object (一部)。
+/// Example Application Identity Profile Object (partial).
 const PROFILE: &str = r#"{
   "username": "johndoe123",
   "metadata": null,
@@ -26,7 +26,7 @@ const PROFILE: &str = r#"{
   }
 }"#;
 
-/// Get Application Identities の Response の例の形。
+/// The shape of the Response example of Get Application Identities.
 const IDENTITIES: &str = r#"{
   "identities": [
     {"user_id": "80351110224678912", "provider_type": "STEAM", "provider_id": "p", "provider_issued_user_id": "ext 1"},
@@ -44,7 +44,7 @@ fn bot_head(head: &str, start: &str) {
 
 #[tokio::test]
 async fn lists_skus() {
-    // sku.mdx の List SKUs の例
+    // The List SKUs example in sku.mdx
     let body = r#"[
       {"id": "1088510053843210999", "type": 6, "dependent_sku_id": null, "application_id": "788708323867885999",
        "manifest_labels": null, "access_type": 1, "name": "Test Premium", "features": [], "release_date": null,
@@ -68,7 +68,7 @@ async fn lists_skus() {
 #[tokio::test]
 async fn updates_and_reads_identity_profiles() {
     let server = Server::start(vec![
-        // 初めて書いたときは 201 とプロフィール、2 回目からは 204
+        // 201 with the profile on the first write, 204 from the second on
         reply("201 Created", PROFILE),
         reply("204 No Content", ""),
         reply("200 OK", PROFILE),
@@ -86,7 +86,7 @@ async fn updates_and_reads_identity_profiles() {
             dynamic: Some(vec![DynamicField::number("my_number", 123.45)]),
         }),
     };
-    // 外部の ID は URL に入れられるようにする
+    // External IDs are encoded so they can go in the URL
     let update = UpdateApplicationIdentityProfile::new(APP, USER, "ext/1 ü", body);
     let created = send(&rest, &update).await.unwrap().unwrap();
     assert_eq!(created.username.as_deref(), Some("johndoe123"));
@@ -156,7 +156,7 @@ async fn finds_and_deletes_identities() {
     );
     let delete_path = "post /users/80351110224678912/application-identities/788708323867885999/steam/ext%201/delete http/1.1";
     bot_head(&requests[2].0, delete_path);
-    // 本文は任意。項目がなければ送らない
+    // The body is optional. Not sent if there are no fields
     assert!(requests[2].1.is_empty());
     assert!(!requests[2].0.contains("content-type"), "{}", requests[2].0);
     bot_head(&requests[3].0, delete_path);

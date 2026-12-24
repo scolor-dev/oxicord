@@ -1,4 +1,4 @@
-//! [`Rest`] (送信・再試行・レート制限の組み合わせ) と、その作り方。
+//! [`Rest`] (sending, retries, and rate limits put together) and how to build it.
 
 use std::fmt;
 use std::sync::Arc;
@@ -19,20 +19,20 @@ const USER_AGENT: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     ")"
 );
-/// 監査ログに残す理由のヘッダ。
+/// The header carrying the reason recorded in the audit log.
 const AUDIT_LOG_REASON: &str = "x-audit-log-reason";
 const TIMEOUT: Duration = Duration::from_secs(15);
-/// 429 を受けたときに再試行する回数。
+/// How many times to retry after a 429.
 const MAX_RATE_LIMIT_RETRIES: u32 = 3;
-/// 一時的なエラーで再試行する回数。5xx と通信エラーは冪等なメソッドだけ、
-/// 接続できなかったとき (リクエストが届いていない) はどのメソッドでも再試行する。
+/// How many times to retry on transient errors. 5xx and transport errors are retried only for
+/// idempotent methods; connection failures (the request never arrived) are retried for any method.
 const MAX_TRANSIENT_RETRIES: u32 = 2;
-/// 再試行の待ち時間の初めの値。1 回ごとに倍にする。
+/// The initial retry delay. Doubled on each retry.
 const BACKOFF_BASE: Duration = Duration::from_millis(500);
 
-/// Discord REST API のクライアント。
+/// A Discord REST API client.
 ///
-/// `Clone` は安く、clone したものどうしでレート制限の状態を共有する。
+/// `Clone` is cheap, and clones share the rate limit state.
 #[derive(Clone)]
 pub struct Rest {
     inner: Arc<Inner>,
@@ -40,14 +40,14 @@ pub struct Rest {
 
 struct Inner {
     http: reqwest::Client,
-    /// `Bot <token>`。bot のトークンを持たないとき ([`Rest::without_token`]) は None。
+    /// `Bot <token>`. None when there is no bot token ([`Rest::without_token`]).
     authorization: Option<HeaderValue>,
     base: String,
     limiter: RateLimiter,
     backoff_base: Duration,
 }
 
-// bot のトークンは伏せ字にし、HTTP のクライアントとレート制限の状態は出さない
+// Redact the bot token, and do not show the HTTP client or the rate limit state
 impl fmt::Debug for Rest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Rest")
@@ -60,25 +60,25 @@ impl fmt::Debug for Rest {
     }
 }
 
-/// [`Rest`] を作れなかった。
+/// A [`Rest`] could not be built.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum BuildError {
-    /// bot のトークンが、ヘッダに入れられない文字 (改行など) を含んでいる。
+    /// The bot token contains characters not allowed in a header (newlines, etc.).
     #[error("token contains characters that cannot be sent in a header")]
     InvalidToken,
-    /// HTTP のクライアントを作れなかった。
+    /// The HTTP client could not be built.
     #[error("failed to build HTTP client")]
     Http(#[from] reqwest::Error),
 }
 
 impl Rest {
-    /// bot のトークンで作る。接続先は Discord の API (v10)。
+    /// Creates a client with a bot token. It connects to the Discord API (v10).
     pub fn new(token: impl Into<Token>) -> Result<Self, BuildError> {
         Self::with_base(token, API_BASE)
     }
 
-    /// 接続先を変えて作る (テスト用)。
+    /// Creates a client with a different base URL (for tests).
     pub fn with_base(token: impl Into<Token>, base: impl Into<String>) -> Result<Self, BuildError> {
         let token = token.into();
         let mut authorization = HeaderValue::from_str(&format!("Bot {}", token.expose()))
@@ -87,16 +87,16 @@ impl Rest {
         Self::build(Some(authorization), base.into())
     }
 
-    /// bot のトークンを持たずに作る。
+    /// Creates a client without a bot token.
     ///
-    /// bot を持たないアプリが `OAuth2` だけを使うとき (トークンの URL と、[`crate::Bearer`] で
-    /// 包んだユーザーとしての呼び出し、URL の token で認証する Webhook など) に使う。
-    /// bot のトークンが要るエンドポイントを送ると [`Error::MissingToken`] になる (送らない)。
+    /// Used by apps without a bot that only use `OAuth2` (the token URL, calls as the user
+    /// wrapped in [`crate::Bearer`], Webhooks authenticated by the token in the URL, etc.).
+    /// Sending an endpoint that needs a bot token gives [`Error::MissingToken`] (nothing is sent).
     pub fn without_token() -> Result<Self, BuildError> {
         Self::without_token_with_base(API_BASE)
     }
 
-    /// [`Rest::without_token`] の、接続先を変えて作るもの (テスト用)。
+    /// [`Rest::without_token`] with a different base URL (for tests).
     pub fn without_token_with_base(base: impl Into<String>) -> Result<Self, BuildError> {
         Self::build(None, base.into())
     }
@@ -118,7 +118,7 @@ impl Rest {
         })
     }
 
-    /// 再試行の待ち時間を変える (テストを速くするため)。
+    /// Changes the retry delay (to make tests fast).
     #[cfg(test)]
     pub(crate) fn with_backoff(mut self, base: Duration) -> Self {
         Arc::get_mut(&mut self.inner)
@@ -127,7 +127,7 @@ impl Rest {
         self
     }
 
-    /// リクエストを 1 件送る。レート制限を守り、429 や一時的なエラーは再試行する。
+    /// Sends one request. Respects the rate limits and retries 429s and transient errors.
     pub async fn send<R: Request>(&self, request: &R) -> Result<R::Response, Error> {
         let route = request.route();
         let template = route.template;
@@ -161,7 +161,7 @@ impl Rest {
         })
     }
 
-    /// 送るものを、エンドポイントの型によらない形にまとめる。
+    /// Gathers what to send into a form independent of the endpoint type.
     fn prepare<'a>(
         &self,
         route: &'a Route,
@@ -241,12 +241,12 @@ impl Rest {
         })
     }
 
-    /// 送って、成功したときのレスポンスを返す。エンドポイントの型によらない部分
-    /// (エンドポイントごとに同じものが作られないよう、generic にしない)。
+    /// Sends and returns the response on success. The part independent of the endpoint type
+    /// (not generic, so that it is not instantiated once per endpoint).
     async fn execute(&self, outgoing: &Outgoing<'_>) -> Result<Response, Error> {
         let route = outgoing.route;
         let template = route.template;
-        // レート制限は、bot のトークンのときだけグローバルの制限を数える
+        // For rate limits, only the bot token counts toward the global limit
         let auth = if outgoing.global {
             Auth::Bot
         } else {
@@ -264,7 +264,7 @@ impl Rest {
                     permit.finish(res.status, &res.headers, &res.body),
                 ),
                 Err(e) => {
-                    // レスポンスがないので、レート制限の状態は変えない
+                    // There is no response, so the rate limit state is left unchanged
                     drop(permit);
                     let attempt = if e.is_connect() {
                         Attempt::ConnectError
@@ -278,7 +278,7 @@ impl Rest {
             match outcome {
                 Outcome::RetryRateLimited if rate_limit_retries < MAX_RATE_LIMIT_RETRIES => {
                     rate_limit_retries += 1;
-                    continue; // 待つのは次の acquire
+                    continue; // The wait happens in the next acquire
                 }
                 Outcome::RetryTransient if transient_retries < MAX_TRANSIENT_RETRIES => {
                     transient_retries += 1;
@@ -312,7 +312,7 @@ impl Rest {
         }
     }
 
-    /// 1 回だけ送り、本文まで読む。
+    /// Sends once and reads the whole body.
     async fn attempt(&self, outgoing: &Outgoing<'_>) -> Result<Response, reqwest::Error> {
         let mut req = self
             .inner
@@ -330,7 +330,7 @@ impl Rest {
                 .body(body.clone());
         }
 
-        // reqwest のエラーは URL を含み、URL には interaction token が入ることがある
+        // reqwest errors contain the URL, and the URL may contain an interaction token
         let res = req.send().await.map_err(reqwest::Error::without_url)?;
         let status = res.status();
         let headers = res.headers().clone();
@@ -347,12 +347,12 @@ impl Rest {
     }
 }
 
-/// 送るもの。再試行のたびに同じものを送る。
+/// What to send. The same thing is sent on every retry.
 struct Outgoing<'a> {
     route: &'a Route,
-    /// クエリまで含めた URL。token を含むことがあるので外に出さない。
+    /// The URL including the query. Never exposed, since it may contain a token.
     url: String,
-    /// bot のトークンで送る (グローバルのレート制限を数える) か。
+    /// Whether this is sent with the bot token (counts toward the global rate limit).
     global: bool,
     authorization: Option<HeaderValue>,
     reason: Option<HeaderValue>,
@@ -366,37 +366,37 @@ struct Response {
     body: Vec<u8>,
 }
 
-/// 1 回送った結果。
+/// The result of one send.
 #[derive(Debug, Clone, Copy)]
 enum Attempt {
-    /// レスポンスが返ってきた。
+    /// A response came back.
     Status(StatusCode),
-    /// 接続できなかった (リクエストは届いていない)。
+    /// Could not connect (the request never arrived).
     ConnectError,
-    /// それ以外の通信エラー (タイムアウトなど。届いたかどうか分からない)。
+    /// Any other transport error (timeout, etc.; unknown whether it arrived).
     HttpError,
 }
 
-/// 結果をどう扱うか。
+/// How to handle a result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Outcome {
     Success,
     Failure,
-    /// 429。待つべき時間はレート制限の側が覚えていて、次の acquire で待つ。
+    /// 429. The rate limiter remembers how long to wait, and the next acquire waits.
     RetryRateLimited,
-    /// 一時的なエラー。少し待ってから送り直す。
+    /// A transient error. Resend after a short wait.
     RetryTransient,
 }
 
-/// 返すか、送り直すかを決める。回数の上限は見ない。
+/// Decides whether to return or resend. Does not look at the retry limits.
 fn classify(attempt: Attempt, idempotent: bool) -> Outcome {
     match attempt {
         Attempt::Status(StatusCode::TOO_MANY_REQUESTS) => Outcome::RetryRateLimited,
         Attempt::Status(s) if s.is_success() => Outcome::Success,
-        // 届いたかもしれない POST などを送り直すと、メッセージが 2 回送られたりする
+        // Resending a POST etc. that may have arrived could, e.g., send a message twice
         Attempt::Status(s) if s.is_server_error() && idempotent => Outcome::RetryTransient,
         Attempt::Status(_) => Outcome::Failure,
-        // 接続できなかったときはリクエストが届いていないので、POST などでも再試行してよい
+        // When the connection failed the request never arrived, so even a POST etc. may be retried
         Attempt::ConnectError => Outcome::RetryTransient,
         Attempt::HttpError if idempotent => Outcome::RetryTransient,
         Attempt::HttpError => Outcome::Failure,
