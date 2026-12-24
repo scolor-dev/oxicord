@@ -1,6 +1,6 @@
 # oxicord
 
-[日本語](README.ja.md)
+[日本語](https://github.com/scolor-dev/oxicord/blob/main/README.ja.md)
 
 A hand-written Discord bot library for Rust.
 
@@ -17,18 +17,18 @@ A hand-written Discord bot library for Rust.
   and an optional small HTTP server.
 
 The types are checked by tests against Discord's official OpenAPI specification and
-documentation (see [`spec/`](spec/README.md)).
+documentation (see [`spec/`](https://github.com/scolor-dev/oxicord/blob/main/spec/README.md)).
 
 ## Crates
 
 | Crate | What it does |
 |---|---|
-| [`oxicord`](crates/oxicord) | The facade. Starts a bot from a token and intents, runs the shards, delivers typed events, gives access to REST, and joins voice channels. Start here. |
-| [`oxicord-model`](crates/oxicord-model) | Discord API types only: REST, Gateway, Voice Gateway, interactions and Webhook Events. |
-| [`oxicord-gateway`](crates/oxicord-gateway) | The main Gateway (WebSocket): connection, heartbeats, resume, compression, ETF and sharding. |
-| [`oxicord-rest`](crates/oxicord-rest) | The REST API (HTTP) and OAuth2. |
-| [`oxicord-voice`](crates/oxicord-voice) | Voice connections: sending and receiving Opus audio, with DAVE E2EE. |
-| [`oxicord-webhook-server`](crates/oxicord-webhook-server) | Receives what Discord sends over HTTP: interactions (Interactions Endpoint URL) and Webhook Events. |
+| [`oxicord`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord) | The facade. Starts a bot from a token and intents, runs the shards, delivers typed events, gives access to REST, and joins voice channels. Start here. |
+| [`oxicord-model`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord-model) | Discord API types only: REST, Gateway, Voice Gateway, interactions and Webhook Events. |
+| [`oxicord-gateway`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord-gateway) | The main Gateway (WebSocket): connection, heartbeats, resume, compression, ETF and sharding. |
+| [`oxicord-rest`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord-rest) | The REST API (HTTP) and OAuth2. |
+| [`oxicord-voice`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord-voice) | Voice connections: sending and receiving Opus audio, with DAVE E2EE. |
+| [`oxicord-webhook-server`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord-webhook-server) | Receives what Discord sends over HTTP: interactions (Interactions Endpoint URL) and Webhook Events. |
 
 `oxicord` re-exports `oxicord-model` as `oxicord::model` and the REST endpoints as
 `oxicord::endpoints`. `oxicord-webhook-server` is not part of the facade; add it directly
@@ -110,9 +110,9 @@ Discord Inc. "Discord" is a trademark of Discord Inc.
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/scolor-dev/oxicord/blob/main/LICENSE-APACHE) or
   <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- MIT license ([LICENSE-MIT](https://github.com/scolor-dev/oxicord/blob/main/LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
 
 at your option.
 
@@ -120,6 +120,6 @@ Unless you explicitly state otherwise, any contribution intentionally submitted 
 inclusion in the work by you, as defined in the Apache-2.0 license, shall be dual licensed
 as above, without any additional terms or conditions.
 
-The files in [`spec/`](spec/README.md) are Discord's specifications and documentation,
+The files in [`spec/`](https://github.com/scolor-dev/oxicord/blob/main/spec/README.md) are Discord's specifications and documentation,
 vendored unmodified for the tests. They keep their own licenses (MIT, CC BY-SA 4.0 and
-CC BY-NC-SA 4.0) and are not part of any crate package; see [`spec/README.md`](spec/README.md).
+CC BY-NC-SA 4.0) and are not part of any crate package; see [`spec/README.md`](https://github.com/scolor-dev/oxicord/blob/main/spec/README.md).

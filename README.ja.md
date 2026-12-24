@@ -1,6 +1,6 @@
 # oxicord
 
-[English](README.md)
+[English](https://github.com/scolor-dev/oxicord/blob/main/README.md)
 
 Rust のための、手で書いた Discord bot ライブラリ。
 
@@ -14,18 +14,18 @@ Rust のための、手で書いた Discord bot ライブラリ。
   小さな HTTP サーバー (使うかどうかは選べる)。
 
 型は、Discord の公式の OpenAPI 仕様とドキュメントにテストで突き合わせている
-([`spec/`](spec/README.md) を参照)。
+([`spec/`](https://github.com/scolor-dev/oxicord/blob/main/spec/README.md) を参照)。
 
 ## crate
 
 | crate | 役目 |
 |---|---|
-| [`oxicord`](crates/oxicord) | 窓口。トークンと intents から bot を起動し、シャードを動かし、型の付いたイベントを渡し、REST と VC への参加を使えるようにする。まずはこれを使う。 |
-| [`oxicord-model`](crates/oxicord-model) | Discord API の型だけ: REST、Gateway、Voice Gateway、interaction、Webhook Events。 |
-| [`oxicord-gateway`](crates/oxicord-gateway) | メインの Gateway (WebSocket): 接続、ハートビート、Resume、圧縮、ETF、シャーディング。 |
-| [`oxicord-rest`](crates/oxicord-rest) | REST API (HTTP) と OAuth2。 |
-| [`oxicord-voice`](crates/oxicord-voice) | VC の接続: Opus の音声の送受信と DAVE の E2EE。 |
-| [`oxicord-webhook-server`](crates/oxicord-webhook-server) | Discord から HTTP で届くものの受け口: interaction (Interactions Endpoint URL) と Webhook Events。 |
+| [`oxicord`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord) | 窓口。トークンと intents から bot を起動し、シャードを動かし、型の付いたイベントを渡し、REST と VC への参加を使えるようにする。まずはこれを使う。 |
+| [`oxicord-model`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord-model) | Discord API の型だけ: REST、Gateway、Voice Gateway、interaction、Webhook Events。 |
+| [`oxicord-gateway`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord-gateway) | メインの Gateway (WebSocket): 接続、ハートビート、Resume、圧縮、ETF、シャーディング。 |
+| [`oxicord-rest`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord-rest) | REST API (HTTP) と OAuth2。 |
+| [`oxicord-voice`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord-voice) | VC の接続: Opus の音声の送受信と DAVE の E2EE。 |
+| [`oxicord-webhook-server`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord-webhook-server) | Discord から HTTP で届くものの受け口: interaction (Interactions Endpoint URL) と Webhook Events。 |
 
 `oxicord` は `oxicord-model` を `oxicord::model` として、REST のエンドポイントを
 `oxicord::endpoints` として出している。`oxicord-webhook-server` は窓口に入っていないので、
@@ -49,7 +49,7 @@ Gateway ではなく HTTP で interaction を受け取るときは、直接依�
 
 ## 例
 
-英語の [README](README.md#example) と同じ。`Cargo.toml` には `oxicord = "0.1"` と、
+英語の [README](https://github.com/scolor-dev/oxicord/blob/main/README.md#example) と同じ。`Cargo.toml` には `oxicord = "0.1"` と、
 `tokio` (`macros` と `rt-multi-thread`) を加える。
 
 ```rust
@@ -102,12 +102,12 @@ oxicord は非公式のライブラリで、Discord Inc. とは関係がなく�
 
 次のどちらかを選べる。
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT license ([LICENSE-MIT](LICENSE-MIT))
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/scolor-dev/oxicord/blob/main/LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](https://github.com/scolor-dev/oxicord/blob/main/LICENSE-MIT))
 
 明示しない限り、この作品に含めるために意図して提出された貢献は、Apache-2.0 のライセンスの
 定義に従い、追加の条件なしに上の 2 つのライセンスで提供されるものとする。
 
-[`spec/`](spec/README.md) のファイルは、テストのために手を加えずに置いている Discord の仕様と
+[`spec/`](https://github.com/scolor-dev/oxicord/blob/main/spec/README.md) のファイルは、テストのために手を加えずに置いている Discord の仕様と
 ドキュメントで、それぞれのライセンス (MIT、CC BY-SA 4.0、CC BY-NC-SA 4.0) に従う。
-どの crate のパッケージにも入らない。詳しくは [`spec/README.md`](spec/README.md) を参照。
+どの crate のパッケージにも入らない。詳しくは [`spec/README.md`](https://github.com/scolor-dev/oxicord/blob/main/spec/README.md) を参照。
