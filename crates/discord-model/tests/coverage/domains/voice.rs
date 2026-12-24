@@ -139,17 +139,17 @@ fn opcodes(_: &Sampler, table: &Table) -> Vec<String> {
         };
         let op = VoiceOpcode::from(op);
         let expected = !row[binary].trim().is_empty();
-        if op.binary() != expected {
+        if op.is_binary() != expected {
             problems.push(format!("{}: binary should be {expected}", op.value()));
         }
         let by = &row[sent_by];
-        if op.sent_by_client() != by.contains("client") {
+        if op.is_sent_by_client() != by.contains("client") {
             problems.push(format!(
                 "{}: sent_by_client disagrees with {by:?}",
                 op.value()
             ));
         }
-        if op.sent_by_server() != by.contains("server") {
+        if op.is_sent_by_server() != by.contains("server") {
             problems.push(format!(
                 "{}: sent_by_server disagrees with {by:?}",
                 op.value()
@@ -172,11 +172,11 @@ fn close_codes(_: &Sampler, table: &Table) -> Vec<String> {
         let code = VoiceCloseCode::from(code);
         let text = &row[col];
         let reconnect = !text.contains("Should not reconnect");
-        if code.reconnect() != reconnect {
+        if code.can_reconnect() != reconnect {
             problems.push(format!("{}: reconnect should be {reconnect}", code.value()));
         }
         let resume = text.contains("Try [resuming]");
-        if code.resume() != resume {
+        if code.can_resume() != resume {
             problems.push(format!("{}: resume should be {resume}", code.value()));
         }
     }
@@ -216,7 +216,7 @@ fn encryption_modes(_: &Sampler, table: &Table) -> Vec<String> {
     for row in &table.rows {
         let mode = EncryptionMode::from(row[key].as_str());
         let deprecated = row[status] == "Deprecated";
-        if mode.deprecated() != deprecated {
+        if mode.is_deprecated() != deprecated {
             problems.push(format!("{}: deprecated should be {deprecated}", row[key]));
         }
     }
@@ -260,7 +260,7 @@ fn binary_frame(_: &Sampler, table: &Table) -> Vec<String> {
 }
 
 /// whitepaper の op コードの節 (`## 名前 (番号)`) が、知っている op コードで、
-/// JSON かバイナリかが [`VoiceOpcode::binary`] と同じか。
+/// JSON かバイナリかが [`VoiceOpcode::is_binary`] と同じか。
 #[test]
 fn matches_whitepaper_opcodes() {
     let path = concat!(
@@ -291,7 +291,7 @@ fn matches_whitepaper_opcodes() {
         }
         let binary = part.contains("uses a binary representation");
         let json = part.contains("uses a JSON text representation");
-        if binary == json || op.binary() != binary {
+        if binary == json || op.is_binary() != binary {
             problems.push(format!("{title}: binary should be {binary}"));
         }
     }

@@ -18,7 +18,7 @@ int_enum! {
     /// Voice Gateway の op コード (ペイロードの `op`)。
     ///
     /// 21-31 は DAVE プロトコル (E2EE) のもの。25-30 は JSON ではなくバイナリで届く・送る
-    /// ([`VoiceOpcode::binary`] と [`DaveBinaryMessage`](crate::DaveBinaryMessage))。
+    /// ([`VoiceOpcode::is_binary`] と [`DaveBinaryMessage`](crate::DaveBinaryMessage))。
     /// Discord は公式ドキュメントにない op コード (クライアント向けのもの) も送ってくるので、
     /// それは `Unknown` になる。
     pub enum VoiceOpcode: u8 {
@@ -76,7 +76,7 @@ int_enum! {
 impl VoiceOpcode {
     /// JSON ではなくバイナリのメッセージで送る・届くか (公式ドキュメントの Binary の列)。
     #[must_use]
-    pub const fn binary(self) -> bool {
+    pub const fn is_binary(self) -> bool {
         matches!(
             self,
             Self::DaveMlsExternalSender
@@ -90,7 +90,7 @@ impl VoiceOpcode {
 
     /// こちら (クライアント) から送るか (公式ドキュメントの Sent By に client を含むか)。
     #[must_use]
-    pub const fn sent_by_client(self) -> bool {
+    pub const fn is_sent_by_client(self) -> bool {
         matches!(
             self,
             Self::Identify
@@ -108,8 +108,8 @@ impl VoiceOpcode {
 
     /// サーバーから届くか (公式ドキュメントの Sent By に server を含むか)。
     #[must_use]
-    pub const fn sent_by_server(self) -> bool {
-        !self.sent_by_client() || matches!(self, Self::Speaking | Self::MediaSinkWants)
+    pub const fn is_sent_by_server(self) -> bool {
+        !self.is_sent_by_client() || matches!(self, Self::Speaking | Self::MediaSinkWants)
     }
 }
 
@@ -157,7 +157,7 @@ impl VoiceCloseCode {
     ///
     /// 知らない値 (1006 などの WebSocket の close code、通信が途切れたときを含む) も `true` にする。
     #[must_use]
-    pub const fn resume(self) -> bool {
+    pub const fn can_resume(self) -> bool {
         matches!(self, Self::VoiceServerCrashed | Self::Unknown(_))
     }
 
@@ -166,7 +166,7 @@ impl VoiceCloseCode {
     /// Resume できないときは、メインの Gateway の Voice State Update からやり直す
     /// (新しいトークンとセッションをもらう)。
     #[must_use]
-    pub const fn reconnect(self) -> bool {
+    pub const fn can_reconnect(self) -> bool {
         !matches!(
             self,
             Self::Disconnected | Self::RateLimited | Self::CallTerminated
@@ -228,7 +228,7 @@ str_enum! {
 impl EncryptionMode {
     /// 非推奨 (もう接続に使えない) か。
     #[must_use]
-    pub fn deprecated(&self) -> bool {
+    pub fn is_deprecated(&self) -> bool {
         !matches!(
             self,
             Self::AeadAes256GcmRtpsize | Self::AeadXChaCha20Poly1305Rtpsize | Self::Unknown(_)

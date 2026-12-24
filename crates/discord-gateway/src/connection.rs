@@ -434,7 +434,7 @@ impl Runner {
                     _ => {}
                 },
                 Wake::HeartbeatDue => {
-                    if !connected.heartbeat.acked() {
+                    if !connected.heartbeat.is_acked() {
                         tracing::warn!("no heartbeat ACK; connection is a zombie");
                         return Ok(Outcome::reconnect());
                     }

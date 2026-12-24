@@ -53,7 +53,7 @@ fn round_trips_binary_messages_from_the_server() {
         assert_eq!(got_seq, seq);
         assert_eq!(message, expected);
         assert_eq!(message.encode_from_server(seq), bytes);
-        assert!(message.opcode().binary());
+        assert!(message.opcode().is_binary());
     }
 }
 
@@ -196,26 +196,28 @@ fn picks_server_messages_by_opcode() {
 
 #[test]
 fn tells_whether_close_codes_allow_resume_and_reconnect() {
-    assert!(VoiceCloseCode::VoiceServerCrashed.resume());
-    assert!(VoiceCloseCode::from(1006).resume());
-    assert!(!VoiceCloseCode::SessionNoLongerValid.resume());
-    assert!(VoiceCloseCode::SessionNoLongerValid.reconnect());
+    assert!(VoiceCloseCode::VoiceServerCrashed.can_resume());
+    assert!(VoiceCloseCode::from(1006).can_resume());
+    assert!(!VoiceCloseCode::SessionNoLongerValid.can_resume());
+    assert!(VoiceCloseCode::SessionNoLongerValid.can_reconnect());
     for code in [4014, 4021, 4022] {
-        assert!(!VoiceCloseCode::from(code).reconnect(), "{code}");
+        assert!(!VoiceCloseCode::from(code).can_reconnect(), "{code}");
     }
 }
 
 #[test]
 fn knows_opcode_directions() {
-    assert!(VoiceOpcode::Speaking.sent_by_client() && VoiceOpcode::Speaking.sent_by_server());
-    assert!(VoiceOpcode::Ready.sent_by_server() && !VoiceOpcode::Ready.sent_by_client());
-    assert!(VoiceOpcode::Identify.sent_by_client() && !VoiceOpcode::Identify.sent_by_server());
-    assert!(!VoiceOpcode::Ready.binary());
+    assert!(VoiceOpcode::Speaking.is_sent_by_client() && VoiceOpcode::Speaking.is_sent_by_server());
+    assert!(VoiceOpcode::Ready.is_sent_by_server() && !VoiceOpcode::Ready.is_sent_by_client());
+    assert!(
+        VoiceOpcode::Identify.is_sent_by_client() && !VoiceOpcode::Identify.is_sent_by_server()
+    );
+    assert!(!VoiceOpcode::Ready.is_binary());
 }
 
 #[test]
 fn knows_deprecated_encryption_modes() {
-    assert!(!EncryptionMode::AeadAes256GcmRtpsize.deprecated());
-    assert!(!EncryptionMode::AeadXChaCha20Poly1305Rtpsize.deprecated());
-    assert!(EncryptionMode::XSalsa20Poly1305.deprecated());
+    assert!(!EncryptionMode::AeadAes256GcmRtpsize.is_deprecated());
+    assert!(!EncryptionMode::AeadXChaCha20Poly1305Rtpsize.is_deprecated());
+    assert!(EncryptionMode::XSalsa20Poly1305.is_deprecated());
 }

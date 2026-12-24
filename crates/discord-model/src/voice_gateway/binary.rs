@@ -135,7 +135,7 @@ impl DaveBinaryMessage {
         };
         let seq = u16::from_be_bytes([*s0, *s1]);
         let message = Self::decode(rest)?;
-        if !message.opcode().sent_by_server() {
+        if !message.opcode().is_sent_by_server() {
             return Err(BinaryMessageError::WrongDirection(message.opcode()));
         }
         Ok((seq, message))
@@ -144,7 +144,7 @@ impl DaveBinaryMessage {
     /// クライアントが送るメッセージを読む (テスト用の偽のサーバーが使う)。
     pub fn decode_from_client(bytes: &[u8]) -> Result<Self, BinaryMessageError> {
         let message = Self::decode(bytes)?;
-        if !message.opcode().sent_by_client() {
+        if !message.opcode().is_sent_by_client() {
             return Err(BinaryMessageError::WrongDirection(message.opcode()));
         }
         Ok(message)

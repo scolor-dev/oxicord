@@ -207,7 +207,7 @@ impl Runner {
     async fn reconnect_loop(&mut self) -> Result<(), Error> {
         let mut resume = false;
         loop {
-            if self.shutdown_requested() {
+            if self.is_shutdown_requested() {
                 return Ok(());
             }
             let delay = self.backoff.next_delay();
@@ -285,7 +285,7 @@ impl Runner {
         Ok(())
     }
 
-    fn shutdown_requested(&self) -> bool {
+    fn is_shutdown_requested(&self) -> bool {
         *self.shutdown.borrow() || self.shutdown.has_changed().is_err()
     }
 
@@ -917,10 +917,10 @@ fn on_close(frame: Option<&CloseFrame>) -> Outcome {
         return Outcome::LOST;
     };
     let close = VoiceCloseCode::from(code);
-    if close.reconnect() {
+    if close.can_reconnect() {
         Outcome::Reconnect {
             code: Some(code),
-            resume: close.resume(),
+            resume: close.can_resume(),
         }
     } else {
         Outcome::Fatal(close)

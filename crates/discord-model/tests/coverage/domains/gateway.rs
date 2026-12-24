@@ -711,7 +711,7 @@ fn close_codes(_: &Sampler, table: &Table) -> Vec<String> {
             continue;
         };
         let expected = row[col] == "true";
-        if CloseCode::from(code).reconnect() != expected {
+        if CloseCode::from(code).can_reconnect() != expected {
             problems.push(format!("{code}: reconnect should be {expected}"));
         }
     }

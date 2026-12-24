@@ -75,7 +75,7 @@ impl CloseCode {
     /// 知らない値 (1006 などの WebSocket の close code を含む) は `true` にする。
     /// 4007 と 4009 は繋ぎ直せるが、Resume ではなく新しいセッションを始める。
     #[must_use]
-    pub const fn reconnect(self) -> bool {
+    pub const fn can_reconnect(self) -> bool {
         !matches!(
             self,
             Self::AuthenticationFailed
@@ -188,11 +188,11 @@ mod tests {
 
     #[test]
     fn tells_whether_close_codes_allow_reconnect() {
-        assert!(CloseCode::from(4000).reconnect());
-        assert!(CloseCode::from(4009).reconnect());
-        assert!(!CloseCode::from(4004).reconnect());
-        assert!(!CloseCode::from(4014).reconnect());
-        assert!(CloseCode::from(1006).reconnect());
+        assert!(CloseCode::from(4000).can_reconnect());
+        assert!(CloseCode::from(4009).can_reconnect());
+        assert!(!CloseCode::from(4004).can_reconnect());
+        assert!(!CloseCode::from(4014).can_reconnect());
+        assert!(CloseCode::from(1006).can_reconnect());
         assert_eq!(CloseCode::from(1006), CloseCode::Unknown(1006));
     }
 }

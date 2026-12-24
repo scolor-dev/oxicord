@@ -29,7 +29,7 @@ impl Heartbeat {
 
     /// 前回のハートビートに ACK が返ってきているか。
     /// 返ってきていないまま次を送る時刻になったら、接続は死んでいる (zombie)。
-    pub fn acked(&self) -> bool {
+    pub fn is_acked(&self) -> bool {
         self.in_flight.is_none()
     }
 
@@ -70,13 +70,13 @@ mod tests {
     async fn tracks_ack_and_latency() {
         let mut hb = Heartbeat::new(Duration::from_secs(40));
         assert!(hb.deadline() <= Instant::now() + Duration::from_secs(40));
-        assert!(hb.acked());
+        assert!(hb.is_acked());
         hb.on_sent();
-        assert!(!hb.acked());
+        assert!(!hb.is_acked());
         assert_eq!(hb.deadline(), Instant::now() + Duration::from_secs(40));
         tokio::time::advance(Duration::from_millis(120)).await;
         assert_eq!(hb.on_ack(), Some(Duration::from_millis(120)));
-        assert!(hb.acked());
+        assert!(hb.is_acked());
         // 頼んでいない ACK は数えない
         assert_eq!(hb.on_ack(), None);
     }
@@ -89,10 +89,10 @@ mod tests {
         // ACK 待ちのまま op 1 で求められて送る
         hb.on_sent();
         assert_eq!(hb.deadline(), Instant::now() + Duration::from_secs(40));
-        assert!(!hb.acked());
+        assert!(!hb.is_acked());
         tokio::time::advance(Duration::from_millis(10)).await;
         // 最初に送ったものから数える
         assert_eq!(hb.on_ack(), Some(Duration::from_millis(110)));
-        assert!(hb.acked());
+        assert!(hb.is_acked());
     }
 }

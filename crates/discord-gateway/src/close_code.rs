@@ -23,7 +23,7 @@ pub(crate) fn classify(code: u16) -> CloseAction {
         // Resume できないので、新しいセッションを始める
         CloseCode::InvalidSeq | CloseCode::SessionTimedOut => CloseAction::Reidentify,
         // 繋ぎ直しても同じ結果になる (トークン不正・シャード・バージョン・Intents)
-        _ if !code.reconnect() => CloseAction::Fatal,
+        _ if !code.can_reconnect() => CloseAction::Fatal,
         // ほか (1006 などの通信の切断を含む) は、まず Resume を試す
         _ => CloseAction::Resume,
     }
