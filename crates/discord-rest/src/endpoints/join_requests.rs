@@ -32,7 +32,7 @@ impl GetGuildJoinRequests {
     }
 }
 
-query_setters!(GetGuildJoinRequests {
+optional_setters!(GetGuildJoinRequests {
     status: JoinRequestStatus,
     limit: u32,
     before: JoinRequestId,

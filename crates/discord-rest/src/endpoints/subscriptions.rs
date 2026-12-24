@@ -32,7 +32,7 @@ impl GetSkuSubscriptions {
     }
 }
 
-query_setters!(GetSkuSubscriptions {
+optional_setters!(GetSkuSubscriptions {
     before: SubscriptionId,
     after: SubscriptionId,
     limit: u32,
@@ -74,7 +74,7 @@ impl GetSkuSubscription {
     }
 }
 
-query_setters!(GetSkuSubscription { user_id: UserId });
+optional_setters!(GetSkuSubscription { user_id: UserId });
 
 impl Request for GetSkuSubscription {
     type Response = Subscription;

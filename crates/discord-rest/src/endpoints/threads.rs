@@ -218,7 +218,7 @@ impl GetThreadMember {
     }
 }
 
-query_setters!(GetThreadMember { with_member: bool });
+optional_setters!(GetThreadMember { with_member: bool });
 
 impl Request for GetThreadMember {
     type Response = ThreadMember;
@@ -261,7 +261,7 @@ impl ListThreadMembers {
     }
 }
 
-query_setters!(ListThreadMembers {
+optional_setters!(ListThreadMembers {
     with_member: bool,
     limit: u32,
     after: UserId,
@@ -303,7 +303,7 @@ impl ListPublicArchivedThreads {
     }
 }
 
-query_setters!(ListPublicArchivedThreads {
+optional_setters!(ListPublicArchivedThreads {
     before: Timestamp,
     limit: u32,
 });
@@ -343,7 +343,7 @@ impl ListPrivateArchivedThreads {
     }
 }
 
-query_setters!(ListPrivateArchivedThreads {
+optional_setters!(ListPrivateArchivedThreads {
     before: Timestamp,
     limit: u32,
 });
@@ -383,7 +383,7 @@ impl ListMyPrivateArchivedThreads {
     }
 }
 
-query_setters!(ListMyPrivateArchivedThreads {
+optional_setters!(ListMyPrivateArchivedThreads {
     before: ChannelId,
     limit: u32,
 });
@@ -453,7 +453,7 @@ impl ThreadSearch {
     }
 }
 
-query_setters!(ThreadSearch {
+optional_setters!(ThreadSearch {
     name: String,
     slop: u32,
     min_id: ChannelId,

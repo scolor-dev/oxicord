@@ -29,7 +29,7 @@ impl GetAnswerVoters {
     }
 }
 
-query_setters!(GetAnswerVoters {
+optional_setters!(GetAnswerVoters {
     after: UserId,
     limit: u32,
 });

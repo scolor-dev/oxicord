@@ -133,7 +133,7 @@ impl ListMyGuilds {
     }
 }
 
-query_setters!(ListMyGuilds {
+optional_setters!(ListMyGuilds {
     before: GuildId,
     after: GuildId,
     limit: u32,

@@ -103,7 +103,7 @@ impl ListMessageReactionsByEmoji {
     }
 }
 
-query_setters!(ListMessageReactionsByEmoji {
+optional_setters!(ListMessageReactionsByEmoji {
     after: UserId,
     limit: u32,
     kind: ReactionType,

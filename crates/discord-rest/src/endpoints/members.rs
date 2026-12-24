@@ -27,7 +27,7 @@ impl ListGuildMembers {
     }
 }
 
-query_setters!(ListGuildMembers {
+optional_setters!(ListGuildMembers {
     limit: u32,
     after: UserId,
 });
@@ -66,7 +66,7 @@ impl SearchGuildMembers {
     }
 }
 
-query_setters!(SearchGuildMembers { limit: u32 });
+optional_setters!(SearchGuildMembers { limit: u32 });
 
 impl Request for SearchGuildMembers {
     type Response = Vec<Member>;

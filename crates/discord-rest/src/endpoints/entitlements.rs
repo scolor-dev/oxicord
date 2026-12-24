@@ -48,7 +48,7 @@ impl GetEntitlements {
     }
 }
 
-query_setters!(GetEntitlements {
+optional_setters!(GetEntitlements {
     user_id: UserId,
     sku_ids: Vec<SkuId>,
     guild_id: GuildId,
@@ -227,7 +227,7 @@ impl GetCurrentUserApplicationEntitlements {
     }
 }
 
-query_setters!(GetCurrentUserApplicationEntitlements {
+optional_setters!(GetCurrentUserApplicationEntitlements {
     sku_ids: Vec<SkuId>,
     exclude_consumed: bool,
 });

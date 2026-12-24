@@ -26,8 +26,8 @@ impl ListGuildScheduledEvents {
     }
 }
 
-query_setters!(ListGuildScheduledEvents {
-    with_user_count: bool
+optional_setters!(ListGuildScheduledEvents {
+    with_user_count: bool,
 });
 
 impl Request for ListGuildScheduledEvents {
@@ -99,8 +99,8 @@ impl GetGuildScheduledEvent {
     }
 }
 
-query_setters!(GetGuildScheduledEvent {
-    with_user_count: bool
+optional_setters!(GetGuildScheduledEvent {
+    with_user_count: bool,
 });
 
 impl Request for GetGuildScheduledEvent {
@@ -345,7 +345,7 @@ impl ListGuildScheduledEventUsers {
     }
 }
 
-query_setters!(ListGuildScheduledEventUsers {
+optional_setters!(ListGuildScheduledEventUsers {
     with_member: bool,
     limit: u32,
     before: UserId,
@@ -392,7 +392,7 @@ impl CountGuildScheduledEventUsers {
     }
 }
 
-query_setters!(CountGuildScheduledEventUsers {
+optional_setters!(CountGuildScheduledEventUsers {
     guild_scheduled_event_exception_ids: Vec<ScheduledEventExceptionId>,
 });
 
@@ -449,7 +449,7 @@ impl ListGuildScheduledEventExceptionUsers {
     }
 }
 
-query_setters!(ListGuildScheduledEventExceptionUsers {
+optional_setters!(ListGuildScheduledEventExceptionUsers {
     with_member: bool,
     limit: u32,
     before: UserId,

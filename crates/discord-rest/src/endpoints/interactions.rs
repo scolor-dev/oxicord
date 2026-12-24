@@ -48,8 +48,8 @@ impl CreateInteractionResponse {
     }
 }
 
-query_setters!(CreateInteractionResponse {
-    with_response: bool
+optional_setters!(CreateInteractionResponse {
+    with_response: bool,
 });
 
 impl Request for CreateInteractionResponse {

@@ -24,8 +24,8 @@ impl ListApplicationCommands {
     }
 }
 
-query_setters!(ListApplicationCommands {
-    with_localizations: bool
+optional_setters!(ListApplicationCommands {
+    with_localizations: bool,
 });
 
 impl Request for ListApplicationCommands {
@@ -222,8 +222,8 @@ impl ListGuildApplicationCommands {
     }
 }
 
-query_setters!(ListGuildApplicationCommands {
-    with_localizations: bool
+optional_setters!(ListGuildApplicationCommands {
+    with_localizations: bool,
 });
 
 impl Request for ListGuildApplicationCommands {

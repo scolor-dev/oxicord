@@ -100,7 +100,7 @@ impl GetGuildWidgetPng {
     }
 }
 
-query_setters!(GetGuildWidgetPng { style: WidgetStyle });
+optional_setters!(GetGuildWidgetPng { style: WidgetStyle });
 
 impl Request for GetGuildWidgetPng {
     type Response = RawResponse;

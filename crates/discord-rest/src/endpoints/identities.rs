@@ -155,7 +155,7 @@ impl GetApplicationIdentitiesByExternalId {
     }
 }
 
-query_setters!(GetApplicationIdentitiesByExternalId {
+optional_setters!(GetApplicationIdentitiesByExternalId {
     provider_id: String,
 });
 
@@ -186,8 +186,8 @@ pub struct DeleteApplicationIdentity {
     pub application_id: ApplicationId,
     pub provider_type: String,
     pub provider_issued_user_id: String,
-    /// 本文 (任意)。項目がなければ本文を送らない。
-    pub body: model::DeleteApplicationIdentity,
+    /// 同じ種類の提供元を見分ける ID (本文の `provider_id`。None なら本文を送らない)。
+    pub provider_id: Option<String>,
 }
 
 impl DeleteApplicationIdentity {
@@ -202,17 +202,14 @@ impl DeleteApplicationIdentity {
             application_id,
             provider_type: provider_type.into(),
             provider_issued_user_id: provider_issued_user_id.into(),
-            body: model::DeleteApplicationIdentity::default(),
+            provider_id: None,
         }
     }
-
-    /// 同じ種類の提供元を見分ける ID (本文の `provider_id`)。
-    #[must_use]
-    pub fn provider_id(mut self, provider_id: impl Into<String>) -> Self {
-        self.body.provider_id = Some(provider_id.into());
-        self
-    }
 }
+
+optional_setters!(DeleteApplicationIdentity {
+    provider_id: String,
+});
 
 impl Request for DeleteApplicationIdentity {
     type Response = ();
@@ -228,9 +225,11 @@ impl Request for DeleteApplicationIdentity {
     }
 
     fn body(&self) -> Result<Body, serde_json::Error> {
-        if self.body == model::DeleteApplicationIdentity::default() {
+        if self.provider_id.is_none() {
             return Ok(Body::Empty);
         }
-        Body::json(&self.body)
+        let mut body = model::DeleteApplicationIdentity::default();
+        body.provider_id.clone_from(&self.provider_id);
+        Body::json(&body)
     }
 }

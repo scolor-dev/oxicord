@@ -282,7 +282,7 @@ impl GetLobbyMessages {
     }
 }
 
-query_setters!(GetLobbyMessages { limit: u32 });
+optional_setters!(GetLobbyMessages { limit: u32 });
 
 impl Request for GetLobbyMessages {
     type Response = Vec<LobbyMessage>;

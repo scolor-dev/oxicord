@@ -326,7 +326,7 @@ impl ExecuteWebhook {
     }
 }
 
-query_setters!(ExecuteWebhook {
+optional_setters!(ExecuteWebhook {
     wait: bool,
     thread_id: ChannelId,
     with_components: bool,
@@ -386,7 +386,7 @@ impl ExecuteSlackCompatibleWebhook {
     }
 }
 
-query_setters!(ExecuteSlackCompatibleWebhook {
+optional_setters!(ExecuteSlackCompatibleWebhook {
     wait: bool,
     thread_id: ChannelId,
 });
@@ -442,7 +442,7 @@ impl ExecuteGithubCompatibleWebhook {
     }
 }
 
-query_setters!(ExecuteGithubCompatibleWebhook {
+optional_setters!(ExecuteGithubCompatibleWebhook {
     wait: bool,
     thread_id: ChannelId,
 });
@@ -492,7 +492,7 @@ impl GetOriginalWebhookMessage {
     }
 }
 
-query_setters!(GetOriginalWebhookMessage {
+optional_setters!(GetOriginalWebhookMessage {
     thread_id: ChannelId,
 });
 
@@ -551,7 +551,7 @@ impl UpdateOriginalWebhookMessage {
     }
 }
 
-query_setters!(UpdateOriginalWebhookMessage {
+optional_setters!(UpdateOriginalWebhookMessage {
     thread_id: ChannelId,
     with_components: bool,
 });
@@ -601,7 +601,7 @@ impl DeleteOriginalWebhookMessage {
     }
 }
 
-query_setters!(DeleteOriginalWebhookMessage {
+optional_setters!(DeleteOriginalWebhookMessage {
     thread_id: ChannelId,
 });
 
@@ -647,7 +647,7 @@ impl GetWebhookMessage {
     }
 }
 
-query_setters!(GetWebhookMessage {
+optional_setters!(GetWebhookMessage {
     thread_id: ChannelId,
 });
 
@@ -714,7 +714,7 @@ impl UpdateWebhookMessage {
     }
 }
 
-query_setters!(UpdateWebhookMessage {
+optional_setters!(UpdateWebhookMessage {
     thread_id: ChannelId,
     with_components: bool,
 });
@@ -767,7 +767,7 @@ impl DeleteWebhookMessage {
     }
 }
 
-query_setters!(DeleteWebhookMessage {
+optional_setters!(DeleteWebhookMessage {
     thread_id: ChannelId,
 });
 

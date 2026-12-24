@@ -36,7 +36,7 @@ impl ListMessages {
     }
 }
 
-query_setters!(ListMessages {
+optional_setters!(ListMessages {
     around: MessageId,
     before: MessageId,
     after: MessageId,
@@ -295,7 +295,7 @@ impl ListPins {
     }
 }
 
-query_setters!(ListPins {
+optional_setters!(ListPins {
     before: Timestamp,
     limit: u32,
 });
@@ -561,7 +561,7 @@ impl GuildSearch {
     }
 }
 
-query_setters!(GuildSearch {
+optional_setters!(GuildSearch {
     sort_by: SortingMode,
     sort_order: SortingOrder,
     content: String,

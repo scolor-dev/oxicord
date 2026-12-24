@@ -36,7 +36,7 @@ impl ListGuildAuditLogEntries {
     }
 }
 
-query_setters!(ListGuildAuditLogEntries {
+optional_setters!(ListGuildAuditLogEntries {
     user_id: UserId,
     target_id: GenericId,
     action_type: AuditLogEvent,

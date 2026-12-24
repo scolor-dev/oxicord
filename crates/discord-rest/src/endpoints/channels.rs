@@ -213,7 +213,7 @@ impl GetChannelMemberPermissions {
     }
 }
 
-query_setters!(GetChannelMemberPermissions { implicit: bool });
+optional_setters!(GetChannelMemberPermissions { implicit: bool });
 
 impl Request for GetChannelMemberPermissions {
     type Response = ComputedPermissions;
@@ -251,7 +251,7 @@ impl GetChannelRolePermissions {
     }
 }
 
-query_setters!(GetChannelRolePermissions { implicit: bool });
+optional_setters!(GetChannelRolePermissions { implicit: bool });
 
 impl Request for GetChannelRolePermissions {
     type Response = ComputedPermissions;

@@ -23,7 +23,7 @@ impl GetGuild {
     }
 }
 
-query_setters!(GetGuild { with_counts: bool });
+optional_setters!(GetGuild { with_counts: bool });
 
 impl Request for GetGuild {
     type Response = Guild;

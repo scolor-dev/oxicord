@@ -25,7 +25,7 @@ impl PreviewPruneGuild {
     }
 }
 
-query_setters!(PreviewPruneGuild {
+optional_setters!(PreviewPruneGuild {
     days: u8,
     include_roles: Vec<RoleId>,
 });

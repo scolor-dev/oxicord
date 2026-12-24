@@ -29,7 +29,7 @@ impl ListGuildBans {
     }
 }
 
-query_setters!(ListGuildBans {
+optional_setters!(ListGuildBans {
     limit: u32,
     before: UserId,
     after: UserId,

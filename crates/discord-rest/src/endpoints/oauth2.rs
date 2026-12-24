@@ -260,7 +260,7 @@ impl RevokeOauth2Token {
     }
 }
 
-query_setters!(RevokeOauth2Token {
+optional_setters!(RevokeOauth2Token {
     token_type_hint: TokenTypeHint,
 });
 

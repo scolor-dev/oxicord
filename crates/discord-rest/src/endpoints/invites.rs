@@ -131,7 +131,7 @@ impl InviteResolve {
     }
 }
 
-query_setters!(InviteResolve {
+optional_setters!(InviteResolve {
     with_counts: bool,
     guild_scheduled_event_id: ScheduledEventId,
     target_channel_id: ChannelId,
