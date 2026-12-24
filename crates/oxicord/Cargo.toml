@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "A Discord bot library: one handle for the Gateway, REST and voice, with sharding and voice join handled for you"
+readme = "../../README.md"
 keywords = ["discord", "bot", "gateway", "rest", "voice"]
 categories = ["api-bindings", "asynchronous"]
 

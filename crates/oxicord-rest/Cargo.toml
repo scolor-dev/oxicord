@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Discord REST API client for oxicord: every OpenAPI operation, rate limits and OAuth2"
+readme = "../../README.md"
 keywords = ["discord", "bot", "rest", "http", "oauth2"]
 categories = ["api-bindings", "asynchronous", "web-programming::http-client"]
 

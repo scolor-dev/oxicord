@@ -1,0 +1,113 @@
+# oxicord
+
+[English](README.md)
+
+Rust のための、手で書いた Discord bot ライブラリ。
+
+- **Gateway**: 通信の圧縮 (zlib-stream と zstd-stream)、JSON と ETF、Resume と再接続の自動化、
+  シャーディング (数の指定か Discord の推奨の数。Identify は `max_concurrency` に合わせて間隔を空ける)。
+- **REST**: Discord の OpenAPI 仕様にあるすべての操作と、ドキュメントにだけあるエンドポイント。
+  bucket ごととグローバルのレート制限を守る。
+- **Voice**: Voice Gateway、UDP の RTP、通信の暗号化 (transport encryption)、DAVE の E2EE。
+- **OAuth2**: PKCE 付きの認可の URL、code の交換、リフレッシュ、client credentials、無効化。
+- **HTTP の interaction と Webhook Events**: Ed25519 の署名の確かめ、型の付いた本文、
+  小さな HTTP サーバー (使うかどうかは選べる)。
+
+型は、Discord の公式の OpenAPI 仕様とドキュメントにテストで突き合わせている
+([`spec/`](spec/README.md) を参照)。
+
+## crate
+
+| crate | 役目 |
+|---|---|
+| [`oxicord`](crates/oxicord) | 窓口。トークンと intents から bot を起動し、シャードを動かし、型の付いたイベントを渡し、REST と VC への参加を使えるようにする。まずはこれを使う。 |
+| [`oxicord-model`](crates/oxicord-model) | Discord API の型だけ: REST、Gateway、Voice Gateway、interaction、Webhook Events。 |
+| [`oxicord-gateway`](crates/oxicord-gateway) | メインの Gateway (WebSocket): 接続、ハートビート、Resume、圧縮、ETF、シャーディング。 |
+| [`oxicord-rest`](crates/oxicord-rest) | REST API (HTTP) と OAuth2。 |
+| [`oxicord-voice`](crates/oxicord-voice) | VC の接続: Opus の音声の送受信と DAVE の E2EE。 |
+| [`oxicord-webhook-server`](crates/oxicord-webhook-server) | Discord から HTTP で届くものの受け口: interaction (Interactions Endpoint URL) と Webhook Events。 |
+
+`oxicord` は `oxicord-model` を `oxicord::model` として、REST のエンドポイントを
+`oxicord::endpoints` として出している。`oxicord-webhook-server` は窓口に入っていないので、
+Gateway ではなく HTTP で interaction を受け取るときは、直接依存に加える。
+
+## feature
+
+| crate | feature | 既定 | 説明 |
+|---|---|---|---|
+| `oxicord-gateway` | `zlib-stream` | 入る | zlib-stream の通信の圧縮 (純 Rust。`flate2`)。 |
+| `oxicord-gateway` | `zstd-stream` | 入る | zstd-stream の通信の圧縮 (`libzstd` をビルドする)。 |
+| `oxicord-gateway` | `etf` | 入る | Gateway のペイロードを ETF にする (依存は増えない)。 |
+| `oxicord-webhook-server` | `server` | 入る | 小さな HTTP サーバー (hyper) を tokio のタスクとして動かす。外すと、署名の確かめと型付けを axum などほかのサーバーに組みこめる。 |
+
+窓口の `oxicord` を使うときは、`oxicord-gateway` の既定の feature は常に入る。
+
+テスト用に、`oxicord-gateway` と `oxicord-voice` には、本物の Discord の代わりに localhost で動く
+模擬サーバーがある (`testing` feature。既定では入らない)。
+
+ビルドには C コンパイラが要る (TLS が `aws-lc-rs` を使い、`zstd-stream` が `libzstd` をビルドするため)。
+
+## 例
+
+英語の [README](README.md#example) と同じ。`Cargo.toml` には `oxicord = "0.1"` と、
+`tokio` (`macros` と `rt-multi-thread`) を加える。
+
+```rust
+use oxicord::endpoints::CreateMessage;
+use oxicord::model;
+use oxicord::{DispatchEvent, Event, Intents};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let token = std::env::var("DISCORD_TOKEN")?;
+    let oxicord::Bot { discord, mut events, task } = oxicord::builder(token)
+        .intents(Intents::GUILDS | Intents::GUILD_MESSAGES | Intents::MESSAGE_CONTENT)
+        .start()
+        .await?;
+
+    while let Some(event) = events.recv().await {
+        match event {
+            Event::Ready(ready) => println!("logged in as {}", ready.user.username),
+            Event::Dispatch(DispatchEvent::MessageCreate(message)) if message.content == "!ping" => {
+                let reply = model::CreateMessage {
+                    content: Some("pong".into()),
+                    ..model::CreateMessage::default()
+                };
+                discord.rest().send(&CreateMessage::new(message.channel_id, reply)).await?;
+            }
+            _ => {}
+        }
+    }
+    task.await??;
+    Ok(())
+}
+```
+
+ほかの例は各 crate の `examples/` にある (例: `DISCORD_TOKEN=... cargo run -p oxicord --example connect`)。
+
+## 状態
+
+版は 0.1。上に挙げた範囲はすべて扱うが、1.0 までは minor の版の間で API が変わることがある。
+
+## 対応する Rust の版 (MSRV)
+
+Rust 1.90 (edition 2024)。1.0 までは、これを上げることを破壊的な変更とはみなさない。
+
+## 注意
+
+oxicord は非公式のライブラリで、Discord Inc. とは関係がなく、Discord Inc. が認めたり支援したり
+しているものではない。「Discord」は Discord Inc. の商標。
+
+## ライセンス
+
+次のどちらかを選べる。
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+明示しない限り、この作品に含めるために意図して提出された貢献は、Apache-2.0 のライセンスの
+定義に従い、追加の条件なしに上の 2 つのライセンスで提供されるものとする。
+
+[`spec/`](spec/README.md) のファイルは、テストのために手を加えずに置いている Discord の仕様と
+ドキュメントで、それぞれのライセンス (MIT、CC BY-SA 4.0、CC BY-NC-SA 4.0) に従う。
+どの crate のパッケージにも入らない。詳しくは [`spec/README.md`](spec/README.md) を参照。
