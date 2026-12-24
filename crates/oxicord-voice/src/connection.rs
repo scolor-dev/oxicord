@@ -1,15 +1,15 @@
-//! Voice Gateway (WebSocket) と UDP をまとめて動かすタスク。
+//! The task that runs the Voice Gateway (WebSocket) and UDP together.
 //!
 //! ```text
-//! Connect ─▶ Hello(op8) ─▶ ハートビート開始 ─▶ Identify(op0) ─▶ Ready(op2)
-//!   ─▶ UDP・IP Discovery ─▶ Select Protocol(op1) ─▶ Session Description(op4) ─▶ 送受信
+//! Connect ─▶ Hello(op8) ─▶ start heartbeats ─▶ Identify(op0) ─▶ Ready(op2)
+//!   ─▶ UDP, IP Discovery ─▶ Select Protocol(op1) ─▶ Session Description(op4) ─▶ send/receive
 //!
-//! 切れたら: Resume(op7) ─▶ Resumed(op9) (UDP と鍵はそのまま使う)
+//! On disconnect: Resume(op7) ─▶ Resumed(op9) (the UDP socket and keys are reused)
 //! ```
 //!
-//! 切れたら close code に応じて Resume か Identify からやり直す。繋ぎ直さない close code
-//! (蹴られた、通話が終わったなど) ならタスクを終える。
-//! E2EE (DAVE) のメッセージ (op 21-31) は [`Dave`] に渡し、返事を送る。
+//! On disconnect, it starts over with Resume or from Identify depending on the close code. On close
+//! codes that are not reconnected (kicked, call ended, etc.) the task ends.
+//! E2EE (DAVE) messages (op 21-31) are passed to [`Dave`], and its replies are sent.
 
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -48,47 +48,49 @@ type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 type Sink = SplitSink<Ws, WsMessage>;
 type Stream = SplitStream<Ws>;
 
-/// こちらから閉じるときの close code (ふつうの終わり)。
+/// The close code used when closing from this side (a normal closure).
 const CLOSE_NORMAL: u16 = 1000;
 
-/// close frame を送るのを待つ時間。すでに切れていたり詰まっていたりすることもあるので、
-/// 長くは待たない。
+/// How long to wait to send the close frame. The connection may already be dropped or stuck, so
+/// it does not wait long.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// 再接続の待ち時間を倍にしていく回数の上限 (単位 × 2^16)。上限 (`backoff_max`) に
-/// 届いたあとも試行の回数は増え続けるので、シフトで桁あふれしないよう止める。
+/// The maximum number of times the reconnect delay is doubled (unit × 2^16). The attempt count
+/// keeps growing even after reaching the maximum (`backoff_max`), so it stops here to keep the
+/// shift from overflowing.
 const MAX_BACKOFF_SHIFT: u32 = 16;
 
-/// サーバーが言ってきたハートビートの間隔の下限。これより短い (0 より大きい) 値は、
-/// ACK を待たずに次を送って空回りしないよう、ここまで延ばす (ふつうは十数秒)。
+/// The minimum heartbeat interval accepted from the server. Shorter (but greater than 0) values
+/// are raised to this, so heartbeats do not spin by sending the next one without waiting for the
+/// ACK (it is usually a dozen or so seconds).
 const MIN_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(1);
 
-/// サーバーが言ってきたハートビートの間隔として受け入れる上限。これより長いものは
-/// おかしな値として扱う (ふつうは十数秒)。
+/// The maximum heartbeat interval accepted from the server. Longer values are treated as
+/// invalid (it is usually a dozen or so seconds).
 const MAX_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
-/// 1 回の接続がどう終わったか。
+/// How a single connection ended.
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {
-    /// 終了指示を受けた、ハンドルがすべて drop された。
+    /// A shutdown was requested, or every handle was dropped.
     Shutdown,
-    /// 繋ぎ直す。
+    /// Reconnect.
     Reconnect { code: Option<u16>, resume: bool },
-    /// 繋ぎ直さない close code で閉じられた。
+    /// Closed with a close code that is not reconnected.
     Fatal(VoiceCloseCode),
-    /// 音声サーバーが変わった。新しいサーバーに Identify から繋ぐ。
+    /// The voice server changed. Connect to the new server from Identify.
     ServerChanged,
 }
 
 impl Outcome {
-    /// 通信が途切れた (close code なし)。Resume を試みる。
+    /// The connection was lost (no close code). Tries Resume.
     const LOST: Self = Self::Reconnect {
         code: None,
         resume: true,
     };
 }
 
-/// 受信ループで待っていたもののうち、先に来たもの。
+/// Whichever of the things the receive loop was waiting on came first.
 enum Wake {
     Shutdown,
     Message(Option<Result<WsMessage, tungstenite::Error>>),
@@ -100,7 +102,7 @@ enum Wake {
     Tick(u32),
 }
 
-/// Session Description を受け取ってからの、音声の送受信の状態。Resume しても使い続ける。
+/// The audio send/receive state from Session Description on. Kept across Resume.
 struct Media {
     socket: UdpSocket,
     cipher: Cipher,
@@ -108,20 +110,20 @@ struct Media {
     ssrc: u32,
 }
 
-/// Ready を受け取り、Session Description を待っているあいだの UDP。
+/// The UDP socket while Ready has been received and Session Description is awaited.
 struct PendingUdp {
     socket: UdpSocket,
     ssrc: u32,
 }
 
-/// ハートビートの状態。
+/// The heartbeat state.
 struct Heartbeat {
     interval: Duration,
     next: Instant,
     awaiting_ack: bool,
 }
 
-/// 受け取った JSON のメッセージの封筒。
+/// The envelope of a received JSON message.
 #[derive(Deserialize)]
 struct Envelope {
     op: u8,
@@ -141,27 +143,29 @@ pub(crate) struct Runner {
     commands_open: bool,
     shutdown: watch::Receiver<bool>,
 
-    // セッション (Identify からやり直すと捨てる)
+    // Session (discarded when starting over from Identify)
     seq_ack: Option<u16>,
     media: Option<Media>,
     pending_udp: Option<PendingUdp>,
     dave: Dave,
-    /// 最後に知らせた DAVE のバージョンとプライバシーコード。
+    /// The DAVE version and privacy code last reported.
     dave_reported: (u16, Option<String>),
     ssrc_users: HashMap<u32, UserId>,
     connected: HashSet<UserId>,
     filter: SequenceFilter,
 
-    // 送信
+    // Sending
     speaking: bool,
     pending_frame: Option<Vec<u8>>,
     silence_left: usize,
     pacer: Pacer,
 
-    /// 続けて接続に失敗した回数 (Session Description / Resumed まで進めば 0 に戻す)。
+    /// How many times in a row connecting failed (reset to 0 once Session Description / Resumed
+    /// is reached).
     failures: u32,
     backoff: Backoff,
-    /// セッションが変わった (`update_session`)。次の接続は Resume せず Identify からやり直す。
+    /// The session changed (`update_session`). The next connection does not Resume but starts over
+    /// from Identify.
     session_changed: bool,
 }
 
@@ -206,7 +210,7 @@ impl Runner {
         let result = self.reconnect_loop().await;
         match &result {
             Ok(()) => tracing::info!("voice connection shut down"),
-            // 蹴られた・通話が終わったなどはふつうのこと。続けて失敗したのは異常
+            // Being kicked, the call ending and so on are normal. Failing repeatedly is abnormal
             Err(e @ Error::Closed(_)) => tracing::info!(
                 error = e as &dyn std::error::Error,
                 "voice connection stopped"
@@ -219,7 +223,8 @@ impl Runner {
         result
     }
 
-    /// 終了するか、回復できない切断か、続けての失敗が上限を超えるまで繋ぎ直し続ける。
+    /// Keeps reconnecting until shutdown, an unrecoverable disconnect, or consecutive failures
+    /// exceeding the limit.
     async fn reconnect_loop(&mut self) -> Result<(), Error> {
         let mut resume = false;
         loop {
@@ -236,7 +241,7 @@ impl Runner {
             if self.server.is_none() && !self.wait_for_server().await {
                 return Ok(());
             }
-            // 待っているあいだにセッションが変わっていたら、Resume はしない
+            // If the session changed while waiting, do not Resume
             if !resume || self.session_changed {
                 resume = false;
                 self.reset_session();
@@ -246,8 +251,9 @@ impl Runner {
             if established_at.is_some() {
                 self.failures = 0;
             }
-            // しばらく続いた接続のあとだけ待ち時間を戻す。Session Description / Resumed の
-            // 直後に切られるのを繰り返すときに、間を空けずに繋ぎ続けないため
+            // Reset the delay only after a connection that lasted a while, so that connections
+            // closed right after Session Description / Resumed are not retried over and over
+            // without a pause
             if established_at.is_some_and(|at| at.elapsed() >= self.config.timings.stable_after) {
                 self.backoff.reset();
             }
@@ -286,7 +292,8 @@ impl Runner {
         }
     }
 
-    /// 次の接続で Resume できるか (UDP と鍵があり、セッションが変わっていない)。
+    /// Returns whether the next connection can Resume (the UDP socket and keys exist and the
+    /// session has not changed).
     fn can_resume(&self) -> bool {
         self.media.is_some() && !self.session_changed
     }
@@ -306,12 +313,12 @@ impl Runner {
         *self.shutdown.borrow() || self.shutdown.has_changed().is_err()
     }
 
-    /// 終了指示が来るか、ハンドルがすべて drop されるまで待つ。
+    /// Waits until a shutdown is requested or every handle is dropped.
     async fn shutdown_signal(mut rx: watch::Receiver<bool>) {
         let _ = rx.wait_for(|&requested| requested).await;
     }
 
-    /// 待つ。終了指示が先に来たら `false`。
+    /// Sleeps. Returns `false` if a shutdown is requested first.
     async fn sleep_or_shutdown(&self, delay: Duration) -> bool {
         tokio::select! {
             () = sleep(delay) => true,
@@ -319,7 +326,7 @@ impl Runner {
         }
     }
 
-    /// 音声サーバーが決まるまで待つ。終了指示が先に来たら `false`。
+    /// Waits until the voice server is known. Returns `false` if a shutdown is requested first.
     async fn wait_for_server(&mut self) -> bool {
         loop {
             let command = tokio::select! {
@@ -338,7 +345,7 @@ impl Runner {
         }
     }
 
-    /// Identify からやり直すときに、前のセッションの状態を捨てる。
+    /// Discards the previous session's state when starting over from Identify.
     fn reset_session(&mut self) {
         self.seq_ack = None;
         self.media = None;
@@ -349,19 +356,20 @@ impl Runner {
         self.connected.clear();
         self.filter = SequenceFilter::new();
         self.speaking = false;
-        // 送りかけのフレームも捨てる。残すと、話していない (tick が来ない) のにフレームを
-        // 持ったままになり、次のフレームを取らなくなって送信が止まる
+        // Also discard the frame about to be sent. Keeping it would leave a frame held while not
+        // speaking (no ticks come), so no next frame is taken and sending stops
         self.pending_frame = None;
         self.silence_left = 0;
         self.session_changed = false;
     }
 
-    /// 送る音声のキューから次のフレームを取ってよいか。話している間は tick で取る。
+    /// Returns whether the next frame may be taken from the outgoing audio queue. While speaking,
+    /// frames are taken on ticks.
     fn can_take_frame(&self, established: bool) -> bool {
         established && self.frames_open && !self.speaking && self.pending_frame.is_none()
     }
 
-    /// ハンドルからの指示。繋ぎ直す必要があれば `true`。
+    /// A command from a handle. Returns `true` if a reconnection is needed.
     fn on_command(&mut self, command: Command) -> bool {
         match command {
             Command::Server(server) => {
@@ -512,7 +520,7 @@ impl Runner {
         }
     }
 
-    /// WebSocket のメッセージを処理する。接続を終えるなら `Some(終わり方)`。
+    /// Handles a WebSocket message. Returns `Some(outcome)` to end the connection.
     async fn on_message(
         &mut self,
         sink: &mut Sink,
@@ -532,7 +540,8 @@ impl Runner {
                         return Ok(None);
                     }
                 };
-                // seq は 16 ビット (DAVE のバイナリのメッセージと同じ)。入らない値は使わない
+                // seq is 16 bits (the same as DAVE binary messages). Values that do not fit are not
+                // used
                 match envelope.seq.map(u16::try_from) {
                     Some(Ok(seq)) => self.seq_ack = Some(seq),
                     Some(Err(_)) => {
@@ -616,7 +625,8 @@ impl Runner {
             }
             VoiceServerMessage::HeartbeatAck(_) => heartbeat.awaiting_ack = false,
             VoiceServerMessage::Hello(h) => {
-                // 接続の途中で届いたら、間隔だけ合わせる。おかしな値なら今の間隔のまま続ける
+                // If it arrives mid-connection, only adjust the interval. On an invalid value, keep
+                // the current interval
                 match heartbeat_interval(h.heartbeat_interval) {
                     Ok(interval) => heartbeat.interval = interval,
                     Err(e) => tracing::warn!(
@@ -682,7 +692,7 @@ impl Runner {
         Ok(())
     }
 
-    /// Ready: UDP を開いて IP Discovery をし、Select Protocol を送る。
+    /// Ready: opens the UDP socket, runs IP Discovery and sends Select Protocol.
     async fn on_ready(
         &mut self,
         sink: &mut Sink,
@@ -741,7 +751,7 @@ impl Runner {
         Ok(())
     }
 
-    /// DAVE のグループに入っていてよい人 (チャンネルにいる人と自分)。
+    /// The users allowed in the DAVE group (those in the channel and the bot itself).
     fn recognized_user_ids(&self) -> Vec<u64> {
         self.connected
             .iter()
@@ -750,7 +760,7 @@ impl Runner {
             .collect()
     }
 
-    /// DAVE のバージョンかプライバシーコードが変わっていたら知らせる。
+    /// Reports the DAVE version or privacy code if either has changed.
     fn report_dave(&mut self) {
         let now = (self.dave.protocol_version(), self.dave.privacy_code());
         if now != self.dave_reported {
@@ -781,7 +791,7 @@ impl Runner {
         Ok(())
     }
 
-    /// UDP で届いたパケット。
+    /// A packet received over UDP.
     fn on_udp(&mut self, packet: &[u8]) {
         let Some(media) = &self.media else {
             return;
@@ -808,7 +818,7 @@ impl Runner {
                 };
                 frame
             }
-            // 誰の音声か分からないと DAVE の鍵を選べない
+            // Without knowing whose audio it is, the DAVE key cannot be chosen
             None if self.dave.protocol_version() != 0 => return,
             None => audio.frame,
         };
@@ -821,7 +831,7 @@ impl Runner {
         }));
     }
 
-    /// 話し始める: Speaking を送り、最初のフレームをすぐ送る。
+    /// Starts speaking: sends Speaking and sends the first frame right away.
     async fn start_speaking(
         &mut self,
         sink: &mut Sink,
@@ -840,7 +850,7 @@ impl Runner {
         Ok(())
     }
 
-    /// 20 ms ごと: 次のフレームを送る。なければ無音を送り、5 つ送ったら止める。
+    /// Every 20 ms: sends the next frame. Without one, sends silence, and stops after five.
     async fn on_tick(&mut self, sink: &mut Sink, skipped: u32) -> Result<(), ConnectionError> {
         if skipped > 0
             && let Some(media) = &mut self.media
@@ -912,7 +922,7 @@ impl Runner {
     }
 }
 
-/// `{ "op": .., "d": .. }` にする。
+/// Wraps it as `{ "op": .., "d": .. }`.
 pub(crate) fn encode<T: serde::Serialize>(
     op: VoiceOpcode,
     payload: &T,
@@ -920,7 +930,7 @@ pub(crate) fn encode<T: serde::Serialize>(
     serde_json::to_string(&serde_json::json!({ "op": op.value(), "d": payload }))
 }
 
-/// Hello を待つ。先に閉じられたら `Err(終わり方)`。
+/// Waits for Hello. Returns `Err(outcome)` if closed first.
 async fn read_hello(stream: &mut Stream) -> Result<Result<VoiceHello, Outcome>, ConnectionError> {
     loop {
         match stream.next().await {
@@ -939,7 +949,7 @@ async fn read_hello(stream: &mut Stream) -> Result<Result<VoiceHello, Outcome>, 
     }
 }
 
-/// 閉じられたときの close code で、どう繋ぎ直すか決める。
+/// Decides how to reconnect from the close code of a closure.
 fn on_close(frame: Option<&CloseFrame>) -> Outcome {
     let Some(code) = frame.map(|f| u16::from(f.code)) else {
         return Outcome::LOST;
@@ -955,7 +965,7 @@ fn on_close(frame: Option<&CloseFrame>) -> Outcome {
     }
 }
 
-/// close frame を送る。失敗は無視し、待つのも [`CLOSE_TIMEOUT`] まで。
+/// Sends a close frame. Failures are ignored, and it waits at most [`CLOSE_TIMEOUT`].
 async fn close(sink: &mut Sink, code: u16) {
     let frame = CloseFrame {
         code: CloseCode::from(code),
@@ -967,8 +977,9 @@ async fn close(sink: &mut Sink, code: u16) {
     }
 }
 
-/// Hello の `heartbeat_interval` (ミリ秒) を間隔にする。0 以下・NaN・大きすぎる値はエラー。
-/// 0 より大きく [`MIN_HEARTBEAT_INTERVAL`] より短い値は、下限まで延ばす。
+/// Turns Hello's `heartbeat_interval` (milliseconds) into an interval. Values of 0 or less, NaN
+/// and values that are too large are errors. Values greater than 0 but shorter than
+/// [`MIN_HEARTBEAT_INTERVAL`] are raised to the minimum.
 fn heartbeat_interval(millis: f64) -> Result<Duration, ConnectionError> {
     if millis.is_nan() || millis <= 0.0 {
         return Err(ConnectionError::Protocol("invalid heartbeat interval"));
@@ -981,7 +992,7 @@ fn heartbeat_interval(millis: f64) -> Result<Duration, ConnectionError> {
     }
 }
 
-/// UDP がまだなければ、ずっと待つ。
+/// Waits forever if there is no UDP socket yet.
 async fn recv_udp(socket: Option<&UdpSocket>, buf: &mut [u8]) -> std::io::Result<usize> {
     match socket {
         Some(s) => s.recv(buf).await,
@@ -995,8 +1006,8 @@ fn now_millis() -> u64 {
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
-/// 再接続の待ち時間。0 → 1 → 2 → 4 … 単位 × 2^n、上限あり。
-/// Session Description / Resumed のあとしばらく続いた接続が切れたときにリセット。
+/// The reconnect delay. 0 -> 1 -> 2 -> 4 ... unit × 2^n, with a maximum.
+/// Reset when a connection that lasted a while after Session Description / Resumed drops.
 #[derive(Debug)]
 struct Backoff {
     unit: Duration,
@@ -1053,8 +1064,8 @@ mod tests {
         Runner::new(config, events, frames, commands, shutdown)
     }
 
-    /// ほかの crate (reqwest など) に頼らず、TLS の暗号の実装が選ばれている。
-    /// 選ばれていないと、接続しようとした時点で panic する。
+    /// A TLS crypto provider is selected without relying on other crates (such as reqwest).
+    /// Without one, connecting panics at the point of connecting.
     #[test]
     #[expect(
         deprecated,
@@ -1101,12 +1112,12 @@ mod tests {
         }
     }
 
-    /// 最初の tick の前に Identify からやり直すことになっても、送りかけのフレームが残って
-    /// 送信が止まったままにならない。
+    /// Even when starting over from Identify before the first tick, no half-sent frame is left
+    /// behind to keep sending stopped.
     #[test]
     fn takes_frames_again_after_a_session_reset() {
         let mut r = runner();
-        // start_speaking の直後 (最初の tick の前) の状態
+        // The state right after start_speaking (before the first tick)
         r.speaking = true;
         r.pending_frame = Some(vec![1]);
         r.silence_left = SILENCE_FRAMES_BEFORE_STOP;

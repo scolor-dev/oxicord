@@ -1,27 +1,28 @@
-//! E2EE (DAVE プロトコル) の鍵の管理と、音声のフレームの暗号化・復号。
+//! E2EE (the DAVE protocol) key management and encryption and decryption of audio frames.
 //!
-//! MLS のグループと、フレームの暗号化そのものは davey crate の [`DaveSession`] がする。
-//! ここでは Voice Gateway から届いた DAVE のメッセージ (op 21-30) を `DaveSession` に渡し、
-//! 返事として送るもの ([`DaveReply`]) を返す。通信 (WebSocket) は持たない。
+//! The MLS group and the frame encryption itself are handled by the davey crate's [`DaveSession`].
+//! This module passes the DAVE messages (op 21-30) from the Voice Gateway to `DaveSession` and
+//! returns what to send in reply ([`DaveReply`]). It does not own the connection (WebSocket).
 //!
-//! 流れ (公式ドキュメントの voice-connections.mdx と whitepaper から):
-//! - Session Description (op 4) / Prepare Epoch (op 24, `epoch` が 1) で、`DaveSession` を
-//!   作り直してキーパッケージ (op 26) を送る。
-//! - 外部送信者 (op 25) を受け取ったら設定する (グループの作成に要る)。
-//! - 提案 (op 27) を処理して、コミット (とウェルカム) を送る (op 28)。
-//! - 選ばれたコミット (op 29) かウェルカム (op 30) を処理して、切り替えの準備ができたら
-//!   op 23 を送る。処理できなければ op 31 を送り、作り直してキーパッケージを送り直す。
-//! - 切り替えの実行 (op 22) で、新しい鍵 (またはバージョン) を使い始める。
+//! The flow (from voice-connections.mdx in the official docs and the whitepaper):
+//! - On Session Description (op 4) / Prepare Epoch (op 24 with `epoch` 1), recreate the
+//!   `DaveSession` and send a key package (op 26).
+//! - On receiving the external sender (op 25), set it (it is needed to create the group).
+//! - Process proposals (op 27) and send the commit (and welcome) (op 28).
+//! - Process the announced commit (op 29) or welcome (op 30), and send op 23 once ready for the
+//!   transition. If it cannot be processed, send op 31, recreate the session and resend the key
+//!   package.
+//! - On transition execution (op 22), start using the new key (or version).
 //!
-//! 暗号化されていないフレームを受け入れる (passthrough) のは、切り替えの途中だけ:
-//! - セッションを作った (作り直した) ときから、グループに入る切り替えを実行するまで。
-//!   相手は、切り替えが実行されるまで暗号化せずに送ってくる。
-//! - 実行したあとも [`UPGRADE_PASSTHROUGH_SECS`] 秒は受け入れる (遅れて届くパケットのため)。
-//! - DAVE をやめる切り替え (op 21、バージョン 0) を予告されたとき。
+//! Unencrypted frames are accepted (passthrough) only during a transition:
+//! - From when the session is created (or recreated) until the transition into the group is
+//!   executed. Peers send unencrypted until the transition is executed.
+//! - For [`UPGRADE_PASSTHROUGH_SECS`] seconds after executing it (for packets that arrive late).
+//! - When a transition that leaves DAVE (op 21, version 0) has been announced.
 //!
-//! いつまで受け入れるかは davey が人ごとに覚えている。ここでは、末尾に DAVE の印 (`0xFAFA`)
-//! のないフレームを davey に渡さずに判断する (davey は、素通しできるフレームでも
-//! 短いと警告のログを出すため)。
+//! davey remembers, per user, how long to accept them. Here, frames without the DAVE marker
+//! (`0xFAFA`) at the end are decided on without passing them to davey (davey logs a warning for
+//! short frames even when they could pass through).
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -36,49 +37,49 @@ use oxicord_model::{
 
 use crate::pacing::SILENCE_FRAME;
 
-/// 対応している DAVE プロトコルの最新のバージョン (Identify の `max_dave_protocol_version`)。
+/// The latest supported DAVE protocol version (Identify's `max_dave_protocol_version`).
 pub const MAX_DAVE_PROTOCOL_VERSION: u16 = davey::DAVE_PROTOCOL_VERSION;
 
-/// DAVE を使い始める切り替えを実行したあと、暗号化されていないフレームを受け入れる時間 (秒)。
-/// discord.js と libdave の既定と同じ。
+/// How long (in seconds) unencrypted frames are accepted after executing the transition that
+/// starts DAVE. The same as the default of discord.js and libdave.
 const UPGRADE_PASSTHROUGH_SECS: u32 = 10;
 
-/// DAVE で暗号化したフレームの末尾の印 (whitepaper の Magic Marker)。
+/// The marker at the end of a DAVE-encrypted frame (the whitepaper's Magic Marker).
 const MAGIC_MARKER: [u8; 2] = [0xFA, 0xFA];
-/// DAVE で暗号化したフレームの末尾に必ず付くもののいちばん短い長さ:
-/// 認証タグ (8) + 付け足しの長さ (1) + 印 (2)。
+/// The minimum length of what is always appended to a DAVE-encrypted frame:
+/// auth tag (8) + supplemental size (1) + marker (2).
 const MIN_SUPPLEMENTAL_BYTES: usize = 8 + 1 + MAGIC_MARKER.len();
 
-/// DAVE で暗号化したフレームの形をしているか。
+/// Returns whether the frame has the shape of a DAVE-encrypted frame.
 fn is_protocol_frame(frame: &[u8]) -> bool {
     frame.len() > MIN_SUPPLEMENTAL_BYTES && frame.ends_with(&MAGIC_MARKER)
 }
 
-/// Voice Gateway に送る返事。
+/// A reply to send to the Voice Gateway.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum DaveReply {
-    /// バイナリで送るもの (op 26 キーパッケージ、op 28 コミットとウェルカム)。
+    /// Sent as binary (op 26 key package, op 28 commit and welcome).
     Binary(DaveBinaryMessage),
-    /// op 23: 切り替えの準備ができた。
+    /// op 23: ready for the transition.
     TransitionReady(DaveTransitionReady),
-    /// op 31: 処理できないコミットかウェルカムを受け取った。
+    /// op 31: received a commit or welcome that cannot be processed.
     InvalidCommitWelcome(DaveMlsInvalidCommitWelcome),
 }
 
-/// 1 つの VC の接続の DAVE の状態。
+/// The DAVE state of one voice connection.
 pub(crate) struct Dave {
     user_id: u64,
     channel_id: u64,
     session: Option<DaveSession>,
-    /// 今使っているプロトコルのバージョン (0 なら E2EE なし)。
+    /// The protocol version in use (0 means no E2EE).
     protocol_version: u16,
-    /// 準備した切り替え (ID → 切り替えたあとのバージョン)。
+    /// Prepared transitions (ID -> version after the transition).
     pending: HashMap<u16, u16>,
-    /// 外部送信者 (op 25)。セッションを作り直したときにも使う。
+    /// The external sender (op 25). Also used when the session is recreated.
     external_sender: Option<Vec<u8>>,
 }
 
-// davey の `DaveSession` は Debug を持たない (鍵も入っている) ので、状態だけを出す
+// davey's `DaveSession` has no `Debug` (and holds keys), so only the state is shown
 impl fmt::Debug for Dave {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Dave")
@@ -100,17 +101,17 @@ impl Dave {
         }
     }
 
-    /// 今使っているプロトコルのバージョン (0 なら E2EE なし)。
+    /// The protocol version in use (0 means no E2EE).
     pub(crate) fn protocol_version(&self) -> u16 {
         self.protocol_version
     }
 
-    /// 暗号化して送れる状態か (グループに入って鍵がある)。
+    /// Returns whether frames can be encrypted and sent (in the group with a key).
     pub(crate) fn is_ready(&self) -> bool {
         self.session.as_ref().is_some_and(DaveSession::is_ready)
     }
 
-    /// 通話の参加者が見比べて確かめるためのコード (Discord の画面の「音声のプライバシーコード」)。
+    /// A code the call's participants compare to verify (the "voice privacy code" in Discord's UI).
     pub(crate) fn privacy_code(&self) -> Option<String> {
         self.session
             .as_ref()
@@ -118,13 +119,13 @@ impl Dave {
             .map(str::to_owned)
     }
 
-    /// op 4 Session Description の `dave_protocol_version`。
+    /// op 4 Session Description's `dave_protocol_version`.
     pub(crate) fn on_session_description(&mut self, protocol_version: u16) -> Vec<DaveReply> {
         self.protocol_version = protocol_version;
         self.reinit()
     }
 
-    /// op 25: 外部送信者 (Voice Gateway) の公開鍵と資格情報。
+    /// op 25: the external sender's (Voice Gateway's) public key and credential.
     pub(crate) fn on_external_sender(&mut self, data: Vec<u8>) {
         if let Some(session) = &mut self.session
             && let Err(e) = session.set_external_sender(&data)
@@ -137,7 +138,7 @@ impl Dave {
         self.external_sender = Some(data);
     }
 
-    /// op 24: プロトコルのバージョンかグループが変わる。`epoch` が 1 なら新しいグループを作る。
+    /// op 24: the protocol version or group changes. With `epoch` 1, a new group is created.
     pub(crate) fn on_prepare_epoch(&mut self, epoch: DavePrepareEpoch) -> Vec<DaveReply> {
         if epoch.epoch == 1 {
             self.protocol_version = epoch.protocol_version;
@@ -146,7 +147,7 @@ impl Dave {
         Vec::new()
     }
 
-    /// op 27: 提案。処理してコミット (とウェルカム) を返す。
+    /// op 27: proposals. Processes them and returns the commit (and welcome).
     pub(crate) fn on_proposals(
         &mut self,
         operation: ProposalsOperation,
@@ -160,7 +161,7 @@ impl Dave {
         let operation = match operation {
             ProposalsOperation::Append => ProposalsOperationType::APPEND,
             ProposalsOperation::Revoke => ProposalsOperationType::REVOKE,
-            // `Unknown` と、oxicord-model があとから足した値
+            // `Unknown`, and values oxicord-model adds later
             other => {
                 tracing::warn!(
                     operation = other.value(),
@@ -188,7 +189,7 @@ impl Dave {
         }
     }
 
-    /// op 29: 次の切り替えで使うコミット。
+    /// op 29: the commit to use in the next transition.
     pub(crate) fn on_commit(&mut self, transition_id: u16, commit: &[u8]) -> Vec<DaveReply> {
         let Some(session) = &mut self.session else {
             return Vec::new();
@@ -207,7 +208,7 @@ impl Dave {
         }
     }
 
-    /// op 30: グループへのウェルカム。
+    /// op 30: a welcome to the group.
     pub(crate) fn on_welcome(
         &mut self,
         transition_id: u16,
@@ -230,7 +231,7 @@ impl Dave {
         }
     }
 
-    /// op 21: DAVE をやめる (バージョン 0 にする) 切り替えの予告。
+    /// op 21: an announcement of a transition that leaves DAVE (to version 0).
     pub(crate) fn on_prepare_transition(&mut self, t: DavePrepareTransition) -> Vec<DaveReply> {
         if let Some(session) = &mut self.session {
             if let Err(e) = session.prepare_transition(t.transition_id, t.protocol_version) {
@@ -252,19 +253,19 @@ impl Dave {
         }
     }
 
-    /// op 22: 予告した切り替えを実行する。
+    /// op 22: executes an announced transition.
     pub(crate) fn on_execute_transition(&mut self, transition_id: u16) {
         self.execute(transition_id);
     }
 
-    /// 送る Opus のフレームを暗号化する。E2EE を使っていなければそのまま。
-    /// 暗号化に失敗したら `None` (送らない)。
+    /// Encrypts an outgoing Opus frame. Unchanged if E2EE is not in use.
+    /// Returns `None` (do not send) if encryption fails.
     pub(crate) fn encrypt<'a>(&mut self, frame: &'a [u8]) -> Option<Cow<'a, [u8]>> {
         if self.protocol_version == 0 || frame == SILENCE_FRAME {
             return Some(Cow::Borrowed(frame));
         }
         let Some(session) = self.session.as_mut().filter(|s| s.is_ready()) else {
-            // まだグループに入っていない (鍵がない)。暗号化せずに送る
+            // Not in the group yet (no key). Send unencrypted
             return Some(Cow::Borrowed(frame));
         };
         match session.encrypt_opus(frame) {
@@ -279,9 +280,10 @@ impl Dave {
         }
     }
 
-    /// 受け取ったフレームを復号する。暗号化されていないフレームは、E2EE を使っていないか
-    /// 切り替えの途中 (passthrough) ならそのまま。
-    /// 復号できなければ `None` (グループに入る前に暗号化されたフレームが届いたときなど)。
+    /// Decrypts a received frame. Unencrypted frames are passed as is if E2EE is not in use or
+    /// during a transition (passthrough).
+    /// Returns `None` if it cannot be decrypted (such as an encrypted frame arriving before joining
+    /// the group).
     pub(crate) fn decrypt(&mut self, user_id: u64, frame: Vec<u8>) -> Option<Vec<u8>> {
         if frame == SILENCE_FRAME {
             return Some(frame);
@@ -290,7 +292,7 @@ impl Dave {
         let ready_session = self.session.as_mut().filter(|s| s.is_ready());
         if !is_protocol_frame(&frame) {
             let accept = match &ready_session {
-                // グループに入っていない: 鍵がないので、暗号化されていないフレームしか来ない
+                // Not in the group: there is no key, so only unencrypted frames can arrive
                 None => true,
                 Some(session) => protocol_version == 0 || session.can_passthrough(user_id),
             };
@@ -320,7 +322,7 @@ impl Dave {
         }
     }
 
-    /// コミットかウェルカムを処理できたので、切り替えを準備する。
+    /// A commit or welcome was processed, so prepares the transition.
     fn prepare(&mut self, transition_id: u16) -> Vec<DaveReply> {
         let Some(session) = &mut self.session else {
             return Vec::new();
@@ -333,7 +335,7 @@ impl Dave {
             );
         }
         if transition_id == 0 {
-            // 切り替えの ID が 0 なら (再) 初期化で、davey はもう新しい鍵を使っている
+            // A transition ID of 0 means (re)initialization, and davey already uses the new key
             self.protocol_version = version;
             Vec::new()
         } else {
@@ -360,14 +362,14 @@ impl Dave {
             && let Some(session) = &mut self.session
             && session.is_ready()
         {
-            // グループの鍵を使い始めた: 暗号化されていないフレームは、少し待ってから断る
+            // Started using the group key: unencrypted frames are refused after a short while
             session.set_passthrough_mode(false, Some(UPGRADE_PASSTHROUGH_SECS));
         }
         tracing::debug!(transition_id, version, "executed a DAVE transition");
     }
 
-    /// 処理できないコミットかウェルカムを受け取った: op 31 を送り、作り直して
-    /// キーパッケージを送り直す。
+    /// Received a commit or welcome that cannot be processed: sends op 31, recreates the session
+    /// and resends the key package.
     fn recover(&mut self, transition_id: u16) -> Vec<DaveReply> {
         let mut replies = vec![DaveReply::InvalidCommitWelcome(
             DaveMlsInvalidCommitWelcome { transition_id },
@@ -376,7 +378,7 @@ impl Dave {
         replies
     }
 
-    /// セッションを (作り直して) キーパッケージを返す。バージョン 0 ならセッションを止める。
+    /// (Re)creates the session and returns the key package. With version 0, stops the session.
     fn reinit(&mut self) -> Vec<DaveReply> {
         let Some(version) = NonZeroU16::new(self.protocol_version) else {
             if let Some(session) = &mut self.session {
@@ -431,7 +433,7 @@ impl Dave {
         let Some(session) = &mut self.session else {
             return Vec::new();
         };
-        // グループに入る切り替えを実行するまでは、暗号化されていないフレームを受け入れる
+        // Accept unencrypted frames until the transition into the group is executed
         session.set_passthrough_mode(true, None);
         match session.create_key_package() {
             Ok(key_package) => vec![DaveReply::Binary(DaveBinaryMessage::KeyPackage(
@@ -454,8 +456,9 @@ impl Dave {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    //! davey どうしで、偽の外部送信者 (Voice Gateway の役) を立ててグループを作る。
-    //! 偽の外部送信者は davey のテスト (libdave から移したもの) と同じ作り方。
+    //! Builds a group between davey instances, standing up a fake external sender (playing the
+    //! Voice Gateway). The fake external sender is built the same way as in davey's tests (ported
+    //! from libdave).
 
     use openmls::prelude::tls_codec::Serialize as _;
     use openmls::prelude::*;
@@ -468,7 +471,7 @@ pub(crate) mod tests {
     const USER_A: u64 = 1_111;
     const USER_B: u64 = 2_222;
 
-    /// Voice Gateway の外部送信者の役。
+    /// Plays the Voice Gateway's external sender.
     pub(crate) struct TestExternalSender {
         provider: OpenMlsRustCrypto,
         group_id: GroupId,
@@ -492,12 +495,12 @@ pub(crate) mod tests {
             }
         }
 
-        /// op 25 の中身。
+        /// The payload of op 25.
         pub(crate) fn package(&self) -> Vec<u8> {
             self.external_sender.tls_serialize_detached().unwrap()
         }
 
-        /// op 27 (足す) の中身: `key_package` の持ち主を足す提案。
+        /// The payload of op 27 (append): a proposal to add the owner of `key_package`.
         fn propose_add(&self, epoch: u64, key_package: &[u8]) -> Vec<u8> {
             let key_package = KeyPackageIn::tls_deserialize_exact_bytes(key_package)
                 .unwrap()
@@ -527,23 +530,24 @@ pub(crate) mod tests {
             .expect("a key package should be sent")
     }
 
-    /// 2 人で E2EE の通話を始める (Discord が `epoch` 1 のグループを作らせるときと同じ流れ)。
+    /// Starts an E2EE call between two users (the same flow as when Discord has a group with
+    /// `epoch` 1 created).
     fn establish() -> (Dave, Dave) {
         let sender = TestExternalSender::new(CHANNEL);
         let mut a = Dave::new(USER_A, CHANNEL);
         let mut b = Dave::new(USER_B, CHANNEL);
 
-        // Session Description でバージョン 1 → キーパッケージを送る
+        // Session Description with version 1 -> send a key package
         let _ = key_package(&a.on_session_description(1));
         let kb = key_package(&b.on_session_description(1));
         assert_eq!(a.protocol_version(), 1);
         assert!(!a.is_ready());
 
-        // 外部送信者 (op 25)
+        // The external sender (op 25)
         a.on_external_sender(sender.package());
         b.on_external_sender(sender.package());
 
-        // B を足す提案 (op 27) → A がコミットとウェルカムを送る (op 28)
+        // A proposal to add B (op 27) -> A sends the commit and welcome (op 28)
         let recognized = [USER_A, USER_B];
         let replies = a.on_proposals(
             ProposalsOperation::Append,
@@ -553,8 +557,8 @@ pub(crate) mod tests {
         let [DaveReply::Binary(DaveBinaryMessage::CommitWelcome(_))] = replies.as_slice() else {
             panic!("{replies:?}");
         };
-        // 送ったものからはコミットとウェルカムを分けられないので、davey で作り直す
-        // (Voice Gateway は分けてから op 29 / op 30 で配る)
+        // The commit and welcome cannot be separated from what was sent, so recreate them with
+        // davey (the Voice Gateway separates them and distributes them as op 29 / op 30)
         let mut a2 = Dave::new(USER_A, CHANNEL);
         let _ = a2.on_session_description(1);
         a2.on_external_sender(sender.package());
@@ -571,7 +575,7 @@ pub(crate) mod tests {
             .unwrap();
         let mut a = a2;
 
-        // 選ばれたコミット (op 29) と、B へのウェルカム (op 30) → どちらも準備できた (op 23)
+        // The announced commit (op 29) and the welcome to B (op 30) -> both ready (op 23)
         assert_eq!(
             a.on_commit(7, &cw.commit),
             vec![DaveReply::TransitionReady(DaveTransitionReady {
@@ -585,7 +589,7 @@ pub(crate) mod tests {
             })]
         );
 
-        // 実行 (op 22)
+        // Execute (op 22)
         a.on_execute_transition(7);
         b.on_execute_transition(7);
         assert!(a.is_ready() && b.is_ready());
@@ -601,12 +605,12 @@ pub(crate) mod tests {
         let encrypted = a.encrypt(&frame).unwrap().into_owned();
         assert_ne!(encrypted, frame);
         assert_eq!(b.decrypt(USER_A, encrypted).unwrap(), frame);
-        // 逆向き
+        // The other direction
         let encrypted = b.encrypt(&frame).unwrap().into_owned();
         assert_eq!(a.decrypt(USER_B, encrypted).unwrap(), frame);
-        // 無音のフレームは暗号化しない
+        // Silence frames are not encrypted
         assert_eq!(a.encrypt(&SILENCE_FRAME).unwrap().as_ref(), SILENCE_FRAME);
-        // 違う人の鍵では読めない
+        // Cannot be read with another user's key
         let encrypted = a.encrypt(&frame).unwrap().into_owned();
         assert_eq!(b.decrypt(USER_B, encrypted), None);
     }
@@ -614,7 +618,7 @@ pub(crate) mod tests {
     #[test]
     fn downgrade_stops_encrypting_and_accepts_plain_frames() {
         let (mut a, mut b) = establish();
-        // DAVE をやめる切り替え (op 21 → op 23 → op 22)
+        // A transition that leaves DAVE (op 21 -> op 23 -> op 22)
         let t = DavePrepareTransition {
             protocol_version: 0,
             transition_id: 9,
@@ -634,7 +638,7 @@ pub(crate) mod tests {
         assert_eq!(b.decrypt(USER_A, frame.to_vec()).unwrap(), frame);
     }
 
-    /// 暗号化されていない、DAVE の印のないフレーム。
+    /// An unencrypted frame without the DAVE marker.
     const PLAIN: [u8; 4] = [0x78, 9, 9, 9];
 
     #[test]
@@ -643,7 +647,7 @@ pub(crate) mod tests {
         let _ = d.on_session_description(1);
         assert!(!d.is_ready());
         assert_eq!(d.decrypt(USER_B, PLAIN.to_vec()).unwrap(), PLAIN);
-        // 鍵がないので、DAVE のフレームは読めない
+        // There is no key, so DAVE frames cannot be read
         let mut protocol = vec![0u8; 20];
         protocol.extend_from_slice(&MAGIC_MARKER);
         assert_eq!(d.decrypt(USER_B, protocol), None);
@@ -652,26 +656,26 @@ pub(crate) mod tests {
     #[test]
     fn unencrypted_frames_pass_only_during_the_transition() {
         let (mut a, mut b) = establish();
-        // 切り替えを実行した直後は、まだ暗号化されていないフレームも受け入れる
+        // Right after executing the transition, unencrypted frames are still accepted
         assert_eq!(b.decrypt(USER_A, PLAIN.to_vec()).unwrap(), PLAIN);
-        // 暗号化されたフレームはふつうに復号できる
+        // Encrypted frames decrypt normally
         let encrypted = a.encrypt(&PLAIN).unwrap().into_owned();
         assert!(is_protocol_frame(&encrypted));
         assert_eq!(b.decrypt(USER_A, encrypted).unwrap(), PLAIN);
-        // 受け入れる時間が過ぎたら、暗号化されていないフレームは捨てる
+        // Once the acceptance time has passed, unencrypted frames are dropped
         b.session
             .as_mut()
             .unwrap()
             .set_passthrough_mode(false, Some(0));
         assert_eq!(b.decrypt(USER_A, PLAIN.to_vec()), None);
-        // 無音のフレームと、暗号化されたフレームは変わらない
+        // Silence frames and encrypted frames are unaffected
         assert_eq!(
             b.decrypt(USER_A, SILENCE_FRAME.to_vec()).unwrap(),
             SILENCE_FRAME
         );
         let encrypted = a.encrypt(&PLAIN).unwrap().into_owned();
         assert_eq!(b.decrypt(USER_A, encrypted).unwrap(), PLAIN);
-        // グループにいない人の暗号化されていないフレームも捨てる
+        // Unencrypted frames from a user not in the group are dropped too
         assert_eq!(b.decrypt(9_999, PLAIN.to_vec()), None);
     }
 
@@ -716,14 +720,14 @@ pub(crate) mod tests {
         let frame = [1, 2, 3];
         assert_eq!(d.encrypt(&frame).unwrap().as_ref(), frame);
         assert_eq!(d.decrypt(USER_B, frame.to_vec()).unwrap(), frame);
-        // epoch 1 の予告で DAVE を使い始める → キーパッケージを送る
+        // Announcing epoch 1 starts DAVE -> send a key package
         let replies = d.on_prepare_epoch(DavePrepareEpoch {
             protocol_version: 1,
             epoch: 1,
         });
         let _ = key_package(&replies);
         assert_eq!(d.protocol_version(), 1);
-        // まだグループに入っていなければ、暗号化せずに送る
+        // If not in the group yet, send unencrypted
         assert_eq!(d.encrypt(&frame).unwrap().as_ref(), frame);
     }
 }
