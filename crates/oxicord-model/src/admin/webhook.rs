@@ -1,7 +1,7 @@
-//! Webhook (developers/resources/webhook.mdx)。
+//! Webhooks (developers/resources/webhook.mdx).
 //!
-//! Webhook のトークン (と、トークンを含む URL) は、持っていれば誰でもメッセージを送れる。
-//! ログに出さないよう、Debug は伏せ字にする。
+//! Anyone who has a webhook token (or a URL containing the token) can send messages.
+//! To keep them out of logs, Debug is redacted.
 
 use serde::{Deserialize, Serialize};
 
@@ -10,11 +10,11 @@ use crate::{
     WebhookId,
 };
 
-/// Webhook。
+/// A webhook.
 ///
-/// `GET /webhooks/{id}` など、監査ログの `webhooks`、`OAuth2` のトークンの応答
-/// (`webhook.incoming` のスコープのとき) で届く。仕様は種類 (受信・チャンネルのフォロー・
-/// アプリ) ごとに型を分けているが、1 つの型にまとめた。種類によって入らない項目は `None` になる。
+/// Delivered by `GET /webhooks/{id}` and similar endpoints, the audit log's `webhooks`, and an `OAuth2` token response
+/// (with the `webhook.incoming` scope). The spec has separate types per kind (incoming, channel follower,
+/// application), but they are combined into one type. Fields that do not apply to a kind are `None`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Webhook {
     pub id: WebhookId,
@@ -23,42 +23,42 @@ pub struct Webhook {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
     pub channel_id: Option<ChannelId>,
-    /// 作った人 (トークンで取ったときはない)。
+    /// The creator (absent when fetched with the token).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
-    /// 既定の名前。
+    /// The default name.
     pub name: Option<String>,
-    /// 既定のアバターの画像のハッシュ。
+    /// The hash of the default avatar image.
     pub avatar: Option<String>,
-    /// トークン (受信の Webhook のとき)。
+    /// The token (for incoming webhooks).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token: Option<WebhookToken>,
-    /// 作ったアプリ。
+    /// The application that created it.
     pub application_id: Option<ApplicationId>,
-    /// フォローしているチャンネルのサーバー (一部の項目だけ。チャンネルのフォローのとき。
-    /// 作った人がそのサーバーに入れなくなると省かれる)。
+    /// The server of the followed channel (only some fields; for channel followers.
+    /// Omitted when the creator can no longer access that server).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_guild: Option<WebhookSourceGuild>,
-    /// フォローしているチャンネル (一部の項目だけ。チャンネルのフォローのとき)。
+    /// The followed channel (only some fields; for channel followers).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_channel: Option<WebhookSourceChannel>,
-    /// 送るための URL (トークンを含む。`OAuth2` の `webhook.incoming` で作ったとき)。
+    /// The URL to send to (contains the token; when created with `OAuth2`'s `webhook.incoming`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<WebhookUrl>,
 }
 
 secret_string! {
-    /// Webhook のトークン。Debug は伏せ字にする。
+    /// A webhook token. Debug is redacted.
     pub struct WebhookToken;
 }
 
 secret_string! {
-    /// Webhook に送るための URL (トークンを含む)。Debug は伏せ字にする。
+    /// A URL for sending to a webhook (contains the token). Debug is redacted.
     pub struct WebhookUrl;
 }
 
-/// interaction のトークンは、アプリの Webhook のトークンとして使える
-/// (応答のメッセージの編集や followup を、Webhook のエンドポイントで送るとき)。
+/// An interaction token can be used as the token of the application's webhook
+/// (when editing a response message or sending a followup through the webhook endpoints).
 impl From<InteractionToken> for WebhookToken {
     fn from(token: InteractionToken) -> Self {
         Self(token.expose().to_owned())
@@ -72,98 +72,98 @@ impl From<&InteractionToken> for WebhookToken {
 }
 
 int_enum! {
-    /// Webhook の種類。
+    /// The type of a webhook.
     pub enum WebhookType: u8 {
-        /// トークンでメッセージを送れる (受信の Webhook)。
+        /// Can send messages with a token (an incoming webhook).
         GuildIncoming = 1,
-        /// チャンネルのフォローで、ほかのチャンネルのメッセージを写す。
+        /// Copies messages from another channel by following it.
         ChannelFollower = 2,
-        /// interaction で使う、アプリの Webhook。
+        /// An application webhook used with interactions.
         ApplicationIncoming = 3,
     }
 }
 
-/// フォローしているチャンネルのサーバー (一部の項目だけ)。
+/// The server of a followed channel (only some fields).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebhookSourceGuild {
     pub id: GuildId,
     pub name: String,
-    /// アイコンの画像のハッシュ。
+    /// The hash of the icon image.
     pub icon: Option<String>,
 }
 
-/// フォローしているチャンネル (一部の項目だけ)。
+/// A followed channel (only some fields).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebhookSourceChannel {
     pub id: ChannelId,
     pub name: String,
 }
 
-/// Webhook を作る (`POST /channels/{id}/webhooks`。仕様に名前のない型)。
+/// Creates a webhook (`POST /channels/{id}/webhooks`; a type without a name in the spec).
 ///
-/// 名前に `clyde` と `discord` は使えない (大文字小文字を問わず)。
+/// `clyde` and `discord` cannot be used in the name (case-insensitive).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CreateWebhook {
-    /// 名前 (1-80 文字)。
+    /// The name (1-80 characters).
     pub name: String,
-    /// 既定のアバター (data URI)。
+    /// The default avatar (a data URI).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avatar: Option<String>,
 }
 
-/// Webhook を変える (`PATCH /webhooks/{id}`、`PATCH /webhooks/{id}/{token}`。仕様に名前のない型)。
+/// Edits a webhook (`PATCH /webhooks/{id}`, `PATCH /webhooks/{id}/{token}`; a type without a name in the spec).
 ///
-/// 入れなかった項目はそのまま。トークンで変えるときは `channel_id` を使えない。
+/// Fields not set stay unchanged. `channel_id` cannot be used when editing with the token.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditWebhook {
-    /// 名前 (1-80 文字)。
+    /// The name (1-80 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// 既定のアバター (data URI。null で消す)。
+    /// The default avatar (a data URI; null clears it).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub avatar: Nullable<String>,
-    /// 移す先のチャンネル。
+    /// The channel to move it to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,
 }
 
-/// Webhook でメッセージを送る (`POST /webhooks/{id}/{token}`)。
+/// Sends a message with a webhook (`POST /webhooks/{id}/{token}`).
 ///
-/// メッセージの中身は [`CreateMessage`] と同じ (使えるのは `content`, `tts`, `embeds`,
-/// `allowed_mentions`, `components`, `attachments`, `flags`, `poll`)。`flags` に付けられるのは
-/// `SUPPRESS_EMBEDS`, `SUPPRESS_NOTIFICATIONS`, `IS_COMPONENTS_V2` だけ。
-/// 送ったメッセージを編集するとき
-/// (`PATCH /webhooks/{id}/{token}/messages/{id}`) は [`EditMessage`](crate::EditMessage) を使う。
+/// The message contents are the same as [`CreateMessage`] (usable: `content`, `tts`, `embeds`,
+/// `allowed_mentions`, `components`, `attachments`, `flags`, `poll`). The only `flags` allowed are
+/// `SUPPRESS_EMBEDS`, `SUPPRESS_NOTIFICATIONS`, and `IS_COMPONENTS_V2`.
+/// To edit a sent message
+/// (`PATCH /webhooks/{id}/{token}/messages/{id}`), use [`EditMessage`](crate::EditMessage).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ExecuteWebhook {
     #[serde(flatten)]
     pub message: CreateMessage,
-    /// 既定の名前の代わりに使う名前 (1-80 文字)。
+    /// A name to use instead of the default name (1-80 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
-    /// 既定のアバターの代わりに使う画像の URL。
+    /// The URL of an image to use instead of the default avatar.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avatar_url: Option<String>,
-    /// 作るスレッドの名前 (フォーラム・メディアチャンネルのとき。100 文字まで)。
+    /// The name of the thread to create (for forum and media channels; up to 100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread_name: Option<String>,
-    /// 作るスレッドに付けるタグ (フォーラム・メディアチャンネルのとき。5 個まで)。
+    /// The tags to apply to the thread to create (for forum and media channels; up to 5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub applied_tags: Option<Vec<ForumTagId>>,
 }
 
-/// アナウンスチャンネルをフォローする (`POST /channels/{id}/followers`。仕様に名前のない型)。
+/// Follows an announcement channel (`POST /channels/{id}/followers`; a type without a name in the spec).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FollowChannel {
-    /// 写し先のチャンネル。
+    /// The channel to copy messages to.
     pub webhook_channel_id: ChannelId,
 }
 
-/// フォローしたチャンネル (`POST /channels/{id}/followers` の応答)。
+/// A followed channel (the response of `POST /channels/{id}/followers`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FollowedChannel {
-    /// フォローしたチャンネル。
+    /// The followed channel.
     pub channel_id: ChannelId,
-    /// 写し先に作った Webhook。
+    /// The webhook created in the target channel.
     pub webhook_id: WebhookId,
 }

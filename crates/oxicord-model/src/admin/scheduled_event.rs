@@ -1,7 +1,7 @@
-//! サーバーのイベント (developers/resources/guild-scheduled-event.mdx)。
+//! Server scheduled events (developers/resources/guild-scheduled-event.mdx).
 //!
-//! 仕様は開催場所の種類 (外部・ステージ・ボイス) ごとに型を分けているが、違うのは
-//! `entity_metadata` の中身だけなので、1 つの型にまとめた。
+//! The spec has separate types per entity type (external, stage, voice), but they differ only in
+//! the contents of `entity_metadata`, so they are combined into one type.
 
 use std::collections::BTreeMap;
 
@@ -12,111 +12,111 @@ use crate::{
     Timestamp, User, UserId,
 };
 
-/// サーバーのイベント。
+/// A server scheduled event.
 ///
-/// `GET /guilds/{id}/scheduled-events` など、招待の `guild_scheduled_event`、監査ログ、
-/// Gateway の `GUILD_SCHEDULED_EVENT_*` で届く。
+/// Delivered by `GET /guilds/{id}/scheduled-events` and similar endpoints, an invite's `guild_scheduled_event`,
+/// the audit log, and the Gateway's `GUILD_SCHEDULED_EVENT_*`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduledEvent {
     pub id: ScheduledEventId,
     pub guild_id: GuildId,
-    /// 開くチャンネル (`EXTERNAL` なら null)。
+    /// The channel where it takes place (null for `EXTERNAL`).
     pub channel_id: Option<ChannelId>,
-    /// 作った人 (2021-10-25 より前に作られたイベントは null)。
+    /// The creator (null for events created before 2021-10-25).
     pub creator_id: Option<UserId>,
-    /// 名前 (1-100 文字)。
+    /// The name (1-100 characters).
     pub name: String,
-    /// 説明 (1-1000 文字)。
+    /// The description (1-1000 characters).
     pub description: Option<String>,
     pub scheduled_start_time: Timestamp,
-    /// 終わる時刻 (`EXTERNAL` なら必ずある)。
+    /// When it ends (always present for `EXTERNAL`).
     pub scheduled_end_time: Option<Timestamp>,
     pub privacy_level: ScheduledEventPrivacyLevel,
     pub status: ScheduledEventStatus,
-    /// 開催場所の種類。
+    /// The entity type (where it takes place).
     pub entity_type: ScheduledEventEntityType,
-    /// 開催場所に結びついたもの (ステージのインスタンスなど)。
+    /// The entity tied to the location (a stage instance and so on).
     pub entity_id: Option<GenericId>,
-    /// 開催場所の情報 (`EXTERNAL` のとき)。
+    /// Information about the location (for `EXTERNAL`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entity_metadata: Option<ScheduledEventEntityMetadata>,
-    /// 作った人。
+    /// The creator.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub creator: Option<User>,
-    /// 興味ありにした人の数 (`with_user_count=true` のとき)。
+    /// The number of users interested (with `with_user_count=true`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_count: Option<u32>,
-    /// カバー画像のハッシュ。
+    /// The hash of the cover image.
     pub image: Option<String>,
-    /// 繰り返し方。
+    /// The recurrence rule.
     pub recurrence_rule: Option<RecurrenceRule>,
-    /// 自分の出欠 (仕様にだけある)。
+    /// The bot's RSVP (only in the spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_rsvp: Option<ScheduledEventUser>,
-    /// 繰り返すイベントの、回ごとの例外 (仕様にだけある)。
+    /// Per-occurrence exceptions of a recurring event (only in the spec).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub guild_scheduled_event_exceptions: Vec<ScheduledEventException>,
 }
 
-/// イベントの開催場所の情報。
+/// Information about the location of an event.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ScheduledEventEntityMetadata {
-    /// 場所 (1-100 文字。`EXTERNAL` のときは要る)。
+    /// The location (1-100 characters; required for `EXTERNAL`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
 }
 
-/// イベントの繰り返し方 (iCalendar の RRULE の一部)。受け取るときも送るときも同じ型。
+/// The recurrence rule of an event (a subset of the iCalendar RRULE). The same type is used for receiving and sending.
 ///
-/// 今は次の制限がある (公式ドキュメントの System limitations)。
-/// - `count`, `end`, `by_year_day` は送れない。
-/// - `by_weekday`、`by_n_weekday`、`by_month` + `by_month_day` は同時に使えない。
-/// - `by_weekday` は `DAILY` と `WEEKLY` だけ。`WEEKLY` では 1 つだけ。`DAILY` では決まった組
-///   (月-金, 火-土, 日-木, 金土, 土日, 日月) だけ。
-/// - `by_n_weekday` は `MONTHLY` だけで、1 つだけ。
-/// - `by_month` と `by_month_day` は `YEARLY` だけで、両方とも 1 つずつ要る。
-/// - `interval` は `WEEKLY` のときだけ 2 にできる (隔週)。ほかは 1。
+/// The following limitations currently apply (System limitations in the official docs).
+/// - `count`, `end`, and `by_year_day` cannot be sent.
+/// - `by_weekday`, `by_n_weekday`, and `by_month` + `by_month_day` cannot be combined.
+/// - `by_weekday` is only for `DAILY` and `WEEKLY`. Only one for `WEEKLY`. Only fixed sets for `DAILY`
+///   (Mon-Fri, Tue-Sat, Sun-Thu, Fri-Sat, Sat-Sun, Sun-Mon).
+/// - `by_n_weekday` is only for `MONTHLY`, and only one.
+/// - `by_month` and `by_month_day` are only for `YEARLY`, and exactly one of each is required.
+/// - `interval` can be 2 only for `WEEKLY` (every other week). Otherwise 1.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecurrenceRule {
-    /// 繰り返しの始まり。
+    /// When the recurrence starts.
     pub start: Timestamp,
-    /// 繰り返しの終わり (送れない)。
+    /// When the recurrence ends (cannot be sent).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end: Option<Timestamp>,
     pub frequency: RecurrenceFrequency,
-    /// 間隔 (`frequency` の単位)。
+    /// The interval (in units of `frequency`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interval: Option<u32>,
-    /// 曜日 (7 個まで)。
+    /// Days of the week (up to 7).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by_weekday: Option<Vec<RecurrenceWeekday>>,
-    /// 第 n 週の曜日 (7 個まで)。
+    /// Days of the week in the n-th week (up to 7).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by_n_weekday: Option<Vec<RecurrenceNWeekday>>,
-    /// 月 (12 個まで)。
+    /// Months (up to 12).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by_month: Option<Vec<RecurrenceMonth>>,
-    /// 日 (-1-31)。
+    /// Days of the month (-1-31).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by_month_day: Option<Vec<i8>>,
-    /// 年の何日目か (-1-365。送れない)。
+    /// Days of the year (-1-365; cannot be sent).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by_year_day: Option<Vec<i16>>,
-    /// 繰り返す回数 (送れない)。
+    /// The number of occurrences (cannot be sent).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<u32>,
 }
 
-/// 第 n 週の曜日。
+/// A day of the week in the n-th week.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecurrenceNWeekday {
-    /// 何週目か (1-5)。
+    /// Which week (1-5).
     pub n: u8,
     pub day: RecurrenceWeekday,
 }
 
 int_enum! {
-    /// 繰り返しの単位。
+    /// The unit of recurrence.
     pub enum RecurrenceFrequency: u8 {
         Yearly = 0,
         Monthly = 1,
@@ -126,7 +126,7 @@ int_enum! {
 }
 
 int_enum! {
-    /// 曜日。
+    /// A day of the week.
     pub enum RecurrenceWeekday: u8 {
         Monday = 0,
         Tuesday = 1,
@@ -139,7 +139,7 @@ int_enum! {
 }
 
 int_enum! {
-    /// 月。
+    /// A month.
     pub enum RecurrenceMonth: u8 {
         January = 1,
         February = 2,
@@ -157,17 +157,17 @@ int_enum! {
 }
 
 int_enum! {
-    /// イベントを見られる人。
+    /// Who can see the event.
     pub enum ScheduledEventPrivacyLevel: u8 {
-        /// サーバーのメンバーだけ。
+        /// Only server members.
         GuildOnly = 2,
     }
 }
 
 int_enum! {
-    /// イベントの状態。`COMPLETED` と `CANCELED` になったら、もう変えられない。
+    /// The status of an event. Once it becomes `COMPLETED` or `CANCELED`, it can no longer be changed.
     ///
-    /// 変えられるのは `SCHEDULED` → `ACTIVE` → `COMPLETED` と、`SCHEDULED` → `CANCELED` だけ。
+    /// The only allowed changes are `SCHEDULED` → `ACTIVE` → `COMPLETED` and `SCHEDULED` → `CANCELED`.
     pub enum ScheduledEventStatus: u8 {
         Scheduled = 1,
         Active = 2,
@@ -177,75 +177,75 @@ int_enum! {
 }
 
 int_enum! {
-    /// イベントの開催場所の種類。
+    /// The entity type of an event (where it takes place).
     pub enum ScheduledEventEntityType: u8 {
-        /// なし (仕様にだけある)。
+        /// None (only in the spec).
         None = 0,
-        /// ステージチャンネル。
+        /// A stage channel.
         StageInstance = 1,
-        /// ボイスチャンネル。
+        /// A voice channel.
         Voice = 2,
-        /// Discord の外。
+        /// Outside Discord.
         External = 3,
     }
 }
 
-/// イベントに興味ありにした人
-/// (`GET /guilds/{id}/scheduled-events/{id}/users` の要素、イベントの `user_rsvp`)。
+/// A user interested in an event
+/// (an element of `GET /guilds/{id}/scheduled-events/{id}/users`, and an event's `user_rsvp`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduledEventUser {
     pub guild_scheduled_event_id: ScheduledEventId,
-    /// 繰り返すイベントの、特定の回 (仕様にだけある)。
+    /// A specific occurrence of a recurring event (only in the spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_scheduled_event_exception_id: Option<ScheduledEventExceptionId>,
     pub user_id: UserId,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
-    /// メンバーの情報 (`with_member=true` のとき)。
+    /// The member information (with `with_member=true`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member: Option<Member>,
-    /// 興味ありか (仕様にだけある)。
+    /// Whether the user is interested (only in the spec).
     pub response: ScheduledEventRsvp,
 }
 
 int_enum! {
-    /// イベントへの出欠 (仕様にだけある)。
+    /// An RSVP to an event (only in the spec).
     pub enum ScheduledEventRsvp: u8 {
-        /// 興味なし。
+        /// Not interested.
         Uninterested = 0,
-        /// 興味あり。
+        /// Interested.
         Interested = 1,
     }
 }
 
-/// 興味ありにした人の数 (`GET /guilds/{id}/scheduled-events/{id}/users/counts`。仕様にだけある)。
+/// The number of interested users (`GET /guilds/{id}/scheduled-events/{id}/users/counts`; only in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduledEventUserCounts {
-    /// イベント全体の数。
+    /// The count for the whole event.
     pub guild_scheduled_event_count: u32,
-    /// 回ごとの数。
+    /// The counts per occurrence.
     #[serde(default)]
     pub guild_scheduled_event_exception_counts: BTreeMap<ScheduledEventExceptionId, u32>,
 }
 
-/// 繰り返すイベントの、1 回分の変更・取り消し (仕様にだけある)。
+/// A change to or cancellation of one occurrence of a recurring event (only in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduledEventException {
     pub event_id: ScheduledEventId,
     pub event_exception_id: ScheduledEventExceptionId,
-    /// この回の始まる時刻。
+    /// When this occurrence starts.
     pub scheduled_start_time: Option<Timestamp>,
-    /// この回の終わる時刻。
+    /// When this occurrence ends.
     pub scheduled_end_time: Option<Timestamp>,
-    /// この回を取り消したか。
+    /// Whether this occurrence is canceled.
     pub is_canceled: bool,
 }
 
-/// 繰り返すイベントの 1 回分を変える・取り消す
-/// (`POST /guilds/{id}/scheduled-events/{id}/exceptions`。仕様にだけある)。
+/// Changes or cancels one occurrence of a recurring event
+/// (`POST /guilds/{id}/scheduled-events/{id}/exceptions`; only in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreateScheduledEventException {
-    /// どの回か (もとの始まる時刻)。
+    /// Which occurrence (its original start time).
     pub original_scheduled_start_time: Timestamp,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_start_time: Option<Timestamp>,
@@ -255,8 +255,8 @@ pub struct CreateScheduledEventException {
     pub is_canceled: Option<bool>,
 }
 
-/// 繰り返すイベントの 1 回分の例外を変える
-/// (`PATCH /guilds/{id}/scheduled-events/{id}/exceptions/{id}`。仕様にだけある)。
+/// Edits the exception for one occurrence of a recurring event
+/// (`PATCH /guilds/{id}/scheduled-events/{id}/exceptions/{id}`; only in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditScheduledEventException {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -267,18 +267,18 @@ pub struct EditScheduledEventException {
     pub is_canceled: Option<bool>,
 }
 
-/// イベントを作る (`POST /guilds/{id}/scheduled-events`)。
+/// Creates an event (`POST /guilds/{id}/scheduled-events`).
 ///
-/// 開催場所の種類ごとの決まり:
+/// Rules per entity type:
 ///
 /// | `entity_type` | `channel_id` | `entity_metadata` | `scheduled_end_time` |
 /// |-|-|-|-|
-/// | `STAGE_INSTANCE` | 要る | 入れない | 任意 |
-/// | `VOICE` | 要る | 入れない | 任意 |
-/// | `EXTERNAL` | 入れない | `location` が要る | 要る |
+/// | `STAGE_INSTANCE` | required | not set | optional |
+/// | `VOICE` | required | not set | optional |
+/// | `EXTERNAL` | not set | `location` required | required |
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreateScheduledEvent {
-    /// 名前 (100 文字まで)。
+    /// The name (up to 100 characters).
     pub name: String,
     pub privacy_level: ScheduledEventPrivacyLevel,
     pub scheduled_start_time: Timestamp,
@@ -289,24 +289,24 @@ pub struct CreateScheduledEvent {
     pub entity_metadata: Option<ScheduledEventEntityMetadata>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_end_time: Option<Timestamp>,
-    /// 説明 (1000 文字まで)。
+    /// The description (up to 1000 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// カバー画像 (data URI)。
+    /// The cover image (a data URI).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recurrence_rule: Option<RecurrenceRule>,
 }
 
-/// イベントを変える (`PATCH /guilds/{id}/scheduled-events/{id}`)。入れなかった項目はそのまま。
+/// Edits an event (`PATCH /guilds/{id}/scheduled-events/{id}`). Fields not set stay unchanged.
 ///
-/// 始める・終えるときは `status` を変える。`EXTERNAL` に変えるときは、`channel_id` に null、
-/// `entity_metadata` に `location`、`scheduled_end_time` を入れる。
-/// `EXTERNAL` でないイベントの `entity_metadata` は無視される。
+/// To start or end it, change `status`. To change it to `EXTERNAL`, set `channel_id` to null,
+/// `entity_metadata` to a `location`, and `scheduled_end_time`.
+/// `entity_metadata` is ignored for events that are not `EXTERNAL`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditScheduledEvent {
-    /// 開くチャンネル (`EXTERNAL` に変えるときは null)。
+    /// The channel where it takes place (null when changing to `EXTERNAL`).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub channel_id: Nullable<ChannelId>,
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
@@ -319,17 +319,17 @@ pub struct EditScheduledEvent {
     pub scheduled_start_time: Option<Timestamp>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_end_time: Option<Timestamp>,
-    /// 説明 (null で消す)。
+    /// The description (null clears it).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub description: Nullable<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entity_type: Option<ScheduledEventEntityType>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<ScheduledEventStatus>,
-    /// カバー画像 (data URI。null で消す)。
+    /// The cover image (a data URI; null clears it).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub image: Nullable<String>,
-    /// 繰り返し方 (null で繰り返さなくする)。
+    /// The recurrence rule (null stops recurrence).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub recurrence_rule: Nullable<RecurrenceRule>,
 }

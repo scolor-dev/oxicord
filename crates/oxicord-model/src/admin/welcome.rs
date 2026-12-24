@@ -1,70 +1,70 @@
-//! ようこそ画面 (developers/resources/guild.mdx の Welcome Screen) と、
-//! 新しいメンバー向けのホームの設定 (サーバーガイド。仕様にだけある)。
+//! The welcome screen (Welcome Screen in developers/resources/guild.mdx) and
+//! the home settings for new members (the server guide; only in the spec).
 
 use serde::{Deserialize, Serialize};
 
 use crate::{ChannelId, EmojiId, GuildId, Nullable, PartialEmoji, UserId};
 
-/// ようこそ画面 (`GET /guilds/{id}/welcome-screen`、招待のサーバーの `welcome_screen`)。
+/// A welcome screen (`GET /guilds/{id}/welcome-screen`, and `welcome_screen` of an invite's server).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WelcomeScreen {
-    /// ようこそ画面に出すサーバーの説明。
+    /// The server description shown on the welcome screen.
     pub description: Option<String>,
-    /// ようこそ画面に出すチャンネル (5 つまで)。
+    /// The channels shown on the welcome screen (up to 5).
     pub welcome_channels: Vec<WelcomeScreenChannel>,
 }
 
-/// ようこそ画面に出すチャンネル。受け取るときも送るときも同じ型。
+/// A channel shown on the welcome screen. The same type is used for receiving and sending.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WelcomeScreenChannel {
     pub channel_id: ChannelId,
-    /// チャンネルの説明 (送るときは 1-50 文字)。
+    /// The description of the channel (1-50 characters when sending).
     pub description: String,
-    /// カスタム絵文字。
+    /// A custom emoji.
     pub emoji_id: Option<EmojiId>,
-    /// カスタム絵文字の名前か Unicode の絵文字 (絵文字がなければ null)。
+    /// The name of a custom emoji, or a Unicode emoji (null if there is no emoji).
     pub emoji_name: Option<String>,
 }
 
-/// ようこそ画面を変える (`PATCH /guilds/{id}/welcome-screen`)。入れなかった項目はそのまま。
+/// Edits the welcome screen (`PATCH /guilds/{id}/welcome-screen`). Fields not set stay unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditWelcomeScreen {
-    /// 有効にするか。
+    /// Whether to enable it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
-    /// 出すチャンネル (5 つまで)。
+    /// The channels to show (up to 5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub welcome_channels: Option<Vec<WelcomeScreenChannel>>,
-    /// サーバーの説明 (140 文字まで。null で消す)。
+    /// The server description (up to 140 characters; null clears it).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub description: Nullable<String>,
 }
 
-/// 新しいメンバー向けのホームの設定 (`GET /guilds/{id}/new-member-welcome`。仕様にだけある)。
+/// The home settings for new members (`GET /guilds/{id}/new-member-welcome`; only in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GuildHomeSettings {
     pub guild_id: GuildId,
     pub enabled: bool,
-    /// ようこそのメッセージ。
+    /// The welcome message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub welcome_message: Option<WelcomeMessage>,
-    /// 新しいメンバーにしてほしいこと。
+    /// The actions new members are asked to take.
     #[serde(default)]
     pub new_member_actions: Vec<NewMemberAction>,
-    /// 役に立つチャンネル。
+    /// Helpful channels.
     #[serde(default)]
     pub resource_channels: Vec<ResourceChannel>,
 }
 
-/// ようこそのメッセージ (仕様にだけある)。
+/// A welcome message (only in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WelcomeMessage {
-    /// 書いた人として出す人。
+    /// The users shown as its authors.
     pub author_ids: Vec<UserId>,
     pub message: String,
 }
 
-/// 新しいメンバーにしてほしいこと (仕様にだけある)。
+/// An action new members are asked to take (only in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewMemberAction {
     pub channel_id: ChannelId,
@@ -73,29 +73,29 @@ pub struct NewMemberAction {
     pub description: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji: Option<PartialEmoji>,
-    /// アイコンの画像のハッシュ。
+    /// The hash of the icon image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
 }
 
 int_enum! {
-    /// 新しいメンバーにしてほしいことの種類 (仕様にだけある)。
+    /// The type of action new members are asked to take (only in the spec).
     pub enum NewMemberActionType: u8 {
-        /// チャンネルを見る。
+        /// View a channel.
         View = 0,
-        /// チャンネルで話す。
+        /// Talk in a channel.
         Talk = 1,
     }
 }
 
-/// 役に立つチャンネル (仕様にだけある)。
+/// A helpful channel (only in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResourceChannel {
     pub channel_id: ChannelId,
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji: Option<PartialEmoji>,
-    /// アイコンの画像のハッシュ。
+    /// The hash of the icon image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     pub description: String,

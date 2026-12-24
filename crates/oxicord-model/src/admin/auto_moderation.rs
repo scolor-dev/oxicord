@@ -1,43 +1,43 @@
-//! 自動モデレーション (developers/resources/auto-moderation.mdx)。
+//! Auto moderation (developers/resources/auto-moderation.mdx).
 //!
-//! 仕様はルールの種類 (キーワード・スパム・既定のキーワード・メンションのスパム・
-//! プロフィール) ごとに型を分けているが、違うのは `trigger_metadata` の中身だけなので
-//! 1 つの型にまとめた。処置 (action) も同じ。
+//! The spec has separate types per rule type (keyword, spam, default keyword list, mention spam,
+//! profile), but they differ only in the contents of `trigger_metadata`, so they are combined into
+//! one type. The same goes for actions.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{AutoModerationRuleId, ChannelId, GuildId, MessageId, RoleId, UserId};
 
-/// 自動モデレーションのルール。
+/// An auto moderation rule.
 ///
-/// `GET /guilds/{id}/auto-moderation/rules` などと、Gateway の `AUTO_MODERATION_RULE_*` で届く。
+/// Delivered by `GET /guilds/{id}/auto-moderation/rules` and similar endpoints, and by the Gateway's `AUTO_MODERATION_RULE_*`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AutoModerationRule {
     pub id: AutoModerationRuleId,
     pub guild_id: GuildId,
     pub name: String,
-    /// 最初に作った人。
+    /// The user who first created it.
     pub creator_id: UserId,
-    /// どの場面で調べるか。
+    /// In which situations it checks.
     pub event_type: AutoModerationEventType,
-    /// 何を調べるか。
+    /// What it checks.
     pub trigger_type: AutoModerationTriggerType,
-    /// 調べ方の設定 (`trigger_type` で使う項目が決まる)。
+    /// The trigger settings (the fields used are determined by `trigger_type`).
     pub trigger_metadata: AutoModerationTriggerMetadata,
-    /// 引っかかったときの処置。
+    /// The actions taken when triggered.
     pub actions: Vec<AutoModerationAction>,
     pub enabled: bool,
-    /// 対象にしないロール (20 個まで)。
+    /// Roles that are exempt (up to 20).
     #[serde(default)]
     pub exempt_roles: Vec<RoleId>,
-    /// 対象にしないチャンネル (50 個まで)。
+    /// Channels that are exempt (up to 50).
     #[serde(default)]
     pub exempt_channels: Vec<ChannelId>,
 }
 
-/// ルールの調べ方の設定。受け取るときも送るときも同じ型。
+/// The trigger settings of a rule. The same type is used for receiving and sending.
 ///
-/// | 項目 | 使うルールの種類 |
+/// | Field | Rule types that use it |
 /// |-|-|
 /// | `keyword_filter`, `regex_patterns` | `KEYWORD`, `USER_PROFILE` |
 /// | `presets` | `DEFAULT_KEYWORD_LIST` |
@@ -45,86 +45,86 @@ pub struct AutoModerationRule {
 /// | `mention_total_limit`, `mention_raid_protection_enabled` | `MENTION_SPAM` |
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct AutoModerationTriggerMetadata {
-    /// 探す語 (1000 個まで。1 つ 60 文字まで。`*` で前方・後方・部分一致)。
+    /// Words to look for (up to 1000, each up to 60 characters; `*` for prefix, suffix, or substring matches).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyword_filter: Option<Vec<String>>,
-    /// 探す正規表現 (Rust の regex。10 個まで。1 つ 260 文字まで)。
+    /// Regular expressions to look for (Rust regex; up to 10, each up to 260 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub regex_patterns: Option<Vec<String>>,
-    /// Discord が用意した語のまとまり。
+    /// Word sets provided by Discord.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub presets: Option<Vec<AutoModerationKeywordPreset>>,
-    /// 引っかけない語 (`KEYWORD` と `USER_PROFILE` は 100 個まで、
-    /// `DEFAULT_KEYWORD_LIST` は 1000 個まで。1 つ 60 文字まで)。
+    /// Words that do not trigger (up to 100 for `KEYWORD` and `USER_PROFILE`,
+    /// up to 1000 for `DEFAULT_KEYWORD_LIST`; each up to 60 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allow_list: Option<Vec<String>>,
-    /// 1 つのメッセージで許すメンション (ユーザーとロール) の数 (50 まで)。
+    /// The number of mentions (users and roles) allowed in one message (up to 50).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mention_total_limit: Option<u8>,
-    /// メンションの集団攻撃を自動で見つけるか。
+    /// Whether to automatically detect mention raids.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mention_raid_protection_enabled: Option<bool>,
 }
 
-/// ルールに引っかかったときの処置。受け取るときも送るときも同じ型。
+/// An action taken when a rule triggers. The same type is used for receiving and sending.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AutoModerationAction {
     #[serde(rename = "type")]
     pub kind: AutoModerationActionType,
-    /// 処置の設定 (`type` で使う項目が決まる。要らない種類では省ける)。
+    /// The action settings (the fields used are determined by `type`; may be omitted for types that need none).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<AutoModerationActionMetadata>,
 }
 
-/// 処置の設定。
+/// The settings of an action.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct AutoModerationActionMetadata {
-    /// 報告を書き込むチャンネル (`FLAG_TO_CHANNEL`)。
+    /// The channel to post the alert to (`FLAG_TO_CHANNEL`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,
-    /// タイムアウトの長さ (秒。2419200 = 4 週間まで。`USER_COMMUNICATION_DISABLED`)。
+    /// The timeout duration (in seconds, up to 2419200 = 4 weeks; `USER_COMMUNICATION_DISABLED`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_seconds: Option<u32>,
-    /// メッセージを止めたときに本人に見せる説明 (`BLOCK_MESSAGE`。仕様では 300 文字まで、
-    /// 公式ドキュメントでは 150 文字まで)。
+    /// The explanation shown to the user when a message is blocked (`BLOCK_MESSAGE`; up to 300 characters
+    /// in the spec, up to 150 characters in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_message: Option<String>,
 }
 
-/// ルールを作る (`POST /guilds/{id}/auto-moderation/rules`)。
+/// Creates a rule (`POST /guilds/{id}/auto-moderation/rules`).
 ///
-/// 仕様はルールの種類ごとに型を分けているが、違うのは `trigger_metadata` の中身だけ。
+/// The spec has separate types per rule type, but they differ only in the contents of `trigger_metadata`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreateAutoModerationRule {
-    /// 名前 (100 文字まで)。
+    /// The name (up to 100 characters).
     pub name: String,
     pub event_type: AutoModerationEventType,
     pub trigger_type: AutoModerationTriggerType,
-    /// 調べ方の設定 (`DEFAULT_KEYWORD_LIST` と `USER_PROFILE` では要る)。
+    /// The trigger settings (required for `DEFAULT_KEYWORD_LIST` and `USER_PROFILE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trigger_metadata: Option<AutoModerationTriggerMetadata>,
-    /// 処置 (1-5 個)。
+    /// The actions (1-5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<AutoModerationAction>>,
-    /// 有効にするか (省くと `false`)。
+    /// Whether to enable it (`false` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
-    /// 対象にしないロール (20 個まで)。
+    /// Roles that are exempt (up to 20).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exempt_roles: Option<Vec<RoleId>>,
-    /// 対象にしないチャンネル (50 個まで)。
+    /// Channels that are exempt (up to 50).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exempt_channels: Option<Vec<ChannelId>>,
 }
 
-/// ルールを変える (`PATCH /guilds/{id}/auto-moderation/rules/{id}`)。入れなかった項目はそのまま。
+/// Edits a rule (`PATCH /guilds/{id}/auto-moderation/rules/{id}`). Fields not set stay unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditAutoModerationRule {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_type: Option<AutoModerationEventType>,
-    /// 仕様にはあるが、公式ドキュメントでは変えられない。
+    /// In the spec, but cannot be changed according to the official docs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trigger_type: Option<AutoModerationTriggerType>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -139,84 +139,84 @@ pub struct EditAutoModerationRule {
     pub exempt_channels: Option<Vec<ChannelId>>,
 }
 
-/// ルールが働いて処置をした (Gateway の `AUTO_MODERATION_ACTION_EXECUTION`)。
+/// A rule triggered and an action was taken (the Gateway's `AUTO_MODERATION_ACTION_EXECUTION`).
 ///
-/// 仕様にない。項目は公式ドキュメント (developers/events/gateway-events.mdx) から。
+/// Not in the spec. Fields come from the official docs (developers/events/gateway-events.mdx).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AutoModerationActionExecution {
     pub guild_id: GuildId,
-    /// した処置。
+    /// The action taken.
     pub action: AutoModerationAction,
     pub rule_id: AutoModerationRuleId,
     pub rule_trigger_type: AutoModerationTriggerType,
-    /// 引っかかった内容を書いた人。
+    /// The user who wrote the content that triggered it.
     pub user_id: UserId,
-    /// 内容を書いたチャンネル。
+    /// The channel where the content was written.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,
-    /// 内容のあるメッセージ (止められたとき・メッセージでないときはない)。
+    /// The message with the content (absent when it was blocked, or when it is not a message).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_id: Option<MessageId>,
-    /// 処置で書き込んだ報告のメッセージ (`FLAG_TO_CHANNEL` のときだけ)。
+    /// The alert message posted by the action (only for `FLAG_TO_CHANNEL`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alert_system_message_id: Option<MessageId>,
-    /// 書いた内容 (`MESSAGE_CONTENT` の intent が要る。ないときは空)。
+    /// The content written (requires the `MESSAGE_CONTENT` intent; empty without it).
     #[serde(default)]
     pub content: String,
-    /// ルールで設定した語のうち、引っかかったもの。
+    /// The word configured in the rule that triggered.
     pub matched_keyword: Option<String>,
-    /// 内容のうち、引っかかった部分 (`MESSAGE_CONTENT` の intent が要る)。
+    /// The part of the content that triggered (requires the `MESSAGE_CONTENT` intent).
     pub matched_content: Option<String>,
 }
 
 int_enum! {
-    /// ルールが何を調べるか (公式ドキュメントでの名前は括弧の中)。
+    /// What a rule checks (the name in the official docs is in parentheses).
     pub enum AutoModerationTriggerType: u8 {
-        /// 設定した語 (`KEYWORD`。サーバーに 6 個まで)。
+        /// Configured words (`KEYWORD`; up to 6 per server).
         Keyword = 1,
-        /// スパムらしい内容 (`SPAM`。1 個まで)。
+        /// Content that looks like spam (`SPAM`; up to 1).
         MlSpam = 3,
-        /// Discord が用意した語のまとまり (`KEYWORD_PRESET`。1 個まで)。
+        /// Word sets provided by Discord (`KEYWORD_PRESET`; up to 1).
         DefaultKeywordList = 4,
-        /// メンションが多すぎる (`MENTION_SPAM`。1 個まで)。
+        /// Too many mentions (`MENTION_SPAM`; up to 1).
         MentionSpam = 5,
-        /// メンバーのプロフィールの語 (`MEMBER_PROFILE`。1 個まで)。
+        /// Words in member profiles (`MEMBER_PROFILE`; up to 1).
         UserProfile = 6,
     }
 }
 
 int_enum! {
-    /// ルールをどの場面で調べるか (公式ドキュメントでの名前は括弧の中)。
+    /// In which situations a rule checks (the name in the official docs is in parentheses).
     pub enum AutoModerationEventType: u8 {
-        /// メッセージを送った・編集したとき (`MESSAGE_SEND`)。
+        /// When a message is sent or edited (`MESSAGE_SEND`).
         MessageSend = 1,
-        /// メンバーが参加した・プロフィールを変えたとき (`MEMBER_UPDATE`)。
+        /// When a member joins or updates their profile (`MEMBER_UPDATE`).
         GuildMemberJoinOrUpdate = 2,
     }
 }
 
 int_enum! {
-    /// Discord が用意した語のまとまり。
+    /// A word set provided by Discord.
     pub enum AutoModerationKeywordPreset: u8 {
-        /// 罵り言葉。
+        /// Profanity.
         Profanity = 1,
-        /// 性的な語。
+        /// Sexual content.
         SexualContent = 2,
-        /// 差別的な語。
+        /// Slurs.
         Slurs = 3,
     }
 }
 
 int_enum! {
-    /// 処置の種類 (公式ドキュメントでの名前は括弧の中)。
+    /// The type of an action (the name in the official docs is in parentheses).
     pub enum AutoModerationActionType: u8 {
-        /// メッセージを止める (`BLOCK_MESSAGE`)。
+        /// Blocks the message (`BLOCK_MESSAGE`).
         BlockMessage = 1,
-        /// 内容をチャンネルに報告する (`SEND_ALERT_MESSAGE`)。
+        /// Reports the content to a channel (`SEND_ALERT_MESSAGE`).
         FlagToChannel = 2,
-        /// タイムアウトにする (`TIMEOUT`。`KEYWORD` と `MENTION_SPAM` のルールだけ)。
+        /// Times out the member (`TIMEOUT`; only for `KEYWORD` and `MENTION_SPAM` rules).
         UserCommunicationDisabled = 3,
-        /// テキスト・ボイスなどを使えなくする (`BLOCK_MEMBER_INTERACTION`)。
+        /// Blocks the member from using text, voice, and so on (`BLOCK_MEMBER_INTERACTION`).
         QuarantineUser = 4,
     }
 }

@@ -1,16 +1,16 @@
-//! ボイスのリージョン (developers/resources/voice.mdx の Voice Region)。
+//! Voice regions (Voice Region in developers/resources/voice.mdx).
 
 use serde::{Deserialize, Serialize};
 
-/// ボイスのリージョン (`GET /voice/regions`, `GET /guilds/{id}/regions`)。
+/// A voice region (`GET /voice/regions`, `GET /guilds/{id}/regions`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceRegion {
     pub id: String,
     pub name: String,
-    /// 自分にいちばん近いサーバーか (1 つだけ `true`)。
+    /// Whether it is the closest server to the bot (only one is `true`).
     pub optimal: bool,
-    /// 非推奨か (切り替え先にしない)。
+    /// Whether it is deprecated (do not switch to it).
     pub deprecated: bool,
-    /// イベントなどのための特別なリージョンか。
+    /// Whether it is a special region for events and the like.
     pub custom: bool,
 }

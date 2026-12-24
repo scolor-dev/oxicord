@@ -1,71 +1,71 @@
-//! サーバーへの参加申請と、参加の前に答える質問 (メンバーシップスクリーニング)。
+//! Requests to join a server and the questions answered before joining (membership screening).
 //!
-//! 公式ドキュメントには載っていない (仕様にだけある)。
+//! Not in the official docs (only in the spec).
 
 use serde::{Deserialize, Serialize};
 
 use crate::{GuildId, JoinRequestId, Timestamp, User, UserId};
 
-/// 参加申請 (`GET /guilds/{id}/requests` の要素、`PATCH /guilds/{id}/requests/{id}`)。
+/// A join request (an element of `GET /guilds/{id}/requests`, and `PATCH /guilds/{id}/requests/{id}`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JoinRequest {
     pub id: JoinRequestId,
     pub created_at: Timestamp,
-    /// 審査した時刻。
+    /// When it was reviewed.
     pub reviewed_at: Option<Timestamp>,
     pub application_status: Option<JoinRequestStatus>,
-    /// 断った理由。
+    /// The reason for rejection.
     pub rejection_reason: Option<String>,
     pub guild_id: GuildId,
-    /// 申請した人。
+    /// The user who made the request.
     pub user_id: UserId,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
-    /// 質問への答え。
+    /// The answers to the questions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form_responses: Option<Vec<VerificationFormField>>,
-    /// 審査した人。
+    /// The user who reviewed it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actioned_by_user: Option<User>,
 }
 
-/// 参加申請の一覧 (`GET /guilds/{id}/requests`)。
+/// A list of join requests (`GET /guilds/{id}/requests`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JoinRequests {
-    /// 全体の数。
+    /// The total count.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total: Option<u32>,
     #[serde(default)]
     pub guild_join_requests: Vec<JoinRequest>,
 }
 
-/// 参加申請を認める・断る (`PATCH /guilds/{id}/requests/{id}`。仕様に名前のない型)。
+/// Approves or rejects a join request (`PATCH /guilds/{id}/requests/{id}`; a type without a name in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActionJoinRequest {
-    /// `APPROVED` か `REJECTED`。
+    /// `APPROVED` or `REJECTED`.
     pub action: JoinRequestStatus,
-    /// 断る理由 (`REJECTED` のときだけ。160 文字まで)。
+    /// The reason for rejection (only for `REJECTED`; up to 160 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rejection_reason: Option<String>,
 }
 
 str_enum! {
-    /// 参加申請の状態。
+    /// The status of a join request.
     pub enum JoinRequestStatus {
-        /// 書き始めた。
+        /// Started.
         Started = "STARTED",
-        /// 出した (審査待ち)。
+        /// Submitted (awaiting review).
         Submitted = "SUBMITTED",
-        /// 断られた。
+        /// Rejected.
         Rejected = "REJECTED",
-        /// 認められた。
+        /// Approved.
         Approved = "APPROVED",
     }
 }
 
-/// 参加の前に答える質問 1 つと、その答え。
+/// A question answered before joining, and its answer.
 ///
-/// 仕様は質問の種類 (規約・短い文・長い文・選択) ごとに型を分けているが、1 つの型にまとめた。
+/// The spec has separate types per question type (terms, short text, paragraph, multiple choice), but they are combined into one type.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerificationFormField {
     pub field_type: VerificationFormFieldType,
@@ -73,46 +73,46 @@ pub struct VerificationFormField {
     pub label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// 答えが要るか。
+    /// Whether an answer is required.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
-    /// 規約の各項目 (`TERMS`)。
+    /// Each item of the terms (`TERMS`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub values: Option<Vec<String>>,
-    /// 選択肢 (`MULTIPLE_CHOICE`)。
+    /// The options (`MULTIPLE_CHOICE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choices: Option<Vec<String>>,
-    /// 入力欄の見本 (`TEXT_INPUT`, `PARAGRAPH`)。
+    /// The placeholder of the input field (`TEXT_INPUT`, `PARAGRAPH`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
-    /// 答え。
+    /// The answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response: Option<VerificationFormResponse>,
 }
 
-/// 質問への答え (形は質問の種類で決まる)。
+/// An answer to a question (the shape depends on the question type).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]
 pub enum VerificationFormResponse {
-    /// 規約に同意したか (`TERMS`)。
+    /// Whether the terms were accepted (`TERMS`).
     Agreed(bool),
-    /// 選んだ選択肢の位置 (`MULTIPLE_CHOICE`)。
+    /// The index of the selected option (`MULTIPLE_CHOICE`).
     Choice(u32),
-    /// 書いた文 (`TEXT_INPUT`, `PARAGRAPH`)。
+    /// The text written (`TEXT_INPUT`, `PARAGRAPH`).
     Text(String),
 }
 
 str_enum! {
-    /// 参加の前に答える質問の種類。
+    /// The type of a question answered before joining.
     pub enum VerificationFormFieldType {
-        /// 規約への同意。
+        /// Accepting the terms.
         Terms = "TERMS",
-        /// 短い文。
+        /// Short text.
         TextInput = "TEXT_INPUT",
-        /// 長い文。
+        /// Long text.
         Paragraph = "PARAGRAPH",
-        /// 選択。
+        /// Multiple choice.
         MultipleChoice = "MULTIPLE_CHOICE",
     }
 }

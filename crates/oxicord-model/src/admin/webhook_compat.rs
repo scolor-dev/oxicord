@@ -1,29 +1,29 @@
-//! Slack・GitHub と同じ形で Webhook に送る本文
-//! (`POST /webhooks/{id}/{token}/slack`, `POST /webhooks/{id}/{token}/github`)。
+//! Bodies sent to a webhook in the same shape as Slack and GitHub
+//! (`POST /webhooks/{id}/{token}/slack`, `POST /webhooks/{id}/{token}/github`).
 //!
-//! 項目は公式の仕様から。どれも送る側 (Slack・GitHub の形) が決めるもので、
-//! Discord が読むのはここにある項目だけ。
+//! Fields come from the `OpenAPI` spec. They are all defined by the sender (the Slack and GitHub formats),
+//! and Discord reads only the fields here.
 
 use serde::{Deserialize, Serialize};
 
-/// Slack と同じ形の本文。Slack の `channel`, `icon_emoji`, `mrkdwn`, `mrkdwn_in` は使えない。
+/// A body in the same shape as Slack. Slack's `channel`, `icon_emoji`, `mrkdwn`, and `mrkdwn_in` are not supported.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SlackWebhook {
-    /// 本文 (2000 文字まで)。
+    /// The text (up to 2000 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
-    /// 既定の名前の代わりに使う名前。
+    /// A name to use instead of the default name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
-    /// 既定のアバターの代わりに使う画像の URL。
+    /// The URL of an image to use instead of the default avatar.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_url: Option<String>,
-    /// 添付 (埋め込みになる)。
+    /// Attachments (become embeds).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<SlackAttachment>>,
 }
 
-/// Slack の添付 (埋め込みになる)。
+/// A Slack attachment (becomes an embed).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SlackAttachment {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -32,10 +32,10 @@ pub struct SlackAttachment {
     pub title_link: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
-    /// 色 (`#rrggbb`)。
+    /// The color (`#rrggbb`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
-    /// 時刻 (Unix 時刻の秒)。
+    /// The time (Unix time in seconds).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ts: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -58,7 +58,7 @@ pub struct SlackAttachment {
     pub fields: Option<Vec<SlackAttachmentField>>,
 }
 
-/// Slack の添付の欄。
+/// A field of a Slack attachment.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SlackAttachmentField {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -69,11 +69,11 @@ pub struct SlackAttachmentField {
     pub inline: Option<bool>,
 }
 
-/// GitHub の Webhook と同じ形の本文 (GitHub が送るイベントの一部の項目)。
+/// A body in the same shape as a GitHub webhook (some fields of the events GitHub sends).
 ///
-/// Discord が扱うイベントは `commit_comment`, `create`, `delete`, `fork`, `issue_comment`, `issues`,
+/// The events Discord handles are `commit_comment`, `create`, `delete`, `fork`, `issue_comment`, `issues`,
 /// `member`, `public`, `pull_request`, `pull_request_review`, `pull_request_review_comment`,
-/// `push`, `release`, `watch`, `check_run`, `check_suite`, `discussion`, `discussion_comment`。
+/// `push`, `release`, `watch`, `check_run`, `check_suite`, `discussion`, and `discussion_comment`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubWebhook {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -117,7 +117,7 @@ pub struct GithubWebhook {
     pub answer: Option<GithubComment>,
 }
 
-/// GitHub のユーザー。
+/// A GitHub user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubUser {
     pub id: u64,
@@ -126,7 +126,7 @@ pub struct GithubUser {
     pub avatar_url: String,
 }
 
-/// GitHub のコメント。
+/// A GitHub comment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubComment {
     pub id: u64,
@@ -137,7 +137,7 @@ pub struct GithubComment {
     pub body: String,
 }
 
-/// GitHub の issue / pull request。
+/// A GitHub issue / pull request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubIssue {
     pub id: u64,
@@ -147,12 +147,12 @@ pub struct GithubIssue {
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
-    /// pull request なら入る (中身は使わない)。
+    /// Present for a pull request (its contents are not used).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pull_request: Option<serde_json::Value>,
 }
 
-/// GitHub のリポジトリ。
+/// A GitHub repository.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubRepository {
     pub id: u64,
@@ -161,7 +161,7 @@ pub struct GithubRepository {
     pub full_name: String,
 }
 
-/// GitHub のリリース。
+/// A GitHub release.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubRelease {
     pub id: u64,
@@ -170,7 +170,7 @@ pub struct GithubRelease {
     pub author: GithubUser,
 }
 
-/// GitHub のコミット。
+/// A GitHub commit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubCommit {
     pub id: String,
@@ -179,7 +179,7 @@ pub struct GithubCommit {
     pub author: GithubAuthor,
 }
 
-/// GitHub のコミットの作者。
+/// The author of a GitHub commit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubAuthor {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -187,7 +187,7 @@ pub struct GithubAuthor {
     pub name: String,
 }
 
-/// GitHub のレビュー。
+/// A GitHub review.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubReview {
     pub user: GithubUser,
@@ -197,7 +197,7 @@ pub struct GithubReview {
     pub state: String,
 }
 
-/// GitHub のチェックの実行。
+/// A GitHub check run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubCheckRun {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -213,7 +213,7 @@ pub struct GithubCheckRun {
     pub pull_requests: Option<Vec<GithubCheckPullRequest>>,
 }
 
-/// GitHub のチェックの結果。
+/// The output of a GitHub check.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct GithubCheckRunOutput {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -222,7 +222,7 @@ pub struct GithubCheckRunOutput {
     pub summary: Option<String>,
 }
 
-/// GitHub のチェックのまとまり。
+/// A GitHub check suite.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubCheckSuite {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -235,19 +235,19 @@ pub struct GithubCheckSuite {
     pub app: GithubCheckApp,
 }
 
-/// GitHub のチェックの対象の pull request。
+/// A pull request that a GitHub check targets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubCheckPullRequest {
     pub number: u64,
 }
 
-/// GitHub のチェックをしたアプリ。
+/// The app that ran a GitHub check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubCheckApp {
     pub name: String,
 }
 
-/// GitHub のディスカッション。
+/// A GitHub discussion.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubDiscussion {
     pub title: String,

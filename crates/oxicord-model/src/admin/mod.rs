@@ -1,21 +1,21 @@
-//! サーバーの管理まわりの型。
+//! Types for server administration.
 //!
-//! - `audit_log`: 監査ログ。
-//! - `auto_moderation`: 自動モデレーション。
-//! - `ban`: BAN・メンバーの一括削除・招待や DM を止める操作。
-//! - `integration`: サーバーの連携。
-//! - `invite`: 招待とバニティ URL。
-//! - `join_request`: サーバーへの参加申請と、参加の前に答える質問。
-//! - `onboarding`: オンボーディング。
-//! - `scheduled_event`: サーバーのイベント。
-//! - `soundboard`: サウンドボード。
-//! - `stage`: ステージのインスタンス。
-//! - `template`: サーバーのテンプレート。
-//! - `voice_region`: ボイスのリージョン。
-//! - `webhook`: Webhook。
-//! - `webhook_compat`: Slack・GitHub と同じ形で Webhook に送る本文。
-//! - `welcome`: ようこそ画面と、新しいメンバー向けのホームの設定。
-//! - `widget`: サーバーのウィジェット。
+//! - `audit_log`: audit logs.
+//! - `auto_moderation`: auto moderation.
+//! - `ban`: bans, guild prune, and pausing invites and DMs.
+//! - `integration`: server integrations.
+//! - `invite`: invites and vanity URLs.
+//! - `join_request`: requests to join a server and the questions answered before joining.
+//! - `onboarding`: onboarding.
+//! - `scheduled_event`: server scheduled events.
+//! - `soundboard`: the soundboard.
+//! - `stage`: stage instances.
+//! - `template`: server templates.
+//! - `voice_region`: voice regions.
+//! - `webhook`: webhooks.
+//! - `webhook_compat`: bodies sent to a webhook in the same shape as Slack and GitHub.
+//! - `welcome`: the welcome screen and the home settings for new members.
+//! - `widget`: server widgets.
 
 mod audit_log;
 mod auto_moderation;

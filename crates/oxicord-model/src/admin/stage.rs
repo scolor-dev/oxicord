@@ -1,60 +1,60 @@
-//! ステージのインスタンス (developers/resources/stage-instance.mdx)。
+//! Stage instances (developers/resources/stage-instance.mdx).
 
 use serde::{Deserialize, Serialize};
 
 use crate::{ChannelId, GuildId, ScheduledEventId, StageInstanceId};
 
-/// ステージのインスタンス (話している最中のステージ)。
+/// A stage instance (a stage that is currently live).
 ///
-/// `GET /stage-instances/{channel_id}` などと、Gateway の `STAGE_INSTANCE_*` で届く。
+/// Delivered by `GET /stage-instances/{channel_id}` and similar endpoints, and by the Gateway's `STAGE_INSTANCE_*`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StageInstance {
     pub id: StageInstanceId,
     pub guild_id: GuildId,
-    /// ステージチャンネル。
+    /// The stage channel.
     pub channel_id: ChannelId,
-    /// 話題 (1-120 文字)。
+    /// The topic (1-120 characters).
     pub topic: String,
     pub privacy_level: StagePrivacyLevel,
-    /// ステージの発見を止めているか (非推奨)。
+    /// Whether stage discovery is disabled (deprecated).
     #[serde(default)]
     pub discoverable_disabled: bool,
-    /// 結びついたイベント。
+    /// The associated scheduled event.
     pub guild_scheduled_event_id: Option<ScheduledEventId>,
 }
 
 int_enum! {
-    /// ステージを見られる人。
+    /// Who can see a stage.
     pub enum StagePrivacyLevel: u8 {
-        /// 誰でも (非推奨)。
+        /// Anyone (deprecated).
         Public = 1,
-        /// サーバーのメンバーだけ。
+        /// Only server members.
         GuildOnly = 2,
     }
 }
 
-/// ステージを始める (`POST /stage-instances`。仕様に名前のない型)。
+/// Starts a stage (`POST /stage-instances`; a type without a name in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreateStageInstance {
-    /// ステージチャンネル。
+    /// The stage channel.
     pub channel_id: ChannelId,
-    /// 話題 (1-120 文字)。
+    /// The topic (1-120 characters).
     pub topic: String,
-    /// 省くと `GUILD_ONLY`。
+    /// `GUILD_ONLY` if omitted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub privacy_level: Option<StagePrivacyLevel>,
-    /// @everyone に始まったことを知らせるか (`MENTION_EVERYONE` が要る)。
+    /// Whether to notify @everyone that it started (requires `MENTION_EVERYONE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub send_start_notification: Option<bool>,
-    /// 結びつけるイベント。
+    /// The scheduled event to associate.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_scheduled_event_id: Option<ScheduledEventId>,
 }
 
-/// ステージを変える (`PATCH /stage-instances/{channel_id}`。仕様に名前のない型)。
+/// Edits a stage (`PATCH /stage-instances/{channel_id}`; a type without a name in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditStageInstance {
-    /// 話題 (1-120 文字)。
+    /// The topic (1-120 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub topic: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

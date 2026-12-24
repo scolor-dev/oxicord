@@ -1,4 +1,4 @@
-//! 監査ログ・自動モデレーション・BAN・参加申請の型のテスト。
+//! Tests for the audit log, auto moderation, ban, and join request types.
 
 use serde_json::json;
 
@@ -88,7 +88,7 @@ fn decodes_audit_log() {
         Some(ChannelId::new(697_138_785_317_814_292))
     );
     assert_eq!(delete.count.as_deref(), Some("3"));
-    // 知らない項目も捨てずに持つ
+    // Unknown fields are kept, not discarded
     assert_eq!(delete.other["new_key"], "x");
 
     assert_eq!(
@@ -97,10 +97,10 @@ fn decodes_audit_log() {
     );
     assert_eq!(log.integrations[0].kind, crate::IntegrationType::Twitch);
     assert_eq!(log.integrations[0].enabled, None);
-    // 要素の null は読み飛ばす
+    // Null elements are skipped
     assert!(log.auto_moderation_rules.is_empty());
 
-    // 書き戻しても options の知らない項目が残る
+    // Unknown fields in options remain after writing back
     let written = serde_json::to_value(&log.audit_log_entries[2]).unwrap();
     assert_eq!(written["options"]["new_key"], "x");
     assert!(written.get("changes").is_none());
@@ -108,7 +108,7 @@ fn decodes_audit_log() {
 
 #[test]
 fn decodes_auto_moderation_rules() {
-    // 公式ドキュメントの例 (キーワード)
+    // The example from the official docs (keyword)
     let keyword: AutoModerationRule = serde_json::from_value(json!({
         "id": "969707018069872670",
         "guild_id": "613425648685547541",
@@ -154,7 +154,7 @@ fn decodes_auto_moderation_rules() {
     );
     assert_eq!(keyword.exempt_roles.len(), 2);
 
-    // メンションのスパム
+    // Mention spam
     let mention: AutoModerationRule = serde_json::from_value(json!({
         "id": "969707018069872671",
         "guild_id": "613425648685547541",
@@ -181,7 +181,7 @@ fn decodes_auto_moderation_rules() {
     );
     assert!(mention.actions[1].metadata.is_none());
 
-    // 作るときは入れなかった項目を送らない
+    // When creating, fields not set are not sent
     let create = CreateAutoModerationRule {
         name: "no spam".into(),
         event_type: AutoModerationEventType::MessageSend,
@@ -209,7 +209,7 @@ fn decodes_auto_moderation_rules() {
 
 #[test]
 fn decodes_ban() {
-    // 公式ドキュメントの例
+    // The example from the official docs
     let ban: Ban = serde_json::from_value(json!({
         "reason": "mentioning b1nzy",
         "user": {

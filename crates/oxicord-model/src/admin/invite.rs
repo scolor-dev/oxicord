@@ -1,4 +1,4 @@
-//! 招待 (developers/resources/invite.mdx) とバニティ URL。
+//! Invites (developers/resources/invite.mdx) and vanity URLs.
 
 use serde::{Deserialize, Serialize};
 
@@ -8,246 +8,246 @@ use crate::{
     VerificationLevel, WelcomeScreen,
 };
 
-/// 招待。
+/// An invite.
 ///
-/// `GET /invites/{code}`、`GET /channels/{id}/invites`、`GET /guilds/{id}/invites`、
-/// `POST /channels/{id}/invites` で届く。仕様はサーバー・グループ DM・フレンドの招待で
-/// 型を分けているが、1 つの型にまとめた。種類によって入らない項目は `None` になる。
-/// 招待の作り手の情報 (`uses`, `max_uses`, `max_age`, `temporary`, `created_at`) は、
-/// `MANAGE_GUILD` があるときなどに入る。
+/// Delivered by `GET /invites/{code}`, `GET /channels/{id}/invites`, `GET /guilds/{id}/invites`, and
+/// `POST /channels/{id}/invites`. The spec has separate types for server, group DM, and friend invites,
+/// but they are combined into one type here. Fields that do not apply to a type are `None`.
+/// Information about the invite's creation (`uses`, `max_uses`, `max_age`, `temporary`, `created_at`) is
+/// included when the bot has `MANAGE_GUILD`, for example.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Invite {
     #[serde(rename = "type")]
     pub kind: InviteType,
-    /// 招待のコード。
+    /// The invite code.
     pub code: String,
-    /// 招待先のサーバー (一部の項目だけ。サーバーの招待のとき)。
+    /// The server invited to (only some fields; for server invites).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild: Option<InviteGuild>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// 招待先のチャンネル (一部の項目だけ)。
+    /// The channel invited to (only some fields).
     pub channel: Option<InviteChannel>,
-    /// 作った人。
+    /// The creator.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inviter: Option<User>,
-    /// ボイスチャンネルの招待の、開くものの種類。
+    /// What a voice channel invite opens.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_type: Option<InviteTargetType>,
-    /// 配信を見せる人 (`STREAM` のとき)。
+    /// The user whose stream is shown (for `STREAM`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_user: Option<User>,
-    /// 開くアプリ (`EMBEDDED_APPLICATION` のとき。一部の項目だけ)。
+    /// The application to open (for `EMBEDDED_APPLICATION`; only some fields).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_application: Option<Application>,
-    /// 開くチャンネル (仕様にだけある)。
+    /// The channel to open (only in the spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_channel_id: Option<ChannelId>,
-    /// 開くメッセージ (仕様にだけある)。
+    /// The message to open (only in the spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_message_id: Option<MessageId>,
-    /// オンラインの人数のおおよそ (`with_counts=true` のとき)。
+    /// The approximate number of online members (with `with_counts=true`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approximate_presence_count: Option<u32>,
-    /// メンバーの人数のおおよそ (`with_counts=true` のとき。グループ DM では人数)。
+    /// The approximate number of members (with `with_counts=true`; for group DMs, the number of recipients).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approximate_member_count: Option<u32>,
-    /// 切れる時刻 (切れないなら null)。
+    /// When it expires (null if it never expires).
     pub expires_at: Option<Timestamp>,
-    /// イベント (`guild_scheduled_event_id` を付けて取ったとき)。
+    /// The scheduled event (when fetched with `guild_scheduled_event_id`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_scheduled_event: Option<ScheduledEvent>,
-    /// サーバーの招待のフラグ。
+    /// The flags of a server invite.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<InviteFlags>,
-    /// 招待を受けた人に付くロール (一部の項目だけ)。
+    /// The roles given to users who accept the invite (only some fields).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roles: Option<Vec<InviteRole>>,
-    /// 使われた回数。
+    /// The number of times it was used.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub uses: Option<u32>,
-    /// 使える回数 (0 なら無制限)。
+    /// The maximum number of uses (0 means unlimited).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_uses: Option<u32>,
-    /// 使える秒数 (0 なら無期限)。
+    /// The lifetime in seconds (0 means it never expires).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_age: Option<u32>,
-    /// 一時的なメンバーとして入れるか (ロールを付けないと、切断したときに追い出す)。
+    /// Whether it grants temporary membership (members without a role are kicked when they disconnect).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub temporary: Option<bool>,
-    /// 作った時刻。
+    /// When it was created.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_at: Option<Timestamp>,
-    /// 招待した人が連絡先にいるか (仕様にだけある)。
+    /// Whether the inviter is in the user's contacts (only in the spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_contact: Option<bool>,
-    /// 招待した人のフレンドの数 (フレンドの招待。仕様にだけある)。
+    /// The inviter's number of friends (friend invites; only in the spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub friends_count: Option<u32>,
-    /// 参加した人がニックネームを変えられるか (仕様にだけある)。
+    /// Whether joining users can change their nickname (only in the spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_nickname_changeable: Option<bool>,
-    /// ステージの様子 (非推奨。公式ドキュメントにだけある)。
+    /// The stage state (deprecated; only in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stage_instance: Option<InviteStageInstance>,
 }
 
-/// 招待先のサーバー (一部の項目だけ)。
+/// The server invited to (only some fields).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InviteGuild {
     pub id: GuildId,
     pub name: String,
-    /// 招待の背景の画像のハッシュ。
+    /// The hash of the invite splash image.
     pub splash: Option<String>,
-    /// バナーの画像のハッシュ。
+    /// The hash of the banner image.
     pub banner: Option<String>,
     pub description: Option<String>,
-    /// アイコンの画像のハッシュ。
+    /// The hash of the icon image.
     pub icon: Option<String>,
     #[serde(default)]
     pub features: Vec<GuildFeature>,
     pub verification_level: Option<VerificationLevel>,
-    /// バニティ URL のコード。
+    /// The vanity URL code.
     pub vanity_url_code: Option<String>,
     pub nsfw_level: Option<NsfwLevel>,
     pub nsfw: Option<bool>,
-    /// ブーストの数。
+    /// The number of boosts.
     #[serde(default)]
     pub premium_subscription_count: u32,
-    /// ようこそ画面 (コミュニティサーバーのとき。公式ドキュメントにだけある)。
+    /// The welcome screen (for community servers; only in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub welcome_screen: Option<WelcomeScreen>,
 }
 
-/// 招待先のチャンネル (一部の項目だけ)。
+/// The channel invited to (only some fields).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InviteChannel {
     pub id: ChannelId,
     #[serde(rename = "type")]
     pub kind: ChannelType,
     pub name: Option<String>,
-    /// アイコンの画像のハッシュ (グループ DM のとき)。
+    /// The hash of the icon image (for group DMs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    /// 年齢制限があるか。
+    /// Whether it is age-restricted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nsfw: Option<bool>,
-    /// 参加している人 (グループ DM のとき)。
+    /// The recipients (for group DMs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recipients: Option<Vec<InviteChannelRecipient>>,
 }
 
-/// 招待先のグループ DM に参加している人 (一部の項目だけ)。
+/// A recipient of the group DM invited to (only some fields).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InviteChannelRecipient {
     pub id: UserId,
     pub username: String,
-    /// アバターの画像のハッシュ。
+    /// The hash of the avatar image.
     pub avatar: Option<String>,
 }
 
-/// 招待を受けた人に付くロール (一部の項目だけ)。
+/// A role given to users who accept the invite (only some fields).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InviteRole {
     pub id: RoleId,
     pub name: String,
     pub position: i32,
-    /// 色 (非推奨。`colors` を使う)。
+    /// The color (deprecated; use `colors`).
     #[serde(default)]
     pub color: u32,
     #[serde(default)]
     pub colors: RoleColors,
-    /// アイコンの画像のハッシュ。
+    /// The hash of the icon image.
     pub icon: Option<String>,
-    /// 絵文字のアイコン。
+    /// The emoji icon.
     pub unicode_emoji: Option<String>,
-    /// 権限 (仕様にだけある)。
+    /// The permissions (only in the spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permissions: Option<Permissions>,
 }
 
-/// 招待先のステージの様子 (非推奨。公式ドキュメントにだけある)。
+/// The state of the stage invited to (deprecated; only in the official docs).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InviteStageInstance {
-    /// 話している人 (一部の項目だけ)。
+    /// The speakers (only some fields).
     #[serde(default)]
     pub members: Vec<Member>,
-    /// 参加している人数。
+    /// The number of participants.
     pub participant_count: u32,
-    /// 話している人数。
+    /// The number of speakers.
     pub speaker_count: u32,
-    /// 話題 (1-120 文字)。
+    /// The topic (1-120 characters).
     pub topic: String,
 }
 
 int_enum! {
-    /// 招待の種類。
+    /// The type of an invite.
     pub enum InviteType: u8 {
-        /// サーバー。
+        /// A server.
         Guild = 0,
-        /// グループ DM。
+        /// A group DM.
         GroupDm = 1,
-        /// フレンド。
+        /// A friend.
         Friend = 2,
     }
 }
 
 int_enum! {
-    /// ボイスチャンネルの招待で開くものの種類。
+    /// What a voice channel invite opens.
     pub enum InviteTargetType: u8 {
-        /// 配信。
+        /// A stream.
         Stream = 1,
-        /// 埋め込みのアプリ (アクティビティ)。
+        /// An embedded application (an activity).
         EmbeddedApplication = 2,
-        /// ロールのサブスクリプションの購入 (仕様にだけある)。
+        /// Purchasing a role subscription (only in the spec).
         RoleSubscriptionsPurchase = 3,
     }
 }
 
 flags! {
-    /// サーバーの招待のフラグ (公式ドキュメントの Guild Invite Flags)。
+    /// The flags of a server invite (Guild Invite Flags in the official docs).
     pub struct InviteFlags: u64 {
-        /// ボイスチャンネルへのゲストの招待。
+        /// A guest invite to a voice channel.
         const IS_GUEST_INVITE = 1 << 0;
     }
 }
 
-/// 招待を作る (`POST /channels/{id}/invites`)。
+/// Creates an invite (`POST /channels/{id}/invites`).
 ///
-/// 仕様はサーバーのチャンネルとグループ DM で型を分けているが、グループ DM で使えるのは
-/// `max_age` だけなので 1 つの型にまとめた。入れなかった項目は既定の値になる。
-/// `target_users_file` (招待を受けられる人の CSV) は `multipart/form-data` のファイルで送る。
+/// The spec has separate types for server channels and group DMs, but group DMs can only use
+/// `max_age`, so they are combined into one type. Fields not set take the default value.
+/// `target_users_file` (a CSV of the users who can accept the invite) is sent as a `multipart/form-data` file.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CreateInvite {
-    /// 使える秒数 (0 なら無期限。サーバーは 0-5184000、グループ DM は 1-2592000。省くと 86400)。
+    /// The lifetime in seconds (0 means it never expires; 0-5184000 for servers, 1-2592000 for group DMs; 86400 if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_age: Option<u32>,
-    /// 使える回数 (0-100。0 なら無制限。省くと 0)。
+    /// The maximum number of uses (0-100; 0 means unlimited; 0 if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_uses: Option<u32>,
-    /// 一時的なメンバーとして入れるか (省くと `false`)。
+    /// Whether it grants temporary membership (`false` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub temporary: Option<bool>,
-    /// 似た招待を使い回さず、必ず新しく作るか (省くと `false`)。
+    /// Whether to always create a new invite instead of reusing a similar one (`false` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unique: Option<bool>,
-    /// ボイスチャンネルの招待で開くものの種類。
+    /// What a voice channel invite opens.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_type: Option<InviteTargetType>,
-    /// 配信を見せる人 (`STREAM` のとき)。
+    /// The user whose stream is shown (for `STREAM`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_user_id: Option<UserId>,
-    /// 開くアプリ (`EMBEDDED_APPLICATION` のとき。`EMBEDDED` のフラグが要る)。
+    /// The application to open (for `EMBEDDED_APPLICATION`; requires the `EMBEDDED` flag).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_application_id: Option<ApplicationId>,
-    /// 招待を受けた人に付けるロール (250 個まで。仕様ではカンマ区切りの文字列も取る)。
+    /// The roles to give to users who accept the invite (up to 250; the spec also accepts a comma-separated string).
     #[serde(
         default,
         with = "crate::serde_helpers::id_list",
         skip_serializing_if = "Option::is_none"
     )]
     pub role_ids: Option<Vec<RoleId>>,
-    /// 招待を受けられる人 (1000 人まで。仕様ではカンマ区切りの文字列も取る)。
+    /// The users who can accept the invite (up to 1000; the spec also accepts a comma-separated string).
     #[serde(
         default,
         with = "crate::serde_helpers::id_list",
@@ -256,57 +256,57 @@ pub struct CreateInvite {
     pub target_user_ids: Option<Vec<UserId>>,
 }
 
-/// 招待を受けられる人を足す・外す
-/// (`POST /invites/{code}/target-users/bulk-add`, `.../bulk-delete`。仕様に名前のない型)。
+/// Adds or removes users who can accept an invite
+/// (`POST /invites/{code}/target-users/bulk-add`, `.../bulk-delete`; a type without a name in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct InviteTargetUsers {
-    /// 足す・外す人 (1-1000 人)。
+    /// The users to add or remove (1-1000).
     pub user_ids: Vec<UserId>,
 }
 
-/// 招待を受けられる人の CSV を読み込む処理の状態
-/// (`GET /invites/{code}/target-users/job-status`)。
+/// The status of the job that loads the CSV of users who can accept an invite
+/// (`GET /invites/{code}/target-users/job-status`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TargetUsersJobStatus {
     pub status: TargetUsersJobStatusType,
-    /// 読み込む人数。
+    /// The number of users to load.
     pub total_users: u32,
-    /// 読み込んだ人数。
+    /// The number of users loaded.
     pub processed_users: u32,
     pub created_at: Option<Timestamp>,
     pub completed_at: Option<Timestamp>,
-    /// 失敗したときの理由。
+    /// The reason, on failure.
     pub error_message: Option<String>,
 }
 
 int_enum! {
-    /// 招待を受けられる人を読み込む処理の状態。
+    /// The status of the job that loads the users who can accept an invite.
     pub enum TargetUsersJobStatusType: u8 {
-        /// 既定の値 (仕様の `UNSPECIFIED`)。
+        /// The default value (`UNSPECIFIED` in the spec).
         Unspecified = 0,
-        /// 処理中。
+        /// In progress.
         Processing = 1,
-        /// 終わった。
+        /// Completed.
         Completed = 2,
-        /// 失敗した (`error_message` に理由)。
+        /// Failed (the reason is in `error_message`).
         Failed = 3,
     }
 }
 
-/// サーバーのバニティ URL (`GET /guilds/{id}/vanity-url`)。
+/// A server's vanity URL (`GET /guilds/{id}/vanity-url`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VanityUrl {
-    /// コード (設定していなければ null)。
+    /// The code (null if not set).
     pub code: Option<String>,
-    /// 使われた回数。
+    /// The number of times it was used.
     #[serde(default)]
     pub uses: u32,
-    /// エラー (仕様にだけある)。
+    /// An error (only in the spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<VanityUrlError>,
 }
 
-/// バニティ URL のエラー (仕様にだけある)。
+/// A vanity URL error (only in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VanityUrlError {
     pub message: String,

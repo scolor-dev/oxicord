@@ -1,4 +1,4 @@
-//! 招待と Webhook の型のテスト。
+//! Tests for the invite and webhook types.
 
 use serde_json::json;
 
@@ -10,7 +10,7 @@ use crate::{
 
 #[test]
 fn decodes_invite_with_target_and_guild() {
-    // 公式ドキュメントの例
+    // The example from the official docs
     let invite: Invite = serde_json::from_value(json!({
         "type": 0,
         "code": "0vCdhLbwjZZTWZLD",
@@ -71,7 +71,7 @@ fn decodes_comma_separated_ids_in_create_invite() {
         create.role_ids,
         Some(vec![RoleId::new(1), RoleId::new(2), RoleId::new(3)])
     );
-    // 書き出すときは配列
+    // Written out as an array
     assert_eq!(
         serde_json::to_value(&create).unwrap(),
         json!({"max_age": 0, "role_ids": ["1", "2", "3"]})
@@ -87,7 +87,7 @@ fn decodes_comma_separated_ids_in_create_invite() {
 
 #[test]
 fn decodes_webhooks_and_hides_token() {
-    // 公式ドキュメントの例 (受信の Webhook)
+    // The example from the official docs (an incoming webhook)
     let incoming: Webhook = serde_json::from_value(json!({
         "name": "test webhook",
         "type": 1,
@@ -121,7 +121,7 @@ fn decodes_webhooks_and_hides_token() {
     assert!(debug.contains("WebhookToken(<redacted>)"), "{debug}");
     assert!(debug.contains("WebhookUrl(<redacted>)"), "{debug}");
 
-    // 公式ドキュメントの例 (チャンネルのフォロー)
+    // The example from the official docs (a channel follower)
     let follower: Webhook = serde_json::from_value(json!({
         "type": 2,
         "id": "752831914402115456",
@@ -149,7 +149,7 @@ fn decodes_webhooks_and_hides_token() {
     assert_eq!(follower.token, None);
     assert_eq!(follower.source_channel.unwrap().name, "announcements");
 
-    // 公式ドキュメントの例 (アプリの Webhook)
+    // The example from the official docs (an application webhook)
     let application: Webhook = serde_json::from_value(json!({
         "type": 3,
         "id": "658822586720976555",
@@ -186,7 +186,7 @@ fn shares_message_fields_in_execute_webhook() {
         read.avatar_url.as_deref(),
         Some("https://example.com/a.png")
     );
-    // 送ったメッセージの編集は EditMessage
+    // Editing a sent message uses EditMessage
     let edit = EditMessage {
         content: Nullable::Null,
         ..EditMessage::default()
@@ -199,7 +199,7 @@ fn shares_message_fields_in_execute_webhook() {
 
 #[test]
 fn decodes_webhook_in_access_token() {
-    // 公式ドキュメントの Webhook Token Response の例 (developers/topics/oauth2.mdx)
+    // The Webhook Token Response example from the official docs (developers/topics/oauth2.mdx)
     let token: crate::AccessToken = serde_json::from_value(json!({
         "token_type": "Bearer",
         "access_token": "GNaVzEtATqdh173tNHEXY9ZYAuhiYxvy",
@@ -225,7 +225,7 @@ fn decodes_webhook_in_access_token() {
         webhook.token.as_ref().unwrap().expose(),
         "kKDdjXa1g9tKNs0-_yOwLyALC9gydEWP6gr9sHabuK1vuofjhQDDnlOclJeRIvYK-pj_"
     );
-    // トークンも、トークンを含む URL も Debug に出さない
+    // Neither the token nor the URL containing it appears in Debug
     let shown = format!("{token:?}");
     assert!(!shown.contains("kKDdjXa1g9tKNs0"), "{shown}");
     assert!(!shown.contains("GNaVzEtATqdh"), "{shown}");

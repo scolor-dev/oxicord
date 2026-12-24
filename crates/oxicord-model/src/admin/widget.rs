@@ -1,46 +1,46 @@
-//! サーバーのウィジェット (developers/resources/guild.mdx の Guild Widget)。
+//! Server widgets (Guild Widget in developers/resources/guild.mdx).
 
 use serde::{Deserialize, Serialize};
 
 use crate::{ChannelId, GuildId, Nullable};
 
-/// ウィジェットの設定 (`GET` / `PATCH /guilds/{id}/widget`)。
+/// Widget settings (`GET` / `PATCH /guilds/{id}/widget`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WidgetSettings {
     pub enabled: bool,
-    /// ウィジェットの招待先のチャンネル。
+    /// The channel the widget invites to.
     pub channel_id: Option<ChannelId>,
 }
 
-/// ウィジェットの設定を変える (`PATCH /guilds/{id}/widget`。仕様に名前のない型)。
+/// Edits widget settings (`PATCH /guilds/{id}/widget`; a type without a name in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditWidgetSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
-    /// 招待先のチャンネル (null で外す)。
+    /// The channel to invite to (null removes it).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub channel_id: Nullable<ChannelId>,
 }
 
-/// ウィジェット (`GET /guilds/{id}/widget.json`)。認証なしで取れる。
+/// A widget (`GET /guilds/{id}/widget.json`). Can be fetched without authentication.
 ///
-/// メンバーの `id`, `discriminator`, `avatar` は伏せられている。
+/// Members' `id`, `discriminator`, and `avatar` are anonymized.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Widget {
     pub id: GuildId,
-    /// 名前 (2-100 文字)。
+    /// The name (2-100 characters).
     pub name: String,
-    /// 招待の URL (招待先のチャンネルがあるとき)。
+    /// The invite URL (when there is a channel to invite to).
     pub instant_invite: Option<String>,
-    /// @everyone が入れるボイス・ステージチャンネル。
+    /// Voice and stage channels that @everyone can join.
     pub channels: Vec<WidgetChannel>,
-    /// オンラインのメンバー (100 人まで)。
+    /// Online members (up to 100).
     pub members: Vec<WidgetMember>,
-    /// オンラインの人数。
+    /// The number of online members.
     pub presence_count: u32,
 }
 
-/// ウィジェットのチャンネル。
+/// A widget channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WidgetChannel {
     pub id: ChannelId,
@@ -48,66 +48,66 @@ pub struct WidgetChannel {
     pub position: i32,
 }
 
-/// ウィジェットのメンバー。
+/// A widget member.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WidgetMember {
-    /// 伏せた番号 (`"0"`, `"1"`, ...。本物のユーザーの ID ではない)。
+    /// An anonymized number (`"0"`, `"1"`, ...; not the real user ID).
     pub id: String,
     pub username: String,
-    /// 伏せられて、常に `0000`。
+    /// Anonymized; always `0000`.
     pub discriminator: WidgetDiscriminator,
-    /// 伏せられて、常に null。
+    /// Anonymized; always null.
     pub avatar: Option<String>,
-    /// オンライン状態 (`online`, `idle`, `dnd`)。
+    /// The online status (`online`, `idle`, `dnd`).
     pub status: String,
-    /// アバターの画像の URL。
+    /// The URL of the avatar image.
     pub avatar_url: String,
-    /// アクティビティ (名前だけ)。
+    /// The activity (only the name).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub activity: Option<WidgetActivity>,
-    /// サーバーでスピーカーミュートされているか (ボイスにいるとき)。
+    /// Whether the member is deafened in the server (when in voice).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deaf: Option<bool>,
-    /// サーバーでミュートされているか (ボイスにいるとき)。
+    /// Whether the member is muted in the server (when in voice).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mute: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub self_deaf: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub self_mute: Option<bool>,
-    /// 話す権限がないか (ステージ)。
+    /// Whether the member lacks permission to speak (stages).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suppress: Option<bool>,
-    /// いるボイスチャンネル。
+    /// The voice channel the member is in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,
 }
 
-/// ウィジェットのメンバーのアクティビティ。
+/// The activity of a widget member.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WidgetActivity {
     pub name: String,
 }
 
 str_enum! {
-    /// ウィジェットのメンバーの discriminator (伏せられて、常に `0000`)。
+    /// The discriminator of a widget member (anonymized; always `0000`).
     pub enum WidgetDiscriminator {
         Zeroes = "0000",
     }
 }
 
 str_enum! {
-    /// ウィジェットの画像の形 (`GET /guilds/{id}/widget.png?style=`)。
+    /// The style of the widget image (`GET /guilds/{id}/widget.png?style=`).
     pub enum WidgetStyle {
-        /// Discord のアイコンとオンラインの人数 (既定)。
+        /// The Discord icon and the number of online members (the default).
         Shield = "shield",
-        /// 大きな画像。サーバーのアイコン・名前・人数と、下に "POWERED BY DISCORD"。
+        /// A large image: the server icon, name, and member count, with "POWERED BY DISCORD" below.
         Banner1 = "banner1",
-        /// 小さな画像。サーバーのアイコン・名前・人数と、右に Discord のロゴ。
+        /// A small image: the server icon, name, and member count, with the Discord logo on the right.
         Banner2 = "banner2",
-        /// 大きな画像。下の左に Discord のロゴ、右に "Chat Now"。
+        /// A large image with the Discord logo at the bottom left and "Chat Now" at the bottom right.
         Banner3 = "banner3",
-        /// 上に大きな Discord のロゴ、下に "JOIN MY SERVER" のボタン。
+        /// A large Discord logo at the top and a "JOIN MY SERVER" button at the bottom.
         Banner4 = "banner4",
     }
 }

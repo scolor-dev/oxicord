@@ -1,4 +1,4 @@
-//! サーバーの連携 (developers/resources/guild.mdx の Integration)。
+//! Server integrations (Integration in developers/resources/guild.mdx).
 
 use serde::{Deserialize, Serialize};
 
@@ -7,76 +7,76 @@ use crate::{
     OAuth2Scope, RoleId, Timestamp, User,
 };
 
-/// サーバーの連携 (`GET /guilds/{id}/integrations`、監査ログの `integrations`)。
+/// A server integration (`GET /guilds/{id}/integrations`, and the audit log's `integrations`).
 ///
-/// 仕様は種類 (Discord のアプリ・外部のサービス・サーバーのサブスクリプション) ごとと、
-/// 監査ログの一部の項目だけのものに型を分けているが、1 つの型にまとめた。
-/// 種類によって入らない項目は `None` になる。
+/// The spec has separate types per kind (Discord application, external service, server subscription)
+/// plus one with only some fields for the audit log, but they are combined into one type.
+/// Fields that do not apply to a kind are `None`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Integration {
     pub id: IntegrationId,
     #[serde(rename = "type")]
     pub kind: IntegrationType,
     pub name: Option<String>,
-    /// 連携のアカウント。
+    /// The integration's account.
     pub account: IntegrationAccount,
-    /// 有効か (監査ログのものにはない)。
+    /// Whether it is enabled (absent in the audit log).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
-    /// 連携したアプリ (Discord のアプリのとき)。
+    /// The integrated application (for Discord applications).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application: Option<Application>,
-    /// 連携したアプリ (監査ログの、Discord のアプリのとき)。
+    /// The integrated application (in the audit log, for Discord applications).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application_id: Option<ApplicationId>,
-    /// アプリに認可したスコープ (Discord のアプリのとき)。
+    /// The scopes the application was authorized for (for Discord applications).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scopes: Vec<OAuth2Scope>,
-    /// 連携した人 (古い連携にはないことがある)。
+    /// The user who added the integration (may be absent for old integrations).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
-    /// 同期しているか (外部のサービスのとき)。
+    /// Whether it is syncing (for external services).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub syncing: Option<bool>,
-    /// 購読者に付けるロール (外部のサービスのとき)。
+    /// The role given to subscribers (for external services).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub role_id: Option<RoleId>,
-    /// 絵文字を同期するか (Twitch のとき)。
+    /// Whether emojis are synced (for Twitch).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enable_emoticons: Option<bool>,
-    /// 購読が切れた人をどうするか (外部のサービスのとき)。
+    /// What happens to users whose subscription expires (for external services).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expire_behavior: Option<IntegrationExpireBehavior>,
-    /// 購読が切れてから処置までの猶予 (外部のサービスのとき)。
+    /// The grace period between a subscription expiring and the action (for external services).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expire_grace_period: Option<IntegrationExpireGracePeriod>,
-    /// 最後に同期した時刻 (外部のサービスのとき)。
+    /// When it was last synced (for external services).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub synced_at: Option<Timestamp>,
-    /// 購読者の数 (外部のサービスのとき)。
+    /// The number of subscribers (for external services).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subscriber_count: Option<u32>,
-    /// 取り消されたか (外部のサービスのとき)。
+    /// Whether it was revoked (for external services).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub revoked: Option<bool>,
-    /// サーバー (Gateway の `INTEGRATION_CREATE` / `INTEGRATION_UPDATE` だけ。
-    /// 公式ドキュメントにだけある)。
+    /// The server (only in the Gateway's `INTEGRATION_CREATE` / `INTEGRATION_UPDATE`.
+    /// Only in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
 }
 
 int_enum! {
-    /// 購読が切れた人をどうするか。
+    /// What happens to users whose subscription expires.
     pub enum IntegrationExpireBehavior: u8 {
-        /// ロールを外す。
+        /// Removes the role.
         RemoveRole = 0,
-        /// 追い出す。
+        /// Kicks the user.
         Kick = 1,
     }
 }
 
 int_enum! {
-    /// 購読が切れてから処置までの猶予 (日)。
+    /// The grace period between a subscription expiring and the action (in days).
     pub enum IntegrationExpireGracePeriod: u8 {
         OneDay = 1,
         ThreeDays = 3,

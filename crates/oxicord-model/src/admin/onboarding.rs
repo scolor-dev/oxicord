@@ -1,4 +1,4 @@
-//! オンボーディング (developers/resources/guild.mdx の Guild Onboarding)。
+//! Onboarding (Guild Onboarding in developers/resources/guild.mdx).
 
 use serde::{Deserialize, Serialize};
 
@@ -6,85 +6,85 @@ use crate::{
     ChannelId, EmojiId, GuildId, OnboardingPromptId, OnboardingPromptOptionId, PartialEmoji, RoleId,
 };
 
-/// サーバーのオンボーディング (`GET` / `PUT /guilds/{id}/onboarding`)。
+/// A server's onboarding (`GET` / `PUT /guilds/{id}/onboarding`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Onboarding {
     pub guild_id: GuildId,
-    /// オンボーディングと「チャンネル & ロール」に出す質問。
+    /// The prompts shown in onboarding and in "Channels & Roles".
     pub prompts: Vec<OnboardingPrompt>,
-    /// メンバーが最初から入るチャンネル。
+    /// The channels members are added to by default.
     pub default_channel_ids: Vec<ChannelId>,
     pub enabled: bool,
-    /// 有効にするための条件の数え方 (公式ドキュメントの例にはない)。
+    /// How the requirements for enabling it are counted (not in the official docs' example).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<OnboardingMode>,
 }
 
-/// オンボーディングの質問。受け取るときも送るときも同じ型。
+/// An onboarding prompt. The same type is used for receiving and sending.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OnboardingPrompt {
     pub id: OnboardingPromptId,
-    /// 送るとき省くと `MULTIPLE_CHOICE`。
+    /// `MULTIPLE_CHOICE` if omitted when sending.
     #[serde(rename = "type")]
     pub kind: OnboardingPromptType,
-    /// 選択肢 (送るときは 1-50 個)。
+    /// The options (1-50 when sending).
     pub options: Vec<OnboardingPromptOption>,
-    /// 題 (送るときは 1-100 文字)。
+    /// The title (1-100 characters when sending).
     pub title: String,
-    /// 1 つだけ選べるか。
+    /// Whether only one option can be selected.
     #[serde(default)]
     pub single_select: bool,
-    /// オンボーディングを終える前に答えが要るか。
+    /// Whether an answer is required before finishing onboarding.
     #[serde(default)]
     pub required: bool,
-    /// オンボーディングに出すか (`false` なら「チャンネル & ロール」にだけ出す)。
+    /// Whether it is shown in onboarding (if `false`, it is shown only in "Channels & Roles").
     #[serde(default)]
     pub in_onboarding: bool,
 }
 
-/// オンボーディングの質問の選択肢。受け取るときも送るときも同じ型。
+/// An option of an onboarding prompt. The same type is used for receiving and sending.
 ///
-/// 受け取るときは絵文字が `emoji` に入る。送るときは `emoji_id`, `emoji_name`,
-/// `emoji_animated` を使う。
+/// When received, the emoji is in `emoji`. When sending, use `emoji_id`, `emoji_name`, and
+/// `emoji_animated`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct OnboardingPromptOption {
-    /// 受け取るときは必ずある。新しい選択肢を送るときは省く。
+    /// Always present when received. Omitted when sending a new option.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<OnboardingPromptOptionId>,
-    /// 題 (送るときは 1-50 文字)。
+    /// The title (1-50 characters when sending).
     pub title: String,
-    /// 説明 (送るときは 100 文字まで)。
+    /// The description (up to 100 characters when sending).
     pub description: Option<String>,
-    /// 絵文字 (受け取るとき)。
+    /// The emoji (when received).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji: Option<PartialEmoji>,
-    /// カスタム絵文字 (送るとき)。
+    /// A custom emoji (when sending).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji_id: Option<EmojiId>,
-    /// Unicode の絵文字、またはカスタム絵文字の名前 (送るとき)。
+    /// A Unicode emoji, or the name of a custom emoji (when sending).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji_name: Option<String>,
-    /// 動く絵文字か (送るとき)。
+    /// Whether the emoji is animated (when sending).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji_animated: Option<bool>,
-    /// 選んだ人に付けるロール (50 個まで)。
+    /// The roles given to users who select it (up to 50).
     #[serde(default)]
     pub role_ids: Vec<RoleId>,
-    /// 選んだ人を入れるチャンネル (50 個まで)。
+    /// The channels users who select it are added to (up to 50).
     #[serde(default)]
     pub channel_ids: Vec<ChannelId>,
 }
 
-/// オンボーディングを変える (`PUT /guilds/{id}/onboarding`)。入れなかった項目はそのまま。
+/// Edits onboarding (`PUT /guilds/{id}/onboarding`). Fields not set stay unchanged.
 ///
-/// 有効にするには、既定のチャンネルが 7 つ以上要り、そのうち 5 つ以上で @everyone が
-/// メッセージを送れなければならない。
+/// To enable it, at least 7 default channels are required, and @everyone must be able to send
+/// messages in at least 5 of them.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditOnboarding {
-    /// 質問 (15 個まで)。
+    /// The prompts (up to 15).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompts: Option<Vec<OnboardingPrompt>>,
-    /// メンバーが最初から入るチャンネル (500 個まで)。
+    /// The channels members are added to by default (up to 500).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_channel_ids: Option<Vec<ChannelId>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -94,21 +94,21 @@ pub struct EditOnboarding {
 }
 
 int_enum! {
-    /// オンボーディングを有効にするための条件の数え方。
+    /// How the requirements for enabling onboarding are counted.
     pub enum OnboardingMode: u8 {
-        /// 既定のチャンネルだけを数える。
+        /// Counts only default channels.
         OnboardingDefault = 0,
-        /// 既定のチャンネルと質問を数える。
+        /// Counts default channels and prompts.
         OnboardingAdvanced = 1,
     }
 }
 
 int_enum! {
-    /// オンボーディングの質問の形。
+    /// The format of an onboarding prompt.
     pub enum OnboardingPromptType: u8 {
-        /// 選択肢を並べる。
+        /// A list of options.
         MultipleChoice = 0,
-        /// ドロップダウン。
+        /// A dropdown.
         Dropdown = 1,
     }
 }

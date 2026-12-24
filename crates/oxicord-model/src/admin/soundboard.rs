@@ -1,83 +1,83 @@
-//! サウンドボード (developers/resources/soundboard.mdx)。
+//! The soundboard (developers/resources/soundboard.mdx).
 
 use serde::{Deserialize, Serialize};
 
 use crate::{EmojiId, GuildId, Nullable, SoundboardSoundId, User};
 
-/// サウンドボードの音。
+/// A soundboard sound.
 ///
-/// `GET /guilds/{id}/soundboard-sounds` などと `GET /soundboard-default-sounds` (既定の音。
-/// `guild_id` と `user` はない)、Gateway の `GUILD_SOUNDBOARD_SOUND_*` で届く。
+/// Delivered by `GET /guilds/{id}/soundboard-sounds` and similar endpoints, `GET /soundboard-default-sounds` (default sounds;
+/// without `guild_id` and `user`), and the Gateway's `GUILD_SOUNDBOARD_SOUND_*`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SoundboardSound {
     pub name: String,
     pub sound_id: SoundboardSoundId,
-    /// 音量 (0-1)。
+    /// The volume (0-1).
     pub volume: f64,
-    /// カスタム絵文字。
+    /// A custom emoji.
     pub emoji_id: Option<EmojiId>,
-    /// Unicode の絵文字。
+    /// A Unicode emoji.
     pub emoji_name: Option<String>,
-    /// 音のあるサーバー (既定の音にはない)。
+    /// The server the sound belongs to (absent for default sounds).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// 使えるか (ブーストが減ると `false` になることがある)。
+    /// Whether it is usable (may become `false` when boosts are lost).
     #[serde(default = "crate::serde_helpers::default_true")]
     pub available: bool,
-    /// 作った人 (`CREATE_GUILD_EXPRESSIONS` か `MANAGE_GUILD_EXPRESSIONS` があるとき)。
+    /// The creator (with `CREATE_GUILD_EXPRESSIONS` or `MANAGE_GUILD_EXPRESSIONS`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
 }
 
-/// サーバーのサウンドボードの音の一覧 (`GET /guilds/{id}/soundboard-sounds`)。
+/// A list of a server's soundboard sounds (`GET /guilds/{id}/soundboard-sounds`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SoundboardSounds {
     pub items: Vec<SoundboardSound>,
 }
 
-/// 音を足す (`POST /guilds/{id}/soundboard-sounds`)。
+/// Adds a sound (`POST /guilds/{id}/soundboard-sounds`).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct CreateSoundboardSound {
-    /// 名前 (2-32 文字)。
+    /// The name (2-32 characters).
     pub name: String,
-    /// 音 (mp3 か ogg の data URI)。
+    /// The sound (a data URI of mp3 or ogg).
     pub sound: String,
-    /// 音量 (0-1。省くと 1)。
+    /// The volume (0-1; 1 if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volume: Option<f64>,
-    /// カスタム絵文字。
+    /// A custom emoji.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji_id: Option<EmojiId>,
-    /// Unicode の絵文字。
+    /// A Unicode emoji.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji_name: Option<String>,
 }
 
-/// 音を変える (`PATCH /guilds/{id}/soundboard-sounds/{id}`)。入れなかった項目はそのまま。
+/// Edits a sound (`PATCH /guilds/{id}/soundboard-sounds/{id}`). Fields not set stay unchanged.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct EditSoundboardSound {
-    /// 名前 (2-32 文字)。
+    /// The name (2-32 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// 音量 (0-1)。
+    /// The volume (0-1).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volume: Option<f64>,
-    /// カスタム絵文字 (null で外す)。
+    /// A custom emoji (null removes it).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub emoji_id: Nullable<EmojiId>,
-    /// Unicode の絵文字 (null で外す)。
+    /// A Unicode emoji (null removes it).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub emoji_name: Nullable<String>,
 }
 
-/// 音を鳴らす (`POST /channels/{id}/send-soundboard-sound`)。
+/// Plays a sound (`POST /channels/{id}/send-soundboard-sound`).
 ///
-/// 自分がそのボイスチャンネルにいて、`SPEAK` と `USE_SOUNDBOARD` が要る
-/// (ほかのサーバーの音は `USE_EXTERNAL_SOUNDS` も)。
+/// The bot must be in that voice channel and needs `SPEAK` and `USE_SOUNDBOARD`
+/// (and also `USE_EXTERNAL_SOUNDS` for sounds from other servers).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SendSoundboardSound {
     pub sound_id: SoundboardSoundId,
-    /// 音のあるサーバー (ほかのサーバーの音を鳴らすときは要る)。
+    /// The server the sound belongs to (required when playing a sound from another server).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_guild_id: Option<GuildId>,
 }

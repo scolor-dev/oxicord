@@ -1,4 +1,4 @@
-//! サーバーのテンプレート (developers/resources/guild-template.mdx)。
+//! Server templates (developers/resources/guild-template.mdx).
 
 use serde::{Deserialize, Serialize};
 
@@ -9,37 +9,37 @@ use crate::{
     SystemChannelFlags, ThreadSearchTagSetting, Timestamp, User, UserId, VerificationLevel,
 };
 
-/// サーバーのテンプレート (`GET /guilds/templates/{code}`, `GET /guilds/{id}/templates` など)。
+/// A server template (`GET /guilds/templates/{code}`, `GET /guilds/{id}/templates`, and so on).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GuildTemplate {
-    /// コード (テンプレートの ID)。
+    /// The code (the template's ID).
     pub code: String,
     pub name: String,
     pub description: Option<String>,
-    /// 使われた回数。
+    /// The number of times it was used.
     pub usage_count: u32,
     pub creator_id: UserId,
     pub creator: Option<User>,
     pub created_at: Timestamp,
-    /// 最後にもとのサーバーと同期した時刻。
+    /// When it was last synced with the source server.
     pub updated_at: Timestamp,
-    /// もとのサーバー。
+    /// The source server.
     pub source_guild_id: GuildId,
-    /// サーバーの写し。
+    /// The snapshot of the server.
     pub serialized_source_guild: TemplateGuild,
-    /// 同期していない変更があるか。
+    /// Whether it has unsynced changes.
     pub is_dirty: Option<bool>,
 }
 
-/// テンプレートの中のサーバーの写し。
+/// The snapshot of a server inside a template.
 ///
-/// ロールとチャンネルの ID は、本物の ID ではなく 0, 1, 2... の仮の番号 (整数)。
-/// `afk_channel_id`, `system_channel_id`, `parent_id` も仮の番号を指す。
+/// Role and channel IDs are not real IDs but placeholder numbers 0, 1, 2... (integers).
+/// `afk_channel_id`, `system_channel_id`, and `parent_id` also point to placeholder numbers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TemplateGuild {
     pub name: String,
     pub description: Option<String>,
-    /// ボイスのリージョン (非推奨)。
+    /// The voice region (deprecated).
     pub region: Option<String>,
     pub verification_level: VerificationLevel,
     pub default_message_notifications: DefaultMessageNotificationLevel,
@@ -54,69 +54,69 @@ pub struct TemplateGuild {
     pub roles: Vec<TemplateRole>,
     #[serde(default)]
     pub channels: Vec<TemplateChannel>,
-    /// アイコンの画像のハッシュ (公式ドキュメントにだけある)。
+    /// The hash of the icon image (only in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_hash: Option<String>,
 }
 
-/// テンプレートの中のロール。
+/// A role inside a template.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TemplateRole {
-    /// 仮の番号。
+    /// The placeholder number.
     pub id: RoleId,
     pub name: String,
     pub permissions: Permissions,
-    /// 色 (非推奨。`colors` を使う)。
+    /// The color (deprecated; use `colors`).
     #[serde(default)]
     pub color: u32,
-    /// 色 (公式ドキュメントの例にはない)。
+    /// The colors (not in the official docs' example).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub colors: Option<RoleColors>,
     #[serde(default)]
     pub hoist: bool,
     #[serde(default)]
     pub mentionable: bool,
-    /// アイコンの画像のハッシュ。
+    /// The hash of the icon image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    /// 絵文字のアイコン。
+    /// The emoji icon.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unicode_emoji: Option<String>,
 }
 
-/// テンプレートの中のチャンネル。
+/// A channel inside a template.
 ///
-/// 公式ドキュメントの例には一部の項目しかないので、省かれた項目は既定の値にする。
+/// The official docs' example has only some fields, so omitted fields take the default value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TemplateChannel {
-    /// 仮の番号。
+    /// The placeholder number.
     pub id: Option<ChannelId>,
     #[serde(rename = "type")]
     pub kind: ChannelType,
     pub name: Option<String>,
     pub position: Option<i32>,
     pub topic: Option<String>,
-    /// ビットレート (ボイスチャンネル)。
+    /// The bitrate (voice channels).
     #[serde(default)]
     pub bitrate: u32,
-    /// 人数の上限 (ボイスチャンネル。0 なら無制限)。
+    /// The user limit (voice channels; 0 means unlimited).
     #[serde(default)]
     pub user_limit: u32,
     #[serde(default)]
     pub nsfw: bool,
-    /// 低速モードの秒数。
+    /// The slowmode in seconds.
     #[serde(default)]
     pub rate_limit_per_user: u32,
-    /// カテゴリ (仮の番号)。
+    /// The category (a placeholder number).
     pub parent_id: Option<ChannelId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_auto_archive_duration: Option<AutoArchiveDuration>,
     #[serde(default)]
     pub permission_overwrites: Vec<PermissionOverwrite>,
-    /// フォーラム・メディアチャンネルのタグ。
+    /// The tags of a forum or media channel.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub available_tags: Option<Vec<TemplateForumTag>>,
-    /// 仕様にだけある (意味は書かれていない)。
+    /// Only in the spec (its meaning is not documented).
     #[serde(default)]
     pub template: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -129,15 +129,15 @@ pub struct TemplateChannel {
     pub default_forum_layout: Option<ForumLayout>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_tag_setting: Option<ThreadSearchTagSetting>,
-    /// 色 (仕様にだけある)。
+    /// The color (only in the spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub theme_color: Option<u32>,
 }
 
-/// テンプレートの中のフォーラム・メディアチャンネルのタグ。
+/// A tag of a forum or media channel inside a template.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TemplateForumTag {
-    /// 仮の番号。
+    /// The placeholder number.
     pub id: Option<ForumTagId>,
     pub name: String,
     pub emoji_id: Option<EmojiId>,
@@ -145,23 +145,23 @@ pub struct TemplateForumTag {
     pub moderated: Option<bool>,
 }
 
-/// テンプレートを作る (`POST /guilds/{id}/templates`。仕様に名前のない型)。
+/// Creates a template (`POST /guilds/{id}/templates`; a type without a name in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CreateGuildTemplate {
-    /// 名前 (1-100 文字)。
+    /// The name (1-100 characters).
     pub name: String,
-    /// 説明 (0-120 文字)。
+    /// The description (0-120 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
 }
 
-/// テンプレートの名前と説明を変える (`PATCH /guilds/{id}/templates/{code}`。仕様に名前のない型)。
+/// Edits the name and description of a template (`PATCH /guilds/{id}/templates/{code}`; a type without a name in the spec).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditGuildTemplate {
-    /// 名前 (1-100 文字)。
+    /// The name (1-100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// 説明 (0-120 文字。null で消す)。
+    /// The description (0-120 characters; null clears it).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub description: Nullable<String>,
 }

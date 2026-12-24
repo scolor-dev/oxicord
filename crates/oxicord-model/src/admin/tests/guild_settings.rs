@@ -1,5 +1,5 @@
-//! サーバーの設定まわり (イベント・ウィジェット・ようこそ画面・オンボーディング・
-//! テンプレート・サウンドボード・ステージ) の型のテスト。
+//! Tests for the server settings types (scheduled events, widgets, welcome screens, onboarding,
+//! templates, soundboard, stages).
 
 use serde_json::json;
 
@@ -77,7 +77,7 @@ fn decodes_scheduled_event_with_recurrence() {
     assert!(event.guild_scheduled_event_exceptions[0].is_canceled);
     assert_eq!(event.creator.unwrap().username, "host");
 
-    // 変えるとき: null を送ると消える、送らなければそのまま
+    // When editing: sending null clears it, not sending leaves it unchanged
     let edit = EditScheduledEvent {
         channel_id: Nullable::Null,
         entity_type: Some(ScheduledEventEntityType::External),
@@ -92,7 +92,7 @@ fn decodes_scheduled_event_with_recurrence() {
 
 #[test]
 fn decodes_widget() {
-    // 公式ドキュメントの例
+    // The example from the official docs
     let widget: Widget = serde_json::from_value(json!({
         "id": "290926798626999250",
         "name": "Test Server",
@@ -126,7 +126,7 @@ fn decodes_widget() {
 
 #[test]
 fn decodes_welcome_screen() {
-    // 公式ドキュメントの例 (一部)
+    // The example from the official docs (partial)
     let screen: WelcomeScreen = serde_json::from_value(json!({
         "description": "Discord Developers is a place to learn about Discord's API, bots, and SDKs and integrations. This is NOT a general Discord support server.",
         "welcome_channels": [
@@ -161,7 +161,7 @@ fn decodes_welcome_screen() {
 
 #[test]
 fn decodes_onboarding() {
-    // 公式ドキュメントの例 (一部。`mode` はない)
+    // The example from the official docs (partial; no `mode`)
     let onboarding: Onboarding = serde_json::from_value(json!({
         "guild_id": "960007075288915998",
         "prompts": [{
@@ -211,7 +211,7 @@ fn decodes_onboarding() {
 
 #[test]
 fn decodes_guild_template_with_snapshot() {
-    // 公式ドキュメントの例 (仮の番号の ID は整数で届く)
+    // The example from the official docs (placeholder IDs arrive as integers)
     let template: GuildTemplate = serde_json::from_value(json!({
         "code": "hgM48av5Q69A",
         "name": "Friends & Family",
@@ -294,7 +294,7 @@ fn decodes_guild_template_with_snapshot() {
 
 #[test]
 fn decodes_soundboard_sound() {
-    // 公式ドキュメントの例 (サーバーの音)
+    // The example from the official docs (a server sound)
     let sound: SoundboardSound = serde_json::from_value(json!({
         "name": "Yay",
         "sound_id": "1106714396018884649",
@@ -322,7 +322,7 @@ fn decodes_soundboard_sound() {
 
 #[test]
 fn decodes_stage_instance() {
-    // 公式ドキュメントの例
+    // The example from the official docs
     let stage: StageInstance = serde_json::from_value(json!({
         "id": "840647391636226060",
         "guild_id": "197038439483310086",

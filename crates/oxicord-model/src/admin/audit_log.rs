@@ -1,7 +1,7 @@
-//! 監査ログ。
+//! Audit logs.
 //!
-//! 操作の種類と `options` の項目は、公式の仕様と公式ドキュメント
-//! (developers/resources/audit-log.mdx) を合わせたもの。
+//! Action types and the fields of `options` combine the `OpenAPI` spec and the official docs
+//! (developers/resources/audit-log.mdx).
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -12,77 +12,77 @@ use crate::{
     Webhook,
 };
 
-/// サーバーの監査ログ (`GET /guilds/{id}/audit-logs`)。
+/// A server's audit log (`GET /guilds/{id}/audit-logs`).
 ///
-/// 記録の中で参照しているもの (ユーザー・Webhook など) も一緒に届く。
+/// Things referenced in the entries (users, webhooks, and so on) are delivered with it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AuditLog {
-    /// 記録 (新しい順。`after` を使ったときは古い順)。
+    /// The entries (newest first; oldest first when `after` is used).
     #[serde(default)]
     pub audit_log_entries: Vec<AuditLogEntry>,
-    /// 参照しているユーザー。
+    /// Referenced users.
     #[serde(default)]
     pub users: Vec<User>,
-    /// 参照している連携 (一部の項目だけ)。
+    /// Referenced integrations (only some fields).
     #[serde(default)]
     pub integrations: Vec<Integration>,
-    /// 参照している Webhook。
+    /// Referenced webhooks.
     #[serde(default)]
     pub webhooks: Vec<Webhook>,
-    /// 参照しているイベント。
+    /// Referenced scheduled events.
     #[serde(default)]
     pub guild_scheduled_events: Vec<ScheduledEvent>,
-    /// 参照しているスレッド (アーカイブされたものも)。
+    /// Referenced threads (including archived ones).
     #[serde(default)]
     pub threads: Vec<Channel>,
-    /// 参照しているコマンド。
+    /// Referenced commands.
     #[serde(default)]
     pub application_commands: Vec<ApplicationCommand>,
-    /// 参照している自動モデレーションのルール (仕様では要素に null を許す。null は読み飛ばす)。
+    /// Referenced auto moderation rules (the spec allows null elements; nulls are skipped).
     #[serde(default, deserialize_with = "crate::serde_helpers::skip_nulls")]
     pub auto_moderation_rules: Vec<AutoModerationRule>,
 }
 
-/// 監査ログの 1 件。
+/// A single audit log entry.
 ///
-/// Gateway の `GUILD_AUDIT_LOG_ENTRY_CREATE` でも届く (そのときは `guild_id` が入る)。
+/// Also delivered by the Gateway's `GUILD_AUDIT_LOG_ENTRY_CREATE` (then `guild_id` is included).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditLogEntry {
     pub id: AuditLogEntryId,
-    /// 操作の種類。
+    /// The action type.
     pub action_type: AuditLogEvent,
-    /// 操作した人 (またはアプリ)。
+    /// The user (or application) who performed the action.
     pub user_id: Option<UserId>,
-    /// 操作の対象 (Webhook・ユーザー・ロールなど。種類は `action_type` で決まる)。
-    /// `APPLICATION_COMMAND_PERMISSION_UPDATE` ではコマンドかアプリの ID。
+    /// The target of the action (a webhook, user, role, and so on; the kind is determined by `action_type`).
+    /// For `APPLICATION_COMMAND_PERMISSION_UPDATE`, the ID of a command or application.
     pub target_id: Option<GenericId>,
-    /// 変わった値。
+    /// The changed values.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<AuditLogChange>,
-    /// 操作の種類ごとの追加の情報。
+    /// Additional information per action type.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<AuditLogOptions>,
-    /// 理由 (`X-Audit-Log-Reason` で渡したもの。1-512 文字)。
+    /// The reason (passed in `X-Audit-Log-Reason`; 1-512 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// サーバー (Gateway の `GUILD_AUDIT_LOG_ENTRY_CREATE` だけ。公式ドキュメントにだけある)。
+    /// The server (only in the Gateway's `GUILD_AUDIT_LOG_ENTRY_CREATE`; only in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
 }
 
-/// 監査ログの、変わった値 1 つ。
+/// A single changed value in an audit log entry.
 ///
-/// 値の型は `key` の項目の型と同じなので、JSON の値のまま持つ。例外がある:
-/// - `MEMBER_ROLE_UPDATE` は `key` が `$add` / `$remove` で、値はロールの `id` と `name` の配列。
-/// - `APPLICATION_COMMAND_PERMISSION_UPDATE` は `key` がロール・チャンネル・ユーザーの ID で、
-///   値は権限の設定。
-/// - 招待は `channel` の代わりに `channel_id`、Webhook は `avatar` の代わりに `avatar_hash`。
+/// The type of the value is the type of the field named by `key`, so it is kept as a JSON value. Exceptions:
+/// - For `MEMBER_ROLE_UPDATE`, `key` is `$add` / `$remove` and the value is an array of role `id` and `name`.
+/// - For `APPLICATION_COMMAND_PERMISSION_UPDATE`, `key` is the ID of a role, channel, or user, and
+///   the value is the permission setting.
+/// - Invites use `channel_id` instead of `channel`, and webhooks use `avatar_hash` instead of `avatar`.
 ///
-/// `new_value` がなく `old_value` があれば、値は消された (null になった)。
-/// `old_value` がなければ、前は null だった。
+/// If there is no `new_value` but there is an `old_value`, the value was cleared (became null).
+/// If there is no `old_value`, it was previously null.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditLogChange {
-    /// 変わった項目の名前。
+    /// The name of the changed field.
     pub key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_value: Option<Value>,
@@ -90,95 +90,94 @@ pub struct AuditLogChange {
     pub old_value: Option<Value>,
 }
 
-/// 監査ログの、操作の種類ごとの追加の情報。
+/// Additional information per action type in an audit log entry.
 ///
-/// Discord は値をすべて文字列で送る (数も `"5"` のような文字列)。
-/// 仕様では「文字列の値を持つ object」とだけあるので、項目は公式ドキュメントから。
-/// ここにない項目も `other` に捨てずに持つ。
+/// Discord sends every value as a string (numbers too, as strings like `"5"`).
+/// The spec only says "an object with string values", so the fields come from the official docs.
+/// Fields not listed here are kept in `other` instead of being discarded.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct AuditLogOptions {
-    /// 権限を変えられたコマンドのアプリ (`APPLICATION_COMMAND_PERMISSION_UPDATE`)。
+    /// The application of the command whose permissions changed (`APPLICATION_COMMAND_PERMISSION_UPDATE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application_id: Option<ApplicationId>,
-    /// 働いた自動モデレーションのルールの名前 (`AUTO_MODERATION_*` の処置)。
+    /// The name of the auto moderation rule that triggered (`AUTO_MODERATION_*` actions).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_moderation_rule_name: Option<String>,
-    /// 働いた自動モデレーションのルールの種類 (数値の文字列。`AUTO_MODERATION_*` の処置)。
+    /// The type of the auto moderation rule that triggered (a numeric string; `AUTO_MODERATION_*` actions).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_moderation_rule_trigger_type: Option<String>,
-    /// 対象のあったチャンネル (`MEMBER_MOVE`, `MESSAGE_PIN`, `MESSAGE_DELETE`,
-    /// `STAGE_INSTANCE_*`, `AUTO_MODERATION_*` の処置, `VOICE_CHANNEL_STATUS_*` など)。
+    /// The channel where the target was (`MEMBER_MOVE`, `MESSAGE_PIN`, `MESSAGE_DELETE`,
+    /// `STAGE_INSTANCE_*`, `AUTO_MODERATION_*` actions, `VOICE_CHANNEL_STATUS_*`, and so on).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,
-    /// 対象の数、または並べ替えた数 (`MESSAGE_DELETE`, `MESSAGE_BULK_DELETE`,
-    /// `MEMBER_DISCONNECT`, `MEMBER_MOVE`, `CHANNEL_POSITION_UPDATE`, `ROLE_POSITION_UPDATE`)。
+    /// The number of targets, or the number reordered (`MESSAGE_DELETE`, `MESSAGE_BULK_DELETE`,
+    /// `MEMBER_DISCONNECT`, `MEMBER_MOVE`, `CHANNEL_POSITION_UPDATE`, `ROLE_POSITION_UPDATE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<String>,
-    /// 何日動きのないメンバーを外したか (`MEMBER_PRUNE`)。
+    /// The number of days of inactivity after which members were pruned (`MEMBER_PRUNE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delete_member_days: Option<String>,
-    /// 上書きの対象のロールかメンバー (`CHANNEL_OVERWRITE_*`)。
+    /// The role or member that is the target of the overwrite (`CHANNEL_OVERWRITE_*`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<GenericId>,
-    /// 外したメンバーの数 (`MEMBER_PRUNE`)。
+    /// The number of members removed (`MEMBER_PRUNE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub members_removed: Option<String>,
-    /// 対象のメッセージ (`MESSAGE_PIN`, `MESSAGE_UNPIN`)。
+    /// The target message (`MESSAGE_PIN`, `MESSAGE_UNPIN`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_id: Option<MessageId>,
-    /// 上書きの対象のロールの名前 (`type` が `"0"` のときだけ。`CHANNEL_OVERWRITE_*`)。
+    /// The name of the role that is the target of the overwrite (only when `type` is `"0"`; `CHANNEL_OVERWRITE_*`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub role_name: Option<String>,
-    /// 上書きの対象の種類 (`"0"` はロール、`"1"` はメンバー。`CHANNEL_OVERWRITE_*`)。
+    /// The kind of target of the overwrite (`"0"` is a role, `"1"` is a member; `CHANNEL_OVERWRITE_*`).
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
-    /// 操作した連携の種類 (`MEMBER_KICK`, `MEMBER_ROLE_UPDATE`)。
+    /// The type of the integration that performed the action (`MEMBER_KICK`, `MEMBER_ROLE_UPDATE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integration_type: Option<IntegrationType>,
-    /// ボイスチャンネルの新しいステータス (`VOICE_CHANNEL_STATUS_CREATE`)。
+    /// The new status of the voice channel (`VOICE_CHANNEL_STATUS_CREATE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
-    /// ここにない項目。
+    /// Fields not listed here.
     #[serde(flatten)]
     pub other: Map<String, Value>,
 }
 
 int_enum! {
-    /// 監査ログの操作の種類。
+    /// The action type of an audit log entry.
     ///
-    /// 値は公式の仕様 (`AuditLogActionTypes`) と公式ドキュメント (Audit Log Events) を
-    /// 合わせたもの。
+    /// Values combine the `OpenAPI` spec (`AuditLogActionTypes`) and the official docs (Audit Log Events).
     pub enum AuditLogEvent: u16 {
-        /// サーバーの設定を変えた。
+        /// Server settings were changed.
         GuildUpdate = 1,
         ChannelCreate = 10,
         ChannelUpdate = 11,
         ChannelDelete = 12,
-        /// チャンネルの権限の上書きを足した。
+        /// A channel permission overwrite was added.
         ChannelOverwriteCreate = 13,
         ChannelOverwriteUpdate = 14,
         ChannelOverwriteDelete = 15,
-        /// チャンネルを並べ替えた。
+        /// Channels were reordered.
         ChannelPositionUpdate = 16,
-        /// メンバーを追い出した。
+        /// A member was kicked.
         MemberKick = 20,
-        /// 動きのないメンバーを一括で外した。
+        /// Inactive members were pruned in bulk.
         MemberPrune = 21,
         MemberBanAdd = 22,
         MemberBanRemove = 23,
         MemberUpdate = 24,
-        /// メンバーのロールを付け外しした。
+        /// Roles were added to or removed from a member.
         MemberRoleUpdate = 25,
-        /// ボイスチャンネルを移した。
+        /// A member was moved to a voice channel.
         MemberMove = 26,
-        /// ボイスチャンネルから切断した。
+        /// A member was disconnected from a voice channel.
         MemberDisconnect = 27,
-        /// bot を入れた。
+        /// A bot was added.
         BotAdd = 28,
         RoleCreate = 30,
         RoleUpdate = 31,
         RoleDelete = 32,
-        /// ロールを並べ替えた。
+        /// Roles were reordered.
         RolePositionUpdate = 33,
         InviteCreate = 40,
         InviteUpdate = 41,
@@ -189,34 +188,34 @@ int_enum! {
         EmojiCreate = 60,
         EmojiUpdate = 61,
         EmojiDelete = 62,
-        /// メッセージを 1 つ消した。
+        /// A single message was deleted.
         MessageDelete = 72,
-        /// メッセージをまとめて消した。
+        /// Messages were deleted in bulk.
         MessageBulkDelete = 73,
         MessagePin = 74,
         MessageUnpin = 75,
-        /// アプリを入れた。
+        /// An application was added.
         IntegrationCreate = 80,
-        /// アプリを変えた (スコープなど)。
+        /// An application was updated (scopes and so on).
         IntegrationUpdate = 81,
-        /// アプリを外した。
+        /// An application was removed.
         IntegrationDelete = 82,
-        /// ステージを始めた。
+        /// A stage was started.
         StageInstanceCreate = 83,
         StageInstanceUpdate = 84,
-        /// ステージを終えた。
+        /// A stage was ended.
         StageInstanceDelete = 85,
         StickerCreate = 90,
         StickerUpdate = 91,
         StickerDelete = 92,
         GuildScheduledEventCreate = 100,
         GuildScheduledEventUpdate = 101,
-        /// イベントを取り消した。
+        /// A scheduled event was canceled.
         GuildScheduledEventDelete = 102,
         ThreadCreate = 110,
         ThreadUpdate = 111,
         ThreadDelete = 112,
-        /// コマンドの権限を変えた。
+        /// Command permissions were updated.
         ApplicationCommandPermissionUpdate = 121,
         SoundboardSoundCreate = 130,
         SoundboardSoundUpdate = 131,
@@ -224,47 +223,47 @@ int_enum! {
         AutoModerationRuleCreate = 140,
         AutoModerationRuleUpdate = 141,
         AutoModerationRuleDelete = 142,
-        /// 自動モデレーションがメッセージを止めた。
+        /// Auto moderation blocked a message.
         AutoModerationBlockMessage = 143,
-        /// 自動モデレーションがメッセージを報告した。
+        /// Auto moderation flagged a message.
         AutoModerationFlagToChannel = 144,
-        /// 自動モデレーションがメンバーをタイムアウトにした
-        /// (仕様では `AUTO_MODERATION_USER_COMM_DISABLED`)。
+        /// Auto moderation timed out a member
+        /// (`AUTO_MODERATION_USER_COMM_DISABLED` in the spec).
         AutoModerationUserCommunicationDisabled = 145,
-        /// 自動モデレーションがメンバーを隔離した。
+        /// Auto moderation quarantined a member.
         AutoModerationQuarantineUser = 146,
-        /// 収益化の申請をした。
+        /// A monetization request was made.
         CreatorMonetizationRequestCreated = 150,
-        /// 収益化の規約に同意した。
+        /// The monetization terms were accepted.
         CreatorMonetizationTermsAccepted = 151,
-        /// オンボーディングの質問を作った。
+        /// An onboarding prompt was created.
         OnboardingPromptCreate = 163,
         OnboardingPromptUpdate = 164,
         OnboardingPromptDelete = 165,
-        /// オンボーディングを作った。
+        /// Onboarding was created.
         OnboardingCreate = 166,
         OnboardingUpdate = 167,
-        /// サーバーのホームに載せた (仕様にだけある)。
+        /// Featured in the server home (only in the spec).
         GuildHomeFeatureItem = 171,
-        /// サーバーのホームから外した (仕様にだけある)。
+        /// Removed from the server home (only in the spec).
         GuildHomeRemoveItem = 172,
-        /// 有害なリンクのあるメッセージを止めた (仕様にだけある)。
+        /// A message with a harmful link was blocked (only in the spec).
         HarmfulLinksBlockedMessage = 180,
-        /// サーバーガイドを作った。
+        /// The server guide was created.
         HomeSettingsCreate = 190,
-        /// サーバーガイドを変えた。
+        /// The server guide was updated.
         HomeSettingsUpdate = 191,
-        /// ボイスチャンネルのステータスを設定した。
+        /// A voice channel status was set.
         VoiceChannelStatusCreate = 192,
-        /// ボイスチャンネルのステータスを消した。
+        /// A voice channel status was cleared.
         VoiceChannelStatusDelete = 193,
-        /// 繰り返すイベントの例外を作った (仕様にだけある)。
+        /// An exception to a recurring scheduled event was created (only in the spec).
         GuildScheduledEventExceptionCreate = 200,
-        /// 仕様にだけある。
+        /// Only in the spec.
         GuildScheduledEventExceptionUpdate = 201,
-        /// 仕様にだけある。
+        /// Only in the spec.
         GuildScheduledEventExceptionDelete = 202,
-        /// サーバーのプロフィールを変えた (仕様にだけある)。
+        /// The server profile was updated (only in the spec).
         GuildProfileUpdate = 211,
     }
 }
