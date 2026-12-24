@@ -29,7 +29,7 @@ impl<T> Nullable<T> {
         matches!(self, Self::Absent)
     }
 
-    /// 値があれば Some。ないときと null のときは `None`。
+    /// 値があれば `Some`。ないときと null のときは `None`。
     #[must_use]
     pub const fn as_option(&self) -> Option<&T> {
         match self {

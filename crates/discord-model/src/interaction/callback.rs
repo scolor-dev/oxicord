@@ -103,6 +103,7 @@ impl Serialize for InteractionResponse {
             TaggedResponse { kind, data }.serialize(serializer)
         }
 
+        // まだ知らない種類は、受け取った JSON をそのまま書く
         let kind = match self.known_kind() {
             Ok(kind) => kind,
             Err(value) => return value.serialize(serializer),
@@ -119,7 +120,7 @@ impl Serialize for InteractionResponse {
             | Self::DeferredUpdateMessage
             | Self::PremiumRequired
             | Self::LaunchActivity => tagged::<(), S>(kind, None, serializer),
-            Self::Unknown(value) => value.serialize(serializer),
+            Self::Unknown(_) => unreachable!("`Unknown` is written above"),
         }
     }
 }

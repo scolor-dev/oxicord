@@ -2,13 +2,8 @@
 //!
 //! crate の中だけで使う。どこからも `crate::serde_helpers::x` の形で参照する。
 
-use std::fmt;
-use std::marker::PhantomData;
-
-use serde::de::{self, SeqAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-use crate::id::Id;
+use serde::de;
+use serde::{Deserialize, Deserializer};
 
 /// `#[serde(default = "crate::serde_helpers::default_true")]` 用。省かれたら `true` とみなす項目に使う。
 pub(crate) const fn default_true() -> bool {
@@ -80,9 +75,13 @@ pub(crate) mod null_flag {
 /// カンマ区切りの文字列 (`multipart/form-data` で送るとき) も取る。書き出すときは配列にする。
 /// `#[serde(default, with = "crate::serde_helpers::id_list")]` で使う。
 pub(crate) mod id_list {
-    use super::{
-        Deserializer, Id, PhantomData, SeqAccess, Serialize, Serializer, Visitor, de, fmt,
-    };
+    use std::fmt;
+    use std::marker::PhantomData;
+
+    use serde::de::{self, SeqAccess, Visitor};
+    use serde::{Deserializer, Serialize, Serializer};
+
+    use crate::id::Id;
 
     #[expect(clippy::ref_option, reason = "serde の with は &T を渡す")]
     pub fn serialize<S: Serializer, T>(
