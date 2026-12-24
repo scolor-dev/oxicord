@@ -7,7 +7,7 @@ use crate::{GuildId, Locale, Nullable, SkuId, UserId};
 /// Discord のユーザー。
 ///
 /// `GET /users/@me` で届く自分の情報 (`mfa_enabled`, `locale`, `email` など) もこの型で読む。
-/// それらは自分以外のユーザーでは None。
+/// それらは自分以外のユーザーでは `None`。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct User {
     pub id: UserId,
@@ -15,7 +15,7 @@ pub struct User {
     /// 旧来のタグ (`#0001` の数字部分)。移行済みのユーザーは `"0"`。
     #[serde(default)]
     pub discriminator: String,
-    /// 表示名。設定していなければ None。
+    /// 表示名。設定していなければ `None`。
     pub global_name: Option<String>,
     /// アバターの画像のハッシュ。
     pub avatar: Option<String>,

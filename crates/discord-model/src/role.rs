@@ -44,7 +44,7 @@ pub struct RoleColors {
 
 /// ロールの由来。
 ///
-/// Discord は、真偽を「項目が null で入っていれば true、なければ false」で表す
+/// Discord は、真偽を「項目が null で入っていれば `true`、なければ `false`」で表す
 /// (`premium_subscriber` など)。ここでは bool にする。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct RoleTags {

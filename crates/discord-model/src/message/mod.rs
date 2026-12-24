@@ -62,7 +62,7 @@ pub struct Message {
     pub author: User,
     pub content: String,
     pub timestamp: Timestamp,
-    /// 最後に編集した時刻。編集していなければ None。
+    /// 最後に編集した時刻。編集していなければ `None`。
     pub edited_timestamp: Option<Timestamp>,
     /// 読み上げのメッセージか。
     #[serde(default)]
@@ -295,7 +295,7 @@ int_enum! {
 impl MessageType {
     /// 消せる種類か (公式ドキュメントの表の Deletable)。
     /// `AUTO_MODERATION_ACTION` は `MANAGE_MESSAGES` を持つ人だけが消せる。
-    /// 知らない種類は分からないので false。
+    /// 知らない種類は分からないので `false`。
     #[must_use]
     pub const fn is_deletable(self) -> bool {
         !matches!(
@@ -402,8 +402,8 @@ pub struct MessageReference {
     pub channel_id: Option<ChannelId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// 送るとき、元のメッセージがなければ失敗にするか (省いたら true)。
-    /// false なら、ふつうのメッセージとして送る。
+    /// 送るとき、元のメッセージがなければ失敗にするか (省いたら `true`)。
+    /// `false` なら、ふつうのメッセージとして送る。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fail_if_not_exists: Option<bool>,
 }

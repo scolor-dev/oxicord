@@ -23,7 +23,7 @@ pub struct CreateMessage {
     /// 送ったことを確かめるための値。`MESSAGE_CREATE` に同じ値が入る。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nonce: Option<Nonce>,
-    /// true なら、少し前に同じ `nonce` で送ったメッセージがあれば、新しく作らずにそれを返す。
+    /// `true` なら、少し前に同じ `nonce` で送ったメッセージがあれば、新しく作らずにそれを返す。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enforce_nonce: Option<bool>,
     /// 読み上げのメッセージにするか。
@@ -103,7 +103,7 @@ pub struct AllowedMentions {
     /// 通知するロール (100 個まで)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roles: Option<Vec<RoleId>>,
-    /// 返信のとき、返信先の人に通知するか (省くと false)。
+    /// 返信のとき、返信先の人に通知するか (省くと `false`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replied_user: Option<bool>,
 }

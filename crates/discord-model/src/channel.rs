@@ -31,7 +31,7 @@ pub struct Channel {
     /// ロール・メンバーごとの権限の上書き。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub permission_overwrites: Vec<PermissionOverwrite>,
-    /// 名前 (1-100 文字)。DM では None。
+    /// 名前 (1-100 文字)。DM では `None`。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// トピック。フォーラムとメディアチャンネルでは投稿の案内。
@@ -73,7 +73,7 @@ pub struct Channel {
     /// 最後にピン留めした時刻。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_pin_timestamp: Option<Timestamp>,
-    /// ボイスのリージョン。None は自動。
+    /// ボイスのリージョン。`None` は自動。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rtc_region: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -556,7 +556,7 @@ impl fmt::Debug for AddGroupDmRecipient {
 /// ボイスチャンネルの状態の文を変える (`PUT /channels/{id}/voice-status`)。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditVoiceChannelStatus {
-    /// 状態の文 (500 文字まで)。None (null) で消す。
+    /// 状態の文 (500 文字まで)。`None` (null) で消す。
     pub status: Option<String>,
 }
 

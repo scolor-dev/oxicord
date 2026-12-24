@@ -13,7 +13,7 @@ use crate::{
 /// `GET /guilds/{id}` (`with_counts=true` なら `approximate_*` も入る)、`PATCH /guilds/{id}`、
 /// Gateway の `GUILD_CREATE` / `GUILD_UPDATE` で届く。
 /// `GUILD_CREATE` だけにある項目 (`joined_at`, `members`, `channels` など) もこの型で読む
-/// (ほかでは None や空)。
+/// (ほかでは `None` や空)。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Guild {
     pub id: GuildId,

@@ -30,8 +30,8 @@ pub struct Emoji {
 
 /// 絵文字を指すだけの最小の形 (リアクション、ボタン、オンボーディングなど)。
 ///
-/// Unicode の絵文字は `id` が None で `name` に文字が入る。
-/// カスタム絵文字の名前が分からないときは `name` が None になる。
+/// Unicode の絵文字は `id` が `None` で `name` に文字が入る。
+/// カスタム絵文字の名前が分からないときは `name` が `None` になる。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PartialEmoji {
     pub id: Option<EmojiId>,

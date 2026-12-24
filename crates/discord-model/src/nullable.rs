@@ -29,7 +29,7 @@ impl<T> Nullable<T> {
         matches!(self, Self::Absent)
     }
 
-    /// 値があれば Some。ないときと null のときは None。
+    /// 値があれば Some。ないときと null のときは `None`。
     #[must_use]
     pub const fn as_option(&self) -> Option<&T> {
         match self {
@@ -48,7 +48,7 @@ impl<T> Nullable<T> {
 }
 
 impl<T> From<Option<T>> for Nullable<T> {
-    /// None は null になる (項目ごと省くなら [`Nullable::Absent`] を使う)。
+    /// `None` は null になる (項目ごと省くなら [`Nullable::Absent`] を使う)。
     fn from(value: Option<T>) -> Self {
         value.map_or(Self::Null, Self::Value)
     }

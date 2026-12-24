@@ -13,7 +13,7 @@ use crate::{
 ///
 /// 送られてくる場所によって省かれる項目がある。
 /// - `MESSAGE_CREATE` / `MESSAGE_UPDATE` と interaction の `resolved` では `user` がない。
-/// - `GUILD_` 以外のイベントでは `pending` がない (false になる)。
+/// - `GUILD_` 以外のイベントでは `pending` がない (`false` になる)。
 /// - Gateway の `GUILD_MEMBER_ADD` / `GUILD_MEMBER_UPDATE` では `guild_id` が入る。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Member {
@@ -44,7 +44,7 @@ pub struct Member {
     /// チャンネルでの権限 (上書きを含む)。interaction で届くときと、自分のメンバー情報のときだけ。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permissions: Option<Permissions>,
-    /// タイムアウトが終わる時刻。タイムアウトされていなければ None (過去の時刻のこともある)。
+    /// タイムアウトが終わる時刻。タイムアウトされていなければ `None` (過去の時刻のこともある)。
     pub communication_disabled_until: Option<Timestamp>,
     /// サーバーでのアバターの飾り。
     pub avatar_decoration_data: Option<AvatarDecorationData>,

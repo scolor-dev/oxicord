@@ -30,7 +30,7 @@ pub struct CreatePoll {
     /// 開いておく時間 (時間。32 日まで。省くと 24)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration: Option<u32>,
-    /// いくつも選べるか (省くと false)。
+    /// いくつも選べるか (省くと `false`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allow_multiselect: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -67,7 +67,7 @@ pub struct PollAnswer {
 
 /// 投票の結果。
 ///
-/// 投票の途中では正確とは限らない。終わったあと、正確に数え終えると `is_finalized` が true になる。
+/// 投票の途中では正確とは限らない。終わったあと、正確に数え終えると `is_finalized` が `true` になる。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PollResults {
     /// 正確に数え終えたか。

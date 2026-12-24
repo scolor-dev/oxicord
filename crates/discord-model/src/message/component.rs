@@ -389,7 +389,7 @@ pub struct SelectMenu {
     /// 選ぶ数の上限 (1-25。省くと 1)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_values: Option<u8>,
-    /// モーダルで、選ばないと送れないか (省くと true。メッセージでは無視される)。
+    /// モーダルで、選ばないと送れないか (省くと `true`。メッセージでは無視される)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
     /// 選べなくするか (メッセージだけ。モーダルで使うとエラー)。
@@ -432,7 +432,7 @@ pub struct TextInput {
     /// 文字数の上限 (1-4000)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_length: Option<u16>,
-    /// 入力しないと送れないか (省くと true)。
+    /// 入力しないと送れないか (省くと `true`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
     /// 最初から入れておく文字 (4000 文字まで)。
@@ -616,7 +616,7 @@ pub struct FileUpload {
     /// ファイルの数の上限 (1-10。省くと 1)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_values: Option<u8>,
-    /// 上げないと送れないか (省くと true)。
+    /// 上げないと送れないか (省くと `true`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
     /// 受け付けるファイル (`image`, `video`, `audio` か、`.pdf` のような拡張子。10 個まで)。
@@ -633,7 +633,7 @@ pub struct RadioGroup {
     pub custom_id: String,
     /// 選択肢 (2-10 個)。
     pub options: Vec<SelectOption>,
-    /// 選ばないと送れないか (省くと true)。
+    /// 選ばないと送れないか (省くと `true`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
 }
@@ -653,7 +653,7 @@ pub struct CheckboxGroup {
     /// 選ぶ数の上限 (1-10。省くと選択肢の数)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_values: Option<u8>,
-    /// 選ばないと送れないか (省くと true)。
+    /// 選ばないと送れないか (省くと `true`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
 }
@@ -677,7 +677,7 @@ pub struct ColorPicker {
     pub id: Option<u32>,
     /// 送られたときに届く ID (1-100 文字)。
     pub custom_id: String,
-    /// 選ばないと送れないか (省くと true)。
+    /// 選ばないと送れないか (省くと `true`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
     /// 最初に選んでおく色 (0xRRGGBB)。

@@ -16,7 +16,7 @@ impl Timestamp {
         Self(at)
     }
 
-    /// Unix 時刻 (ミリ秒) から作る。範囲外なら None。
+    /// Unix 時刻 (ミリ秒) から作る。範囲外なら `None`。
     #[must_use]
     pub fn from_unix_millis(millis: i64) -> Option<Self> {
         OffsetDateTime::from_unix_timestamp_nanos(i128::from(millis) * 1_000_000)

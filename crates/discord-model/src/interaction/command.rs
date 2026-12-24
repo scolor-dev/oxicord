@@ -47,7 +47,7 @@ pub struct ApplicationCommand {
     /// オプション (`CHAT_INPUT` だけ。25 個まで)。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<CommandOption>,
-    /// 使うのに要る権限。None ならだれでも使える。空 (`"0"`) なら管理者だけ。
+    /// 使うのに要る権限。`None` ならだれでも使える。空 (`"0"`) なら管理者だけ。
     pub default_member_permissions: Option<Permissions>,
     /// bot との DM で使えるか (非推奨。`contexts` を使う)。
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -61,7 +61,7 @@ pub struct ApplicationCommand {
     /// 使えるインストール先 (グローバルのコマンドだけ)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integration_types: Option<Vec<ApplicationIntegrationType>>,
-    /// 使える場所 (グローバルのコマンドだけ。サーバーのコマンドでは None)。
+    /// 使える場所 (グローバルのコマンドだけ。サーバーのコマンドでは `None`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contexts: Option<Vec<InteractionContextType>>,
     /// 大きく変わるたびに増える版の ID。
@@ -411,7 +411,7 @@ pub struct CommandPermission {
     pub id: CommandPermissionId,
     #[serde(rename = "type")]
     pub kind: CommandPermissionType,
-    /// true なら使える、false なら使えない。
+    /// `true` なら使える、`false` なら使えない。
     pub permission: bool,
 }
 

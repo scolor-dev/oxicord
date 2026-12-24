@@ -280,10 +280,10 @@ impl ModalSubmitData {
 /// - Markdown の文 (`10`): `id` だけ
 /// - ラベル (`18`): `component`
 /// - ファイルを上げる欄 (`19`): `values` (添付ファイルの ID。中身は `resolved` にある)
-/// - ラジオボタン (`21`): `value` (選んだ値の文字列。選ばなければ None)
+/// - ラジオボタン (`21`): `value` (選んだ値の文字列。選ばなければ `None`)
 /// - チェックボックスのまとまり (`22`): `values` (選んだ値。なければ空)
 /// - チェックボックス (`23`): `value` (真偽)
-/// - 色を選ぶ欄 (`28`): `value` (RGB の整数。選ばなければ None)
+/// - 色を選ぶ欄 (`28`): `value` (RGB の整数。選ばなければ `None`)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SubmittedComponent {
     #[serde(rename = "type")]
