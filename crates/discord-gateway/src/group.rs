@@ -51,7 +51,8 @@ impl Sharding {
     /// 同時に Identify できる数 (`GET /gateway/bot` の
     /// `session_start_limit.max_concurrency`)。既定は 1。
     ///
-    /// [`GatewayConfig::identify_limiter`] を渡したときは、そちらが優先される。
+    /// [`GatewayConfig::identify_limiter`] を渡したときは、そちらが優先される
+    /// (この値は使わず、0 でも [`ShardGroup::spawn`] はエラーにしない)。
     #[must_use]
     pub fn max_concurrency(mut self, max_concurrency: u32) -> Self {
         self.max_concurrency = max_concurrency;
@@ -71,17 +72,21 @@ impl Sharding {
         self.total
     }
 
-    /// 指定が正しいか確かめる。[`ShardGroup::spawn`] も同じことを確かめる。
+    /// 指定が正しいか確かめる。[`ShardGroup::spawn`] も同じことを確かめる
+    /// (ただし [`GatewayConfig::identify_limiter`] を渡したときは、`max_concurrency` は
+    /// 使わないので確かめない)。
     pub fn validate(&self) -> Result<(), ShardError> {
-        self.checked_ids().map(|_| ())
+        self.checked_ids()?;
+        if self.max_concurrency == 0 {
+            return Err(ShardError::NoConcurrency);
+        }
+        Ok(())
     }
 
+    /// 動かすシャードの番号を確かめて返す (`max_concurrency` は見ない)。
     fn checked_ids(&self) -> Result<Range<u32>, ShardError> {
         if self.total == 0 {
             return Err(ShardError::NoShards);
-        }
-        if self.max_concurrency == 0 {
-            return Err(ShardError::NoConcurrency);
         }
         let ids = self.ids.clone().unwrap_or(0..self.total);
         if ids.is_empty() {
@@ -118,6 +123,7 @@ impl ShardGroup {
     /// Identify しすぎない。
     pub fn spawn(config: GatewayConfig, sharding: Sharding) -> Result<Self, ShardError> {
         let ids = sharding.checked_ids()?;
+        // max_concurrency が 0 なら、ここで ShardError::NoConcurrency になる
         let limiter = match &config.identify_limiter {
             Some(limiter) => limiter.clone(),
             None => IdentifyLimiter::with_interval(
@@ -244,7 +250,7 @@ impl ShardGroupHandle {
     ///
     /// 送り先のシャードを動かしていなければ [`HandleError::ShardNotRunning`] (何も送らない)。
     /// すべてのシャードへ送るものは、止まっているシャードがあっても残りには送り、
-    /// [`HandleError::Closed`] を返す。
+    /// 最初に失敗したシャードのエラー ([`HandleError::Closed`]) を返す。
     pub async fn send(&self, command: Command) -> Result<(), HandleError> {
         match command {
             Command::UpdatePresence(presence) => self.update_presence(presence).await,
@@ -278,11 +284,15 @@ impl ShardGroupHandle {
     }
 
     /// すべてのシャードのプレゼンスを変える。
+    ///
+    /// 止まっているシャードがあっても残りには送り、最初に失敗したシャードのエラー
+    /// ([`HandleError::Closed`]) を返す。
     pub async fn update_presence(&self, presence: UpdatePresence) -> Result<(), HandleError> {
         let mut result = Ok(());
         for (_, shard) in self.iter() {
-            if let Err(e) = shard.update_presence(presence.clone()).await {
-                result = Err(e);
+            let sent = shard.update_presence(presence.clone()).await;
+            if result.is_ok() {
+                result = sent;
             }
         }
         result
@@ -321,6 +331,8 @@ mod tests {
     #[test]
     fn validates_sharding() {
         assert_eq!(Sharding::new(2).checked_ids(), Ok(0..2));
+        // max_concurrency は identify_limiter を渡せば使わないので、番号の確認では見ない
+        assert_eq!(Sharding::new(2).max_concurrency(0).checked_ids(), Ok(0..2));
         assert_eq!(Sharding::new(4).ids(2..4).checked_ids(), Ok(2..4));
         assert_eq!(Sharding::new(0).validate(), Err(ShardError::NoShards));
         assert_eq!(

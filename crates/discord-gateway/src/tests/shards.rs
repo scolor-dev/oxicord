@@ -318,6 +318,75 @@ async fn rejects_invalid_sharding() {
     }
 }
 
+/// `identify_limiter` を渡したときは `max_concurrency` を使わないので、0 でも起動できる
+/// (以前は使わない値なのに `NoConcurrency` で拒んでいた)。
+#[tokio::test]
+async fn identify_limiter_overrides_zero_max_concurrency() {
+    let server = FakeGateway::new().await;
+    let sharding = Sharding::new(1).max_concurrency(0);
+    // 自分の値だけを確かめる validate は、これまでどおり 0 を拒む
+    assert_eq!(sharding.validate(), Err(ShardError::NoConcurrency));
+    let config = server
+        .config()
+        .identify_limiter(IdentifyLimiter::new(1).unwrap());
+    let ShardGroup {
+        handle,
+        events: _events,
+        task,
+    } = ShardGroup::spawn(config, sharding).unwrap();
+    accept_shards(&server, 1).await;
+    stop_group(&handle, task).await;
+}
+
+/// すべてのシャードへ送るものは、止まっているシャードがあっても残りには送り、
+/// 失敗したシャードのエラー (`Closed`) を返す。
+#[tokio::test]
+async fn presence_reaches_running_shards_when_one_has_stopped() {
+    let server = FakeGateway::new().await;
+    let ShardGroup {
+        handle,
+        mut events,
+        task,
+    } = ShardGroup::spawn(server.config(), Sharding::new(2)).unwrap();
+    let mut shards = accept_shards(&server, 2).await;
+    let [(conn0, _), (conn1, _)] = &mut shards[..] else {
+        unreachable!()
+    };
+    conn0.send(server.ready(1)).await;
+    next_shard(&mut events).await;
+    conn1.send(server.ready(1)).await;
+    next_shard(&mut events).await;
+
+    // シャード 0 だけを止め、コマンドを受け付けなくなるまで待つ
+    let shard0 = handle.shard(0).unwrap();
+    shard0.shutdown();
+    assert_eq!(conn0.expect_close().await, Some(1000));
+    let presence = || UpdatePresence::status(Status::Idle);
+    timeout(WAIT, async {
+        while shard0
+            .send(Command::UpdatePresence(presence()))
+            .await
+            .is_ok()
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("stopped shard still accepts commands");
+
+    assert_eq!(
+        handle.update_presence(presence()).await,
+        Err(HandleError::Closed)
+    );
+    // 止まったシャードより後ろのシャードにも届く
+    assert_eq!(
+        conn1.recv_op(UpdatePresence::OPCODE.value()).await["d"]["status"],
+        "idle"
+    );
+
+    stop_group(&handle, task).await;
+}
+
 /// シャードを 1 つだけにしたときは、shard を送らない (1 つの接続と同じ)。
 #[tokio::test]
 async fn single_shard_group_omits_shard() {
