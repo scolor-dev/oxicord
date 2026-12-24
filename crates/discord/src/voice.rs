@@ -16,7 +16,7 @@ use std::time::Duration;
 use discord_gateway::{GatewayHandle, GatewayHandleError};
 use discord_model::{
     ChannelId, DispatchEvent, GatewayVoiceStateUpdate, GuildId, UserId, VoiceServerUpdate,
-    VoiceState, VoiceToken,
+    VoiceSessionId, VoiceState, VoiceToken,
 };
 use discord_voice::{Voice, VoiceConfig, VoiceHandle, VoiceServer};
 use tokio::sync::{oneshot, watch};
@@ -46,11 +46,11 @@ pub enum JoinError {
 #[derive(Default)]
 struct GuildVoice {
     channel_id: Option<ChannelId>,
-    session_id: Option<String>,
+    session_id: Option<VoiceSessionId>,
     /// `VOICE_SERVER_UPDATE` の `endpoint` (`None` なら割り当て直し中) と `token`。
     server: Option<(Option<String>, VoiceToken)>,
     /// 参加を待っている `join`。
-    waiter: Option<oneshot::Sender<(String, VoiceServer)>>,
+    waiter: Option<oneshot::Sender<(VoiceSessionId, VoiceServer)>>,
     /// 接続している VC。
     handle: Option<VoiceHandle>,
     /// 最後に始まった `join` の番号 (時間切れの `join` が、あとの `join` の状態を消さないため)。
@@ -76,7 +76,7 @@ impl GuildVoice {
 /// 接続中の VC に伝えること (ロックを外してから送る)。
 enum Notify {
     Server(VoiceHandle, Option<VoiceServer>),
-    Session(VoiceHandle, String, ChannelId),
+    Session(VoiceHandle, VoiceSessionId, ChannelId),
 }
 
 /// VC の段取りの状態。Gateway のイベントを見て進める。
@@ -133,9 +133,10 @@ impl VoiceRouter {
         }
         let mut guilds = self.lock();
         let g = guilds.get_mut(&guild_id)?;
-        let changed = g.session_id.as_deref() != Some(state.session_id.as_str())
+        let changed = g.session_id.as_ref().map(VoiceSessionId::expose)
+            != Some(state.session_id.as_str())
             || g.channel_id != state.channel_id;
-        g.session_id = Some(state.session_id.clone());
+        g.session_id = Some(VoiceSessionId::new(state.session_id.clone()));
         g.channel_id = state.channel_id;
         if g.waiter.is_some() {
             g.try_complete();
@@ -149,7 +150,7 @@ impl VoiceRouter {
             }
             (Some(channel_id), Some(handle)) if changed => Some(Notify::Session(
                 handle.clone(),
-                state.session_id.clone(),
+                VoiceSessionId::new(state.session_id.clone()),
                 channel_id,
             )),
             _ => None,
@@ -299,7 +300,7 @@ impl VoiceRouter {
         let Some(g) = guilds.get_mut(&guild_id) else {
             return false;
         };
-        g.session_id = Some(session_id.to_owned());
+        g.session_id = Some(VoiceSessionId::new(session_id));
         g.server = Some((Some(endpoint.to_owned()), VoiceToken::new(token)));
         g.try_complete();
         g.waiter.is_none()

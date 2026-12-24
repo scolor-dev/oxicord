@@ -1,35 +1,22 @@
 //! 接続の設定 ([`VoiceConfig`]) と、テストで縮める待ち時間。
 
-use std::fmt;
 use std::time::Duration;
 
-use discord_model::{ChannelId, GuildId, UserId, VoiceToken};
+use discord_model::{ChannelId, GuildId, UserId, VoiceSessionId, VoiceToken};
 
 /// VC に接続するための情報。
 ///
 /// メインの Gateway で Voice State Update (op 4) を送ったあとに届く、自分の
 /// `VOICE_STATE_UPDATE` (`session_id`) と `VOICE_SERVER_UPDATE` (`token`, `endpoint`) から作る。
-#[derive(Clone)]
+/// `session_id` とトークンは Debug には出ない ([`VoiceSessionId`]、[`VoiceToken`])。
+#[derive(Debug, Clone)]
 pub struct VoiceConfig {
     pub(crate) guild_id: GuildId,
     pub(crate) channel_id: ChannelId,
     pub(crate) user_id: UserId,
-    pub(crate) session_id: String,
+    pub(crate) session_id: VoiceSessionId,
     pub(crate) server: VoiceServer,
     pub(crate) timings: Timings,
-}
-
-// `session_id` をログに出さないよう Debug を手書きする (`server` の中のトークンは
-// [`VoiceToken`] の Debug が伏せる)
-impl fmt::Debug for VoiceConfig {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("VoiceConfig")
-            .field("guild_id", &self.guild_id)
-            .field("channel_id", &self.channel_id)
-            .field("user_id", &self.user_id)
-            .field("server", &self.server)
-            .finish_non_exhaustive()
-    }
 }
 
 impl VoiceConfig {
@@ -43,7 +30,7 @@ impl VoiceConfig {
         guild_id: GuildId,
         channel_id: ChannelId,
         user_id: UserId,
-        session_id: impl Into<String>,
+        session_id: impl Into<VoiceSessionId>,
         server: VoiceServer,
     ) -> Self {
         Self {
@@ -142,12 +129,13 @@ mod tests {
             GuildId::new(1),
             ChannelId::new(2),
             UserId::new(3),
-            "sess",
+            "secret-session",
             s,
         );
         let debug = format!("{c:?}");
         assert!(debug.contains("VoiceToken(<redacted>)"), "{debug}");
+        assert!(debug.contains("VoiceSessionId(<redacted>)"), "{debug}");
         assert!(!debug.contains("secret-token"));
-        assert!(!debug.contains("sess"));
+        assert!(!debug.contains("secret-session"));
     }
 }

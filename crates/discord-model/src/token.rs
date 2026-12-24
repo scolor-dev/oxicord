@@ -1,4 +1,4 @@
-//! bot のトークン・`OAuth2` のアクセストークン・音声サーバーのトークン (整え方と伏せ字)。
+//! bot のトークン・`OAuth2` のアクセストークン・ボイスサーバーのトークンとセッションの ID (整え方と伏せ字)。
 
 use std::fmt;
 
@@ -128,10 +128,18 @@ impl From<&crate::AccessToken> for BearerToken {
 }
 
 secret_string! {
-    /// 音声サーバーに接続するためのトークン (`VOICE_SERVER_UPDATE` の `token`)。
+    /// ボイスサーバーに接続するためのトークン (`VOICE_SERVER_UPDATE` の `token`)。
     ///
     /// bot のトークン ([`Token`]) とは別物で、手を加えずにそのまま持つ。Debug は伏せ字にする。
     pub struct VoiceToken;
+}
+
+secret_string! {
+    /// Voice Gateway のセッションの ID (自分の `VOICE_STATE_UPDATE` の `session_id`)。
+    ///
+    /// ボイスサーバーのトークンと組みで VC の接続に使うので、Debug は伏せ字にする。
+    /// 値には手を加えない。
+    pub struct VoiceSessionId;
 }
 
 #[cfg(test)]
@@ -187,6 +195,14 @@ mod tests {
             serde_json::to_value(&lobby).unwrap()["secret"],
             "secret-lobby"
         );
+    }
+
+    #[test]
+    fn keeps_voice_session_id_as_is_and_hides_it() {
+        let id: VoiceSessionId = serde_json::from_str(r#""session-1""#).unwrap();
+        assert_eq!(id.expose(), "session-1");
+        assert_eq!(serde_json::to_string(&id).unwrap(), r#""session-1""#);
+        assert_eq!(format!("{id:?}"), "VoiceSessionId(<redacted>)");
     }
 
     #[test]

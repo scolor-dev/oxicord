@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use discord_model::ChannelId;
+use discord_model::{ChannelId, VoiceSessionId};
 use tokio::sync::{mpsc, watch};
 
 use crate::config::VoiceServer;
@@ -19,7 +19,7 @@ pub(crate) enum Command {
     Server(Option<VoiceServer>),
     /// 自分のセッション (`VOICE_STATE_UPDATE`) が変わった。
     Session {
-        session_id: String,
+        session_id: VoiceSessionId,
         channel_id: ChannelId,
     },
     /// キューにある音声を捨てる。
@@ -87,7 +87,7 @@ impl VoiceHandle {
     /// 次に新しく接続するときから使う (次の接続は Resume せず、Identify からやり直す)。
     pub async fn update_session(
         &self,
-        session_id: impl Into<String>,
+        session_id: impl Into<VoiceSessionId>,
         channel_id: ChannelId,
     ) -> Result<(), VoiceHandleError> {
         self.command(Command::Session {

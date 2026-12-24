@@ -10,7 +10,9 @@ use serde::de::{self, Deserializer};
 use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};
 
-use crate::{EncryptionMode, GuildId, SpeakingFlags, UserId, VoiceOpcode, VoiceToken};
+use crate::{
+    EncryptionMode, GuildId, SpeakingFlags, UserId, VoiceOpcode, VoiceSessionId, VoiceToken,
+};
 
 /// Voice Gateway に送るものの `d` の型。送るときの op コードを持つ。
 pub trait VoiceCommand: Serialize {
@@ -22,14 +24,14 @@ pub trait VoiceCommand: Serialize {
 ///
 /// `server_id` / `session_id` / `token` は、メインの Gateway の `VOICE_STATE_UPDATE`
 /// (`session_id`) と `VOICE_SERVER_UPDATE` (`token`, `guild_id`) から。
-/// トークンは [`VoiceToken`] なので Debug には出ない。
+/// `session_id` と `token` は Debug には出ない ([`VoiceSessionId`]、[`VoiceToken`])。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceIdentify {
     /// サーバー (guild) の ID。
     pub server_id: GuildId,
     /// 自分 (bot) の ID。
     pub user_id: UserId,
-    pub session_id: String,
+    pub session_id: VoiceSessionId,
     pub token: VoiceToken,
     /// 対応している DAVE プロトコルの最新のバージョン。省くか 0 なら対応していない。
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -204,7 +206,7 @@ impl VoiceCommand for Speaking {
 pub struct VoiceResume {
     /// サーバー (guild) の ID。
     pub server_id: GuildId,
-    pub session_id: String,
+    pub session_id: VoiceSessionId,
     pub token: VoiceToken,
     /// 最後に受け取ったシーケンス番号 (`seq`)。まだ受け取っていなければ `None`
     /// (読むときは -1 も `None` にする)。
