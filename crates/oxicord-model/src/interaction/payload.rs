@@ -1,8 +1,8 @@
-//! 受け取る interaction (Gateway の `INTERACTION_CREATE` と、HTTP の受け口に届くもの)。
+//! Received interactions (the Gateway's `INTERACTION_CREATE`, and those arriving at an HTTP endpoint).
 //!
-//! 公式の仕様には受け取る interaction の型がないので、項目と値は公式ドキュメント
-//! (developers/interactions/receiving-and-responding.mdx の Interaction Object と、
-//! developers/components/reference.mdx の Interaction Response Structure) から。
+//! The `OpenAPI` spec has no type for received interactions, so fields and values are from the official docs
+//! (Interaction Object in developers/interactions/receiving-and-responding.mdx and
+//! Interaction Response Structure in developers/components/reference.mdx).
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -15,66 +15,66 @@ use crate::{
     Message, Permissions, Resolved, User,
 };
 
-/// interaction (コマンド・部品・オートコンプリート・モーダルが使われた)。
+/// An interaction (a command, component, autocomplete, or modal was used).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Interaction {
     pub id: InteractionId,
-    /// どのアプリへの interaction か。
+    /// The app the interaction is for.
     pub application_id: ApplicationId,
     #[serde(rename = "type")]
     pub kind: InteractionType,
-    /// 種類ごとの中身 (`PING` 以外には必ずある)。
+    /// Type-specific contents (always present except for `PING`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<InteractionData>,
-    /// 使われたサーバー (一部の項目だけ)。
+    /// The guild it was used in (partial).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild: Option<InteractionGuild>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// 使われたチャンネル (一部の項目だけ)。
+    /// The channel it was used in (partial).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel: Option<Channel>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,
-    /// 使った人のメンバー情報 (サーバーで使われたとき。`permissions` が入る)。
+    /// The invoking user's member info (when used in a guild; includes `permissions`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member: Option<Member>,
-    /// 使った人 (DM で使われたとき)。サーバーでは `member` の中にある。
+    /// The invoking user (when used in a DM). In a guild, it is inside `member`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
-    /// 応答に使うトークン (15 分使える)。
+    /// The token for responding (valid for 15 minutes).
     pub token: InteractionToken,
-    /// 常に 1。
+    /// Always 1.
     #[serde(default)]
     pub version: u8,
-    /// 部品 (と、部品から開いたモーダル) のとき、その部品のあるメッセージ。
+    /// For a component (and a modal opened from a component), the message containing that component.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<Message>,
-    /// 使われた場所でアプリが持つ権限。
+    /// The permissions the app has where it was used.
     #[serde(default)]
     pub app_permissions: Permissions,
-    /// 使った人の言語 (`PING` 以外)。
+    /// The invoking user's locale (except for `PING`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locale: Option<Locale>,
-    /// サーバーの言語 (サーバーで使われたとき)。
+    /// The guild's locale (when used in a guild).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_locale: Option<Locale>,
-    /// 使った人の、アプリの SKU のエンタイトルメント (有料のアプリ)。
+    /// The invoking user's entitlements to the app's SKUs (paid apps).
     #[serde(default)]
     pub entitlements: Vec<Entitlement>,
-    /// interaction を認めたインストール先ごとの ID。
+    /// IDs per installation context that authorized the interaction.
     #[serde(default)]
     pub authorizing_integration_owners: AuthorizingIntegrationOwners,
-    /// 使われた場所。
+    /// Where it was used.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context: Option<InteractionContextType>,
-    /// 添付ファイルの大きさの上限 (バイト)。
+    /// The maximum attachment size (bytes).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachment_size_limit: Option<u64>,
 }
 
 impl Interaction {
-    /// 使った人 (サーバーでは `member.user`、DM では `user`)。
+    /// Returns the invoking user (`member.user` in a guild, `user` in a DM).
     #[must_use]
     pub fn author(&self) -> Option<&User> {
         self.member
@@ -85,15 +85,15 @@ impl Interaction {
 }
 
 secret_string! {
-    /// interaction のトークン。
+    /// An interaction token.
     ///
-    /// 応答やフォローアップのメッセージに使う。ログに出さないよう、Debug は伏せ字にする。
+    /// Used for responses and follow-up messages. Redacted in `Debug` so it does not appear in logs.
     pub struct InteractionToken;
 }
 
-/// interaction の来たサーバー (一部の項目だけ)。
+/// The guild an interaction came from (partial).
 ///
-/// 公式ドキュメントは「一部の項目」としか書いていない。実際に届く項目を持つ。
+/// The official docs only say "partial". This holds the fields that actually arrive.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InteractionGuild {
     pub id: GuildId,
@@ -103,21 +103,21 @@ pub struct InteractionGuild {
     pub features: Vec<GuildFeature>,
 }
 
-/// interaction の種類ごとの中身。
+/// Type-specific contents of an interaction.
 ///
-/// JSON の形で見分ける (`component_type` があれば部品、`components` があればモーダル、
-/// それ以外で `id` があればコマンド)。
+/// Distinguished by JSON shape (a component if `component_type` is present, a modal if `components` is present,
+/// otherwise a command if `id` is present).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 #[non_exhaustive]
 pub enum InteractionData {
-    /// コマンド (`APPLICATION_COMMAND` と `APPLICATION_COMMAND_AUTOCOMPLETE`)。
+    /// A command (`APPLICATION_COMMAND` and `APPLICATION_COMMAND_AUTOCOMPLETE`).
     Command(CommandData),
-    /// 部品 (`MESSAGE_COMPONENT`)。
+    /// A component (`MESSAGE_COMPONENT`).
     Component(ComponentData),
-    /// モーダル (`MODAL_SUBMIT`)。
+    /// A modal (`MODAL_SUBMIT`).
     ModalSubmit(ModalSubmitData),
-    /// まだ知らない形。受け取った JSON をそのまま持つ。
+    /// A shape not known yet. Holds the received JSON as-is.
     Unknown(Value),
 }
 
@@ -143,34 +143,34 @@ impl<'de> Deserialize<'de> for InteractionData {
     }
 }
 
-/// コマンドが使われたときの中身 (オートコンプリートも同じ形)。
+/// The contents when a command is used (autocomplete has the same shape).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CommandData {
     pub id: CommandId,
-    /// コマンドの名前 (言語ごとの名前でなく、もとの名前)。
+    /// The command name (the original name, not the localized one).
     pub name: String,
     #[serde(rename = "type")]
     pub kind: CommandType,
-    /// オプションで選ばれたユーザー・ロール・チャンネル・添付ファイルと、
-    /// ユーザーコマンド・メッセージコマンドの対象。
+    /// Users, roles, channels, and attachments selected in options, and
+    /// the targets of user commands and message commands.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolved: Option<Resolved>,
-    /// 入力されたオプション。オートコンプリートでは入力中の (一部の) 値が入る。
+    /// The entered options. For autocomplete, holds the (partial) values being typed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<CommandDataOption>,
-    /// サーバーのコマンドのとき、そのサーバー。
+    /// For a guild command, that guild.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// ユーザーコマンド・メッセージコマンドの対象 (ユーザーかメッセージの ID)。
+    /// The target of a user command or message command (a user or message ID).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_id: Option<GenericId>,
-    /// コマンドの版 (公式ドキュメントのオートコンプリートの例にだけある)。
+    /// The command version (only in the official docs' autocomplete example).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<GenericId>,
 }
 
 impl CommandData {
-    /// オートコンプリートで入力中のオプション (サブコマンドの中も探す)。
+    /// Returns the option being typed for autocomplete (also searches inside subcommands).
     #[must_use]
     pub fn focused(&self) -> Option<&CommandDataOption> {
         fn find(options: &[CommandDataOption]) -> Option<&CommandDataOption> {
@@ -182,9 +182,9 @@ impl CommandData {
     }
 }
 
-/// 入力されたオプション。
+/// An entered option.
 ///
-/// 引数なら `value` が、サブコマンド・サブコマンドグループなら `options` が入る。
+/// Arguments have `value`; subcommands and subcommand groups have `options`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CommandDataOption {
     pub name: String,
@@ -194,43 +194,43 @@ pub struct CommandDataOption {
     pub value: Option<CommandOptionValue>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<CommandDataOption>,
-    /// オートコンプリートで入力中のオプションか。
+    /// Whether this option is being typed for autocomplete.
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub focused: bool,
 }
 
-/// メッセージの部品が使われたときの中身。
+/// The contents when a message component is used.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ComponentData {
-    /// 部品の `custom_id`。
+    /// The component's `custom_id`.
     pub custom_id: String,
     pub component_type: ComponentType,
-    /// 部品を見分ける番号。
+    /// A number identifying the component.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// セレクトメニューで選ばれた値 (文字列のセレクトメニューは選択肢の値、
-    /// ほかは ID)。セレクトメニューでは必ずある。
+    /// The values selected in a select menu (option values for string select menus,
+    /// IDs otherwise). Always present for select menus.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<String>,
-    /// 選ばれたユーザー・ロール・チャンネル。
+    /// The selected users, roles, and channels.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolved: Option<Resolved>,
 }
 
-/// モーダルが送られたときの中身。
+/// The contents when a modal is submitted.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModalSubmitData {
-    /// モーダルの `custom_id`。
+    /// The modal's `custom_id`.
     pub custom_id: String,
-    /// 入力された値 (モーダルの部品の並びのまま)。
+    /// The entered values (in the order of the modal's components).
     pub components: Vec<SubmittedComponent>,
-    /// 選ばれたユーザー・ロール・チャンネルと、上げられたファイル。
+    /// The selected users, roles, and channels, and the uploaded files.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolved: Option<Resolved>,
 }
 
 impl ModalSubmitData {
-    /// `custom_id` の部品 (ラベルやアクションロウの中も探す)。
+    /// Returns the component with the given `custom_id` (also searches inside labels and action rows).
     #[must_use]
     pub fn component(&self, custom_id: &str) -> Option<&SubmittedComponent> {
         fn find<'a>(list: &'a [SubmittedComponent], id: &str) -> Option<&'a SubmittedComponent> {
@@ -250,47 +250,47 @@ impl ModalSubmitData {
     }
 }
 
-/// モーダルで送られた部品の値。
+/// The value of a component submitted in a modal.
 ///
-/// メッセージの部品 ([`crate::Component`]) とは形が違う。種類ごとに入る項目:
-/// - アクションロウ (`1`): `components`
-/// - 文字の入力欄 (`4`): `value` (文字列)
-/// - セレクトメニュー (`3`, `5`-`8`): `values` (選択肢の値か ID)、`resolved`
-/// - Markdown の文 (`10`): `id` だけ
-/// - ラベル (`18`): `component`
-/// - ファイルを上げる欄 (`19`): `values` (添付ファイルの ID。中身は `resolved` にある)
-/// - ラジオボタン (`21`): `value` (選んだ値の文字列。選ばなければ `None`)
-/// - チェックボックスのまとまり (`22`): `values` (選んだ値。なければ空)
-/// - チェックボックス (`23`): `value` (真偽)
-/// - 色を選ぶ欄 (`28`): `value` (RGB の整数。選ばなければ `None`)
+/// Its shape differs from message components ([`crate::Component`]). Fields present per type:
+/// - Action row (`1`): `components`
+/// - Text input (`4`): `value` (a string)
+/// - Select menus (`3`, `5`-`8`): `values` (option values or IDs), `resolved`
+/// - Markdown text (`10`): `id` only
+/// - Label (`18`): `component`
+/// - File upload (`19`): `values` (attachment IDs; the contents are in `resolved`)
+/// - Radio group (`21`): `value` (the selected value as a string; `None` if nothing is selected)
+/// - Checkbox group (`22`): `values` (the selected values; empty if none)
+/// - Checkbox (`23`): `value` (a boolean)
+/// - Color picker (`28`): `value` (an RGB integer; `None` if nothing is selected)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SubmittedComponent {
     #[serde(rename = "type")]
     pub kind: ComponentType,
-    /// 部品を見分ける番号。
+    /// A number identifying the component.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_id: Option<String>,
-    /// 入力された値 (文字の入力欄・ラジオボタン・チェックボックス・色)。
+    /// The entered value (text input, radio group, checkbox, color picker).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<SubmittedValue>,
-    /// 選ばれた値 (セレクトメニュー・ファイル・チェックボックスのまとまり)。
+    /// The selected values (select menus, file upload, checkbox group).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<String>,
-    /// セレクトメニューで選ばれたもの。
+    /// What was selected in a select menu.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolved: Option<Resolved>,
-    /// ラベルの中の部品。
+    /// The component inside a label.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub component: Option<Box<SubmittedComponent>>,
-    /// アクションロウの中の部品。
+    /// The components inside an action row.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub components: Vec<SubmittedComponent>,
 }
 
 impl SubmittedComponent {
-    /// 文字列の値 (文字の入力欄・ラジオボタン)。
+    /// Returns the string value (text input, radio group).
     #[must_use]
     pub fn text(&self) -> Option<&str> {
         match &self.value {
@@ -299,7 +299,7 @@ impl SubmittedComponent {
         }
     }
 
-    /// 真偽の値 (チェックボックス)。
+    /// Returns the boolean value (checkbox).
     #[must_use]
     pub const fn checked(&self) -> Option<bool> {
         match self.value {
@@ -308,7 +308,7 @@ impl SubmittedComponent {
         }
     }
 
-    /// 整数の値 (色を選ぶ欄の RGB)。
+    /// Returns the integer value (the RGB of a color picker).
     #[must_use]
     pub const fn integer(&self) -> Option<i64> {
         match self.value {
@@ -317,7 +317,7 @@ impl SubmittedComponent {
         }
     }
 
-    /// 上げられたファイルの ID (ファイルを上げる欄)。
+    /// Returns the IDs of uploaded files (file upload).
     #[must_use]
     pub fn attachment_ids(&self) -> Vec<AttachmentId> {
         self.values
@@ -328,7 +328,7 @@ impl SubmittedComponent {
     }
 }
 
-/// モーダルで入力された 1 つの値。
+/// A single value entered in a modal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]

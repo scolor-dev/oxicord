@@ -1,7 +1,7 @@
-//! アプリケーションコマンド (スラッシュコマンド・ユーザーコマンド・メッセージコマンド・
-//! エントリーポイントコマンド) と、その権限。
+//! Application commands (slash commands, user commands, message commands, and
+//! entry point commands) and their permissions.
 //!
-//! 項目と値は公式の仕様と公式ドキュメント (developers/interactions/application-commands.mdx) から。
+//! Fields and values are from the `OpenAPI` spec and the official docs (developers/interactions/application-commands.mdx).
 
 use std::collections::HashMap;
 
@@ -12,203 +12,203 @@ use crate::{
     GenericId, GuildId, InteractionContextType, Locale, Nullable, Permissions,
 };
 
-/// 言語ごとの名前・説明 (鍵は言語、値はその言語での文字列)。
+/// Localized names or descriptions (keys are locales, values are the strings in that locale).
 pub type Localizations = HashMap<Locale, String>;
 
-/// アプリケーションコマンド (受け取る形)。
+/// An application command (the received shape).
 ///
-/// コマンドの一覧 (`GET .../commands`) では、`name_localizations` と
-/// `description_localizations` の代わりに、頼んだ人の言語での `name_localized` と
-/// `description_localized` が入る (`with_localizations=true` なら辞書が入る)。
+/// In a command list (`GET .../commands`), instead of `name_localizations` and
+/// `description_localizations`, `name_localized` and `description_localized` in the requester's locale
+/// are included (the maps are included with `with_localizations=true`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ApplicationCommand {
     pub id: CommandId,
-    /// 種類。省かれたら `CHAT_INPUT`。
+    /// The type. `CHAT_INPUT` if omitted.
     #[serde(rename = "type", default)]
     pub kind: CommandType,
     pub application_id: ApplicationId,
-    /// サーバーのコマンドのとき、そのサーバー。
+    /// For a guild command, that guild.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// 名前 (1-32 文字)。
+    /// The name (1-32 characters).
     pub name: String,
-    /// 頼んだ人の言語での名前 (一覧のとき)。
+    /// The name in the requester's locale (in lists).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_localized: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_localizations: Option<Localizations>,
-    /// 説明 (1-100 文字)。ユーザーコマンドとメッセージコマンドでは空。
+    /// The description (1-100 characters). Empty for user commands and message commands.
     pub description: String,
-    /// 頼んだ人の言語での説明 (一覧のとき)。
+    /// The description in the requester's locale (in lists).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description_localized: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description_localizations: Option<Localizations>,
-    /// オプション (`CHAT_INPUT` だけ。25 個まで)。
+    /// Options (`CHAT_INPUT` only; up to 25).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<CommandOption>,
-    /// 使うのに要る権限。`None` ならだれでも使える。空 (`"0"`) なら管理者だけ。
+    /// The permissions required to use it. `None` means anyone can use it; empty (`"0"`) means admins only.
     pub default_member_permissions: Option<Permissions>,
-    /// bot との DM で使えるか (非推奨。`contexts` を使う)。
+    /// Whether it can be used in DMs with the bot (deprecated; use `contexts`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dm_permission: Option<bool>,
-    /// サーバーに入れたとき最初から使えるか (非推奨。公式ドキュメントだけにある)。
+    /// Whether it is enabled by default when added to a guild (deprecated; only in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_permission: Option<bool>,
-    /// 年齢制限のあるコマンドか。
+    /// Whether it is an age-restricted command.
     #[serde(default)]
     pub nsfw: bool,
-    /// 使えるインストール先 (グローバルのコマンドだけ)。
+    /// The installation contexts where it can be used (global commands only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integration_types: Option<Vec<ApplicationIntegrationType>>,
-    /// 使える場所 (グローバルのコマンドだけ。サーバーのコマンドでは `None`)。
+    /// Where it can be used (global commands only; `None` for guild commands).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contexts: Option<Vec<InteractionContextType>>,
-    /// 大きく変わるたびに増える版の ID。
+    /// A version ID incremented on substantial changes.
     pub version: GenericId,
-    /// だれが interaction を受けるか (`PRIMARY_ENTRY_POINT` だけ)。
+    /// Who handles the interaction (`PRIMARY_ENTRY_POINT` only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handler: Option<CommandHandler>,
 }
 
 int_enum! {
-    /// コマンドの種類。
+    /// The type of a command.
     #[derive(Default)]
     pub enum CommandType: u8 {
-        /// スラッシュコマンド (`/` で打つ)。
+        /// A slash command (typed with `/`).
         #[default]
         ChatInput = 1,
-        /// ユーザーを右クリック (長押し) して使う。
+        /// Used by right-clicking (long-pressing) a user.
         User = 2,
-        /// メッセージを右クリック (長押し) して使う。
+        /// Used by right-clicking (long-pressing) a message.
         Message = 3,
-        /// アプリのいちばんの入り口 (アクティビティを始める)。
+        /// The app's primary entry point (launches an activity).
         PrimaryEntryPoint = 4,
     }
 }
 
 int_enum! {
-    /// エントリーポイントコマンドの interaction をだれが受けるか。
+    /// Who handles an entry point command's interaction.
     pub enum CommandHandler: u8 {
-        /// アプリが interaction のトークンで応答する。
+        /// The app responds with the interaction token.
         AppHandler = 1,
-        /// Discord がアクティビティを始め、メッセージを送る (アプリは関わらない)。
+        /// Discord launches the activity and sends a message (the app is not involved).
         DiscordLaunchActivity = 2,
     }
 }
 
-/// コマンドを作る・変える・まとめて上書きする本文。
+/// The body for creating, editing, or bulk overwriting commands.
 ///
-/// - 作る (`POST .../commands`): `name` が要る。同じ名前のコマンドがあれば上書きする。
-/// - 変える (`PATCH .../commands/{id}`): 入れた項目だけが変わる (中身はまるごと置き換わる)。
-/// - まとめて上書きする (`PUT .../commands`): この型の配列。`id` があればそのコマンドを更新する。
+/// - Create (`POST .../commands`): `name` is required. Overwrites a command with the same name if one exists.
+/// - Edit (`PATCH .../commands/{id}`): only the fields set are changed (their contents are replaced entirely).
+/// - Bulk overwrite (`PUT .../commands`): an array of this type. Updates the command if `id` is set.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct EditCommand {
-    /// 更新するコマンド (まとめて上書きするときだけ)。
+    /// The command to update (bulk overwrite only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<CommandId>,
-    /// 種類 (作るときだけ。省くと `CHAT_INPUT`)。
+    /// The type (create only; `CHAT_INPUT` if omitted).
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub kind: Option<CommandType>,
-    /// 名前 (1-32 文字)。`CHAT_INPUT` は小文字・数字・`-`・`_` など。
+    /// The name (1-32 characters). For `CHAT_INPUT`, lowercase letters, digits, `-`, `_`, and so on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// 言語ごとの名前。null で消す。
+    /// Localized names. Null removes them.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub name_localizations: Nullable<Localizations>,
-    /// 説明 (1-100 文字。`CHAT_INPUT` と `PRIMARY_ENTRY_POINT` だけ)。
+    /// The description (1-100 characters; `CHAT_INPUT` and `PRIMARY_ENTRY_POINT` only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// 言語ごとの説明。null で消す。
+    /// Localized descriptions. Null removes them.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub description_localizations: Nullable<Localizations>,
-    /// オプション (`CHAT_INPUT` だけ。25 個まで。必須のものを先に並べる)。
+    /// Options (`CHAT_INPUT` only; up to 25; required ones first).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<CommandOption>>,
-    /// 使うのに要る権限。null ならだれでも使える。空 (`"0"`) なら管理者だけ。
+    /// The permissions required to use it. Null means anyone can use it; empty (`"0"`) means admins only.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub default_member_permissions: Nullable<Permissions>,
-    /// bot との DM で使えるか (非推奨。`contexts` を使う)。
+    /// Whether it can be used in DMs with the bot (deprecated; use `contexts`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dm_permission: Option<bool>,
-    /// サーバーに入れたとき最初から使えるか (非推奨。公式ドキュメントだけにある)。
+    /// Whether it is enabled by default when added to a guild (deprecated; only in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_permission: Option<bool>,
-    /// 使えるインストール先 (グローバルのコマンドだけ)。
+    /// The installation contexts where it can be used (global commands only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integration_types: Option<Vec<ApplicationIntegrationType>>,
-    /// 使える場所 (グローバルのコマンドだけ)。
+    /// Where it can be used (global commands only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contexts: Option<Vec<InteractionContextType>>,
-    /// 年齢制限のあるコマンドにするか (仕様になく、公式ドキュメントだけにある)。
+    /// Whether to make it an age-restricted command (not in the `OpenAPI` spec; only in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nsfw: Option<bool>,
-    /// だれが interaction を受けるか (`PRIMARY_ENTRY_POINT` だけ)。
+    /// Who handles the interaction (`PRIMARY_ENTRY_POINT` only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handler: Option<CommandHandler>,
 }
 
-/// コマンドのオプション (引数・サブコマンド・サブコマンドグループ)。
+/// A command option (an argument, subcommand, or subcommand group).
 ///
-/// 送る形と受け取る形を 1 つにまとめた。種類 (`type`) によって使える項目が違う。
-/// - `choices`, `autocomplete`: `STRING`, `INTEGER`, `NUMBER` (両方は使えない)
-/// - `options`: `SUB_COMMAND` (引数)、`SUB_COMMAND_GROUP` (サブコマンド)
+/// Combines the sent and received shapes into one. The usable fields depend on the type (`type`).
+/// - `choices`, `autocomplete`: `STRING`, `INTEGER`, `NUMBER` (not both)
+/// - `options`: `SUB_COMMAND` (arguments), `SUB_COMMAND_GROUP` (subcommands)
 /// - `channel_types`: `CHANNEL`
-/// - `min_value`, `max_value`: `INTEGER` (整数)、`NUMBER` (小数)
+/// - `min_value`, `max_value`: `INTEGER` (integers), `NUMBER` (decimals)
 /// - `min_length`, `max_length`: `STRING`
 /// - `file_types`: `ATTACHMENT`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CommandOption {
     #[serde(rename = "type")]
     pub kind: CommandOptionType,
-    /// 名前 (1-32 文字。同じ並びの中で重ならない)。
+    /// The name (1-32 characters; unique within the same list).
     pub name: String,
-    /// 頼んだ人の言語での名前 (コマンドの一覧のとき)。
+    /// The name in the requester's locale (in command lists).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_localized: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_localizations: Option<Localizations>,
-    /// 説明 (1-100 文字)。
+    /// The description (1-100 characters).
     pub description: String,
-    /// 頼んだ人の言語での説明 (コマンドの一覧のとき)。
+    /// The description in the requester's locale (in command lists).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description_localized: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description_localizations: Option<Localizations>,
-    /// 必須か (サブコマンドとサブコマンドグループ以外)。
+    /// Whether it is required (except for subcommands and subcommand groups).
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub required: bool,
-    /// 選べる値 (25 個まで)。あれば、これ以外の値は選べない。
+    /// Allowed values (up to 25). If set, no other values can be chosen.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<CommandOptionChoice>,
-    /// 中のオプション (25 個まで)。
+    /// Nested options (up to 25).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<CommandOption>,
-    /// 選べるチャンネルの種類 (空ならすべて)。
+    /// Allowed channel types (all if empty).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub channel_types: Vec<ChannelType>,
-    /// いちばん小さい値。
+    /// The minimum value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_value: Option<CommandOptionValue>,
-    /// いちばん大きい値。
+    /// The maximum value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_value: Option<CommandOptionValue>,
-    /// いちばん短い長さ (0-6000)。
+    /// The minimum length (0-6000).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_length: Option<u16>,
-    /// いちばん長い長さ (1-6000)。
+    /// The maximum length (1-6000).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_length: Option<u16>,
-    /// 入力中に候補を求める (`APPLICATION_COMMAND_AUTOCOMPLETE` が届く) か。
+    /// Whether to request suggestions while typing (`APPLICATION_COMMAND_AUTOCOMPLETE` arrives).
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub autocomplete: bool,
-    /// 選べるファイルの種類 (`image`, `video`, `audio` か、`.pdf` のような拡張子。10 個まで)。
+    /// Allowed file types (`image`, `video`, `audio`, or extensions such as `.pdf`; up to 10).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub file_types: Vec<String>,
 }
 
 impl CommandOption {
-    /// 種類・名前・説明だけのオプション。
+    /// Creates an option with only a type, name, and description.
     #[must_use]
     pub fn new(
         kind: CommandOptionType,
@@ -238,45 +238,45 @@ impl CommandOption {
 }
 
 int_enum! {
-    /// コマンドのオプションの種類。
+    /// The type of a command option.
     pub enum CommandOptionType: u8 {
-        /// サブコマンド。
+        /// A subcommand.
         SubCommand = 1,
-        /// サブコマンドのまとまり。
+        /// A group of subcommands.
         SubCommandGroup = 2,
-        /// 文字列。
+        /// A string.
         String = 3,
-        /// 整数 (-2^53+1 から 2^53-1)。
+        /// An integer (-2^53+1 to 2^53-1).
         Integer = 4,
-        /// 真偽。
+        /// A boolean.
         Boolean = 5,
-        /// ユーザー。
+        /// A user.
         User = 6,
-        /// チャンネル (カテゴリーを含むすべての種類)。
+        /// A channel (all types, including categories).
         Channel = 7,
-        /// ロール。
+        /// A role.
         Role = 8,
-        /// メンションできるもの (ユーザーとロール)。
+        /// A mentionable (users and roles).
         Mentionable = 9,
-        /// 小数 (-2^53 から 2^53)。
+        /// A decimal (-2^53 to 2^53).
         Number = 10,
-        /// 添付ファイル。
+        /// An attachment.
         Attachment = 11,
     }
 }
 
-/// オプションの選べる値 (オートコンプリートの候補も同じ形)。
+/// An allowed value of an option (autocomplete suggestions have the same shape).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CommandOptionChoice {
-    /// 見せる名前 (1-100 文字)。
+    /// The displayed name (1-100 characters).
     pub name: String,
-    /// 頼んだ人の言語での名前 (コマンドの一覧のとき)。
+    /// The name in the requester's locale (in command lists).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_localized: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_localizations: Option<Localizations>,
-    /// 値。オプションの種類に合わせる (`STRING` は 100 文字までの文字列、
-    /// `INTEGER` は整数、`NUMBER` は小数)。
+    /// The value. Matches the option type (a string of up to 100 characters for `STRING`,
+    /// an integer for `INTEGER`, a decimal for `NUMBER`).
     pub value: CommandOptionValue,
 }
 
@@ -292,21 +292,21 @@ impl CommandOptionChoice {
     }
 }
 
-/// オプションの値 (選べる値、範囲、使われたときに入力された値)。
+/// An option value (allowed values, ranges, and values entered when used).
 ///
-/// JSON の形で見分ける。ユーザー・チャンネル・ロールなどの ID は文字列で届く。
-/// 小数の値でも、小数点のない数 (`2`) なら [`CommandOptionValue::Integer`] になる。
+/// Distinguished by JSON shape. IDs of users, channels, roles, and so on arrive as strings.
+/// Even for a decimal value, a number without a decimal point (`2`) becomes [`CommandOptionValue::Integer`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]
 pub enum CommandOptionValue {
-    /// 真偽 (`BOOLEAN` の入力)。
+    /// A boolean (`BOOLEAN` input).
     Boolean(bool),
-    /// 整数。
+    /// An integer.
     Integer(i64),
-    /// 小数。
+    /// A decimal.
     Number(f64),
-    /// 文字列 (ID を含む)。
+    /// A string (including IDs).
     String(String),
 }
 
@@ -327,7 +327,7 @@ impl CommandOptionValue {
         }
     }
 
-    /// 数として読む (整数も小数にする)。
+    /// Reads it as a number (integers are converted to decimals).
     #[must_use]
     pub const fn as_f64(&self) -> Option<f64> {
         match self {
@@ -345,7 +345,7 @@ impl CommandOptionValue {
         }
     }
 
-    /// ID として読む (`USER`, `CHANNEL`, `ROLE`, `MENTIONABLE`, `ATTACHMENT` の入力)。
+    /// Reads it as an ID (input for `USER`, `CHANNEL`, `ROLE`, `MENTIONABLE`, `ATTACHMENT`).
     #[must_use]
     pub fn as_id<T>(&self) -> Option<crate::Id<T>> {
         self.as_str()?.parse::<u64>().ok().map(crate::Id::new)
@@ -382,47 +382,47 @@ impl From<bool> for CommandOptionValue {
     }
 }
 
-/// サーバーでのコマンドの権限 (`GET .../commands/{id}/permissions` と
-/// Gateway の `APPLICATION_COMMAND_PERMISSIONS_UPDATE`)。
+/// Command permissions in a guild (`GET .../commands/{id}/permissions` and
+/// the Gateway's `APPLICATION_COMMAND_PERMISSIONS_UPDATE`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GuildCommandPermissions {
-    /// コマンドの ID。アプリケーションの ID のときは、個別の設定のないすべてのコマンドに効く。
+    /// The command ID. If it is the application's ID, it applies to all commands without their own settings.
     pub id: GenericId,
     pub application_id: ApplicationId,
     pub guild_id: GuildId,
-    /// 権限 (100 個まで)。
+    /// Permissions (up to 100).
     pub permissions: Vec<CommandPermission>,
 }
 
-/// コマンドの権限を書き換える (`PUT .../commands/{id}/permissions`)。
+/// Overwrites a command's permissions (`PUT .../commands/{id}/permissions`).
 ///
-/// 前の設定はすべて置き換わる。ボットのトークンでなく、Bearer トークンが要る。
+/// All previous settings are replaced. Requires a Bearer token, not a bot token.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditCommandPermissions {
-    /// 権限 (100 個まで)。
+    /// Permissions (up to 100).
     pub permissions: Vec<CommandPermission>,
 }
 
-/// 1 つのロール・ユーザー・チャンネルについての、コマンドの権限。
+/// A command permission for one role, user, or channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommandPermission {
-    /// ロール・ユーザー・チャンネルの ID。[`CommandPermission::everyone`] と
-    /// [`CommandPermission::all_channels`] も使える。
+    /// The role, user, or channel ID. [`CommandPermission::everyone`] and
+    /// [`CommandPermission::all_channels`] can also be used.
     pub id: CommandPermissionId,
     #[serde(rename = "type")]
     pub kind: CommandPermissionType,
-    /// `true` なら使える、`false` なら使えない。
+    /// `true` to allow, `false` to deny.
     pub permission: bool,
 }
 
 impl CommandPermission {
-    /// サーバーのすべてのメンバー (`@everyone`) を表す ID (サーバーの ID と同じ)。
+    /// Returns the ID representing all members of a guild (`@everyone`) (same as the guild ID).
     #[must_use]
     pub const fn everyone(guild_id: GuildId) -> CommandPermissionId {
         guild_id.cast()
     }
 
-    /// サーバーのすべてのチャンネルを表す ID (サーバーの ID から 1 を引いたもの)。
+    /// Returns the ID representing all channels of a guild (the guild ID minus 1).
     #[must_use]
     pub const fn all_channels(guild_id: GuildId) -> CommandPermissionId {
         CommandPermissionId::new(guild_id.get().saturating_sub(1))
@@ -430,7 +430,7 @@ impl CommandPermission {
 }
 
 int_enum! {
-    /// コマンドの権限の対象の種類。
+    /// The type of a command permission target.
     pub enum CommandPermissionType: u8 {
         Role = 1,
         User = 2,

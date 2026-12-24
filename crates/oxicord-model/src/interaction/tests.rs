@@ -1,5 +1,5 @@
-//! 公式ドキュメントの例 (developers/interactions/*.mdx, developers/components/reference.mdx)
-//! を読めること・送る形に書けること。
+//! The examples from the official docs (developers/interactions/*.mdx, developers/components/reference.mdx)
+//! can be read and written in the shape for sending.
 
 use serde_json::json;
 
@@ -26,8 +26,8 @@ fn decodes_authorizing_integration_owners() {
     );
 }
 
-/// サブコマンドとユーザーのオプションを持つスラッシュコマンド
-/// (developers/interactions/application-commands.mdx の Slash Command Interaction の例に、今の項目を足したもの)。
+/// A slash command with a subcommand and a user option
+/// (the Slash Command Interaction example in developers/interactions/application-commands.mdx, plus the current fields).
 #[test]
 fn decodes_slash_command_interaction() {
     let data = json!({
@@ -135,12 +135,12 @@ fn decodes_slash_command_interaction() {
     let resolved = data.resolved.as_ref().unwrap();
     assert!(resolved.users[&user].bot);
 
-    // 書き出して読み直しても同じ
+    // Writing it out and reading it again gives the same result
     let again: Interaction = decode(serde_json::to_value(&interaction).unwrap());
     assert_eq!(again, interaction);
 }
 
-/// ボタンが押された (developers/components/reference.mdx の Button の例に、メッセージなどを足したもの)。
+/// A button was clicked (the Button example in developers/components/reference.mdx, plus the message and so on).
 #[test]
 fn decodes_button_interaction_with_message() {
     let message = json!({
@@ -196,7 +196,7 @@ fn decodes_button_interaction_with_message() {
     assert_eq!(message.components[0].kind(), Some(ComponentType::ActionRow));
 }
 
-/// セレクトメニュー (developers/components/reference.mdx の User Select の例)。
+/// A select menu (the User Select example in developers/components/reference.mdx).
 #[test]
 fn decodes_user_select_data() {
     let data: InteractionData = decode(json!({
@@ -234,7 +234,7 @@ fn decodes_user_select_data() {
     );
 }
 
-/// モーダルが送られた (developers/components/reference.mdx の各部品の例をまとめたもの)。
+/// A modal was submitted (the examples of each component in developers/components/reference.mdx, combined).
 #[test]
 fn decodes_modal_submit_interaction() {
     let data = json!({
@@ -313,7 +313,7 @@ fn decodes_modal_submit_interaction() {
     assert_eq!(data.component("legacy").unwrap().text(), Some("old"));
 }
 
-/// オートコンプリート (developers/interactions/application-commands.mdx の Autocomplete の例に、今の項目を足したもの)。
+/// Autocomplete (the Autocomplete example in developers/interactions/application-commands.mdx, plus the current fields).
 #[test]
 fn decodes_autocomplete_interaction() {
     let interaction: Interaction = decode(json!({
@@ -382,8 +382,8 @@ fn hides_interaction_token_in_debug() {
     assert_eq!(serde_json::to_value(&token).unwrap(), json!("secret-token"));
 }
 
-/// サブコマンド・選べる値・言語ごとの名前を持つコマンドを作る
-/// (developers/interactions/application-commands.mdx の Localization と Subcommands の例)。
+/// Creates a command with subcommands, allowed values, and localized names
+/// (the Localization and Subcommands examples in developers/interactions/application-commands.mdx).
 #[test]
 fn encodes_command_definition() {
     let mut age = CommandOption::new(CommandOptionType::Integer, "age", "Your friend's age");
@@ -504,7 +504,7 @@ fn tells_absent_and_null_apart_in_edit_command() {
     );
 }
 
-/// エントリーポイントコマンド (developers/interactions/application-commands.mdx の例)。
+/// An entry point command (the example in developers/interactions/application-commands.mdx).
 #[test]
 fn encodes_entry_point_command() {
     let command = EditCommand {
@@ -520,8 +520,8 @@ fn encodes_entry_point_command() {
     );
 }
 
-/// コマンドの一覧 (developers/interactions/application-commands.mdx の Retrieving localized commands の例に、
-/// 受け取るときに必ずある項目を足したもの)。
+/// A command list (the Retrieving localized commands example in developers/interactions/application-commands.mdx,
+/// plus the fields always present when receiving).
 #[test]
 fn decodes_localized_command() {
     let command: ApplicationCommand = decode(json!({
@@ -585,7 +585,7 @@ fn encodes_and_decodes_command_permissions() {
     assert_eq!(permissions.permissions[0].kind, CommandPermissionType::User);
 }
 
-/// 応答 (developers/interactions/receiving-and-responding.mdx と developers/components/reference.mdx の例)。
+/// Responses (the examples in developers/interactions/receiving-and-responding.mdx and developers/components/reference.mdx).
 #[test]
 fn encodes_callback_responses() {
     let message = InteractionResponse::ChannelMessageWithSource(InteractionMessage {
@@ -701,14 +701,14 @@ fn keeps_unknown_callback_type() {
 
 #[test]
 fn has_no_kind_when_callback_type_does_not_fit_in_u8() {
-    // 以前は u8 に収まらない `type` を `Unknown(255)` にしていた
+    // A `type` that does not fit in a u8 used to become `Unknown(255)`
     let raw = json!({ "type": 300 });
     let response: InteractionResponse = decode(raw.clone());
     assert_eq!(response.kind(), None);
     assert_eq!(serde_json::to_value(&response).unwrap(), raw);
 }
 
-/// `with_response=true` の結果 (developers/interactions/receiving-and-responding.mdx の Interaction Callback Response Object)。
+/// The result of `with_response=true` (the Interaction Callback Response Object in developers/interactions/receiving-and-responding.mdx).
 #[test]
 fn decodes_callback_response() {
     let response: InteractionCallbackResponse = decode(json!({

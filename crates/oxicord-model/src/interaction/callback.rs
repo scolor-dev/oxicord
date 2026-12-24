@@ -1,7 +1,7 @@
-//! interaction への応答 (`POST /interactions/{id}/{token}/callback`) と、その結果。
+//! Interaction responses (`POST /interactions/{id}/{token}/callback`) and their results.
 //!
-//! 項目と値は公式の仕様と公式ドキュメント
-//! (developers/interactions/receiving-and-responding.mdx) から。
+//! Fields and values are from the `OpenAPI` spec and the official docs
+//! (developers/interactions/receiving-and-responding.mdx).
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -12,42 +12,42 @@ use crate::{
     Embed, GuildId, InteractionId, InteractionType, Message, MessageFlags, MessageId,
 };
 
-/// interaction への応答。
+/// An interaction response.
 ///
-/// HTTP の受け口に届いた interaction には、HTTP の応答の本文として返してもよい。
+/// For an interaction that arrived at an HTTP endpoint, it may also be returned as the HTTP response body.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum InteractionResponse {
-    /// `PING` に応える。
+    /// Responds to a `PING`.
     Pong,
-    /// メッセージで応える。
+    /// Responds with a message.
     ChannelMessageWithSource(InteractionMessage),
-    /// あとでメッセージで応える (使った人には「考え中」と見える)。
-    /// 中身は `flags` (`EPHEMERAL`) だけが使える。
+    /// Responds with a message later (the user sees "thinking").
+    /// Only `flags` (`EPHEMERAL`) can be used in the contents.
     DeferredChannelMessageWithSource(Option<InteractionMessage>),
-    /// あとで部品のあるメッセージを書き換える (読み込み中は見せない。部品とモーダルだけ)。
+    /// Updates the message with the component later (no loading state shown; components and modals only).
     DeferredUpdateMessage,
-    /// 部品のあるメッセージを書き換える (部品とモーダルだけ)。
+    /// Updates the message with the component (components and modals only).
     UpdateMessage(InteractionMessage),
-    /// オートコンプリートの候補を返す。
+    /// Returns autocomplete suggestions.
     AutocompleteResult(AutocompleteResult),
-    /// モーダルを開く (`MODAL_SUBMIT` と `PING` には使えない)。
+    /// Opens a modal (not for `MODAL_SUBMIT` and `PING`).
     Modal(Modal),
-    /// 有料版へのボタンを出す (非推奨。公式ドキュメントだけにある)。
+    /// Shows a button to upgrade to premium (deprecated; only in the official docs).
     PremiumRequired,
-    /// アプリのアクティビティを始める。
+    /// Launches the app's activity.
     LaunchActivity,
-    /// Social SDK の SKU を買えるかに答える。
+    /// Answers whether a Social SDK SKU can be purchased.
     SocialLayerSkuPurchaseEligibility(SkuPurchaseEligibility),
-    /// まだ知らない種類。JSON をそのまま持つ。
+    /// A type not known yet. Holds the JSON as-is.
     Unknown(Value),
 }
 
 impl InteractionResponse {
-    /// 種類。
+    /// The type.
     ///
-    /// [`Unknown`](Self::Unknown) のときは JSON の `type` を
-    /// [`InteractionCallbackType::Unknown`] にして返す。`type` がないか u8 に収まらないときは `None`。
+    /// For [`Unknown`](Self::Unknown), returns the JSON `type` as
+    /// [`InteractionCallbackType::Unknown`]. Returns `None` if `type` is missing or does not fit in a u8.
     #[must_use]
     pub fn kind(&self) -> Option<InteractionCallbackType> {
         match self.known_kind() {
@@ -60,7 +60,7 @@ impl InteractionResponse {
         }
     }
 
-    /// 知っている種類。[`Unknown`](Self::Unknown) のときは中の JSON を返す。
+    /// The known type. For [`Unknown`](Self::Unknown), returns the inner JSON.
     fn known_kind(&self) -> Result<InteractionCallbackType, &Value> {
         Ok(match self {
             Self::Pong => InteractionCallbackType::Pong,
@@ -84,7 +84,7 @@ impl InteractionResponse {
     }
 }
 
-/// 書き出すときの形 (`type` と `data`)。
+/// The shape when serializing (`type` and `data`).
 #[derive(Serialize)]
 struct TaggedResponse<'a, T> {
     #[serde(rename = "type")]
@@ -103,7 +103,7 @@ impl Serialize for InteractionResponse {
             TaggedResponse { kind, data }.serialize(serializer)
         }
 
-        // まだ知らない種類は、受け取った JSON をそのまま書く
+        // Types not known yet are written as the received JSON as-is
         let kind = match self.known_kind() {
             Ok(kind) => kind,
             Err(value) => return value.serialize(serializer),
@@ -173,157 +173,157 @@ impl<'de> Deserialize<'de> for InteractionResponse {
 }
 
 int_enum! {
-    /// 応答の種類。
+    /// The type of a response.
     ///
-    /// 値は公式の仕様と公式ドキュメント (Interaction Callback Type) から
-    /// (`PREMIUM_REQUIRED` はドキュメントだけ、`SOCIAL_LAYER_SKU_PURCHASE_ELIGIBILITY` は仕様だけにある)。
+    /// Values are from the `OpenAPI` spec and the official docs (Interaction Callback Type)
+    /// (`PREMIUM_REQUIRED` is only in the docs, `SOCIAL_LAYER_SKU_PURCHASE_ELIGIBILITY` only in the `OpenAPI` spec).
     pub enum InteractionCallbackType: u8 {
-        /// `PING` に応える。
+        /// Responds to a `PING`.
         Pong = 1,
-        /// メッセージで応える。
+        /// Responds with a message.
         ChannelMessageWithSource = 4,
-        /// あとでメッセージで応える。
+        /// Responds with a message later.
         DeferredChannelMessageWithSource = 5,
-        /// あとで部品のあるメッセージを書き換える。
+        /// Updates the message with the component later.
         DeferredUpdateMessage = 6,
-        /// 部品のあるメッセージを書き換える。
+        /// Updates the message with the component.
         UpdateMessage = 7,
-        /// オートコンプリートの候補を返す。
+        /// Returns autocomplete suggestions.
         ApplicationCommandAutocompleteResult = 8,
-        /// モーダルを開く。
+        /// Opens a modal.
         Modal = 9,
-        /// 有料版へのボタンを出す (非推奨)。
+        /// Shows a button to upgrade to premium (deprecated).
         PremiumRequired = 10,
-        /// アクティビティを始める。
+        /// Launches an activity.
         LaunchActivity = 12,
-        /// Social SDK の SKU を買えるかに答える。
+        /// Answers whether a Social SDK SKU can be purchased.
         SocialLayerSkuPurchaseEligibility = 13,
     }
 }
 
-/// 応答のメッセージ (送るときと、部品のあるメッセージを書き換えるとき)。
+/// A response message (when sending, and when updating the message with the component).
 ///
-/// `flags` に使えるのは `SUPPRESS_EMBEDS`, `EPHEMERAL`, `IS_COMPONENTS_V2`,
-/// `IS_VOICE_MESSAGE`, `SUPPRESS_NOTIFICATIONS` だけ。`tts` と `poll` は書き換えでは使えない。
+/// Only `SUPPRESS_EMBEDS`, `EPHEMERAL`, `IS_COMPONENTS_V2`, `IS_VOICE_MESSAGE`, and
+/// `SUPPRESS_NOTIFICATIONS` can be used in `flags`. `tts` and `poll` cannot be used when updating.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct InteractionMessage {
-    /// 読み上げのメッセージにするか。
+    /// Whether it is a text-to-speech message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tts: Option<bool>,
-    /// 本文 (2000 文字まで)。
+    /// The content (up to 2000 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
-    /// 埋め込み (10 個まで)。
+    /// Embeds (up to 10).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub embeds: Option<Vec<Embed>>,
-    /// メンションで通知する相手。
+    /// Who mentions notify.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_mentions: Option<AllowedMentions>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<MessageFlags>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub components: Option<Vec<Component>>,
-    /// 添付ファイルの情報 (`multipart/form-data` で送るファイルと合わせる)。
+    /// Attachment info (matched with the files sent as `multipart/form-data`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<AttachmentRequest>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poll: Option<CreatePoll>,
 }
 
-/// オートコンプリートの候補。
+/// Autocomplete suggestions.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct AutocompleteResult {
-    /// 候補 (25 個まで)。値の型はオプションの種類に合わせる。
+    /// The suggestions (up to 25). The value type matches the option type.
     pub choices: Vec<CommandOptionChoice>,
 }
 
-/// 開くモーダル。
+/// A modal to open.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Modal {
-    /// モーダルを見分ける ID (1-100 文字)。送られたときに届く。
+    /// An ID identifying the modal (1-100 characters). Delivered on submit.
     pub custom_id: String,
-    /// 題 (45 文字まで)。
+    /// The title (up to 45 characters).
     pub title: String,
-    /// 部品 (ラベル・Markdown の文、古い形ではアクションロウ)。
+    /// Components (labels and Markdown text; action rows in the legacy form).
     pub components: Vec<Component>,
 }
 
-/// Social SDK の SKU を買えるかの答え。
+/// The answer to whether a Social SDK SKU can be purchased.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SkuPurchaseEligibility {
     pub eligible: bool,
-    /// 買えない理由。
+    /// Why it cannot be purchased.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ineligible_reason: Option<SkuIneligibilityReason>,
-    /// 買えない理由の説明 (255 文字まで)。
+    /// A description of why it cannot be purchased (up to 255 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ineligible_reason_description: Option<String>,
 }
 
 int_enum! {
-    /// SKU を買えない理由。
+    /// Why an SKU cannot be purchased.
     pub enum SkuIneligibilityReason: u8 {
-        /// そのほか。
+        /// Other.
         Other = 0,
-        /// その SKU か、まとめ売りの中のものをもう持っている。
+        /// The user already owns the SKU or an item in its bundle.
         OwnsSkuOrBundleComponent = 1,
-        /// 使っている環境では買えない。
+        /// Not purchasable in the current environment.
         PlatformRestriction = 2,
     }
 }
 
-/// 応答の結果 (`with_response=true` のとき)。
+/// The result of a response (with `with_response=true`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InteractionCallbackResponse {
-    /// 応答した interaction。
+    /// The interaction responded to.
     pub interaction: InteractionCallback,
-    /// 応答で作られたもの (メッセージやアクティビティ)。
+    /// What the response created (a message or an activity).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resource: Option<InteractionCallbackResource>,
 }
 
-/// 応答した interaction。
+/// The interaction responded to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InteractionCallback {
     pub id: InteractionId,
     #[serde(rename = "type")]
     pub kind: InteractionType,
-    /// 始めた (加わった) アクティビティのインスタンスの ID。
+    /// The ID of the activity instance launched (or joined).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub activity_instance_id: Option<String>,
-    /// 応答で作られたメッセージ。
+    /// The message created by the response.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response_message_id: Option<MessageId>,
-    /// メッセージが読み込み中 (あとで応える) か。
+    /// Whether the message is loading (deferred response).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response_message_loading: Option<bool>,
-    /// メッセージが使った人にだけ見えるか。
+    /// Whether the message is visible only to the invoking user.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response_message_ephemeral: Option<bool>,
-    /// 公式ドキュメントにない項目。
+    /// Not in the official docs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,
-    /// 公式ドキュメントにない項目。
+    /// Not in the official docs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
 }
 
-/// 応答で作られたもの。
+/// What a response created.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InteractionCallbackResource {
     #[serde(rename = "type")]
     pub kind: InteractionCallbackType,
-    /// 始めたアクティビティ (`LAUNCH_ACTIVITY` のとき)。
+    /// The launched activity (for `LAUNCH_ACTIVITY`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub activity_instance: Option<CallbackActivityInstance>,
-    /// 作った・書き換えたメッセージ (`CHANNEL_MESSAGE_WITH_SOURCE` と `UPDATE_MESSAGE` のとき)。
+    /// The created or updated message (for `CHANNEL_MESSAGE_WITH_SOURCE` and `UPDATE_MESSAGE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<Message>,
 }
 
-/// 応答で始めたアクティビティ。
+/// An activity launched by a response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CallbackActivityInstance {
-    /// アクティビティのインスタンスの ID。
+    /// The activity instance ID.
     pub id: String,
 }

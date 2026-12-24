@@ -1,11 +1,11 @@
-//! アプリケーションコマンドと interaction の型。
+//! Application command and interaction types.
 //!
-//! 3 つにまたがる型 ([`InteractionType`], [`InteractionContextType`],
-//! [`AuthorizingIntegrationOwners`]) はこのファイルにある。
+//! Types shared across the three ([`InteractionType`], [`InteractionContextType`],
+//! [`AuthorizingIntegrationOwners`]) are in this file.
 //!
-//! - `command`: アプリケーションコマンド (作る・変える本文と、権限)。
-//! - `payload`: 受け取る interaction。
-//! - `callback`: interaction への応答と、その結果。
+//! - `command`: application commands (bodies for creating and editing them, and permissions).
+//! - `payload`: received interactions.
+//! - `callback`: interaction responses and their results.
 
 mod callback;
 mod command;
@@ -33,47 +33,47 @@ pub use payload::{
 use crate::{GenericId, GuildId, UserId};
 
 int_enum! {
-    /// interaction の種類。
+    /// The type of an interaction.
     pub enum InteractionType: u8 {
-        /// Discord が interaction の受け口を確かめる。
+        /// Discord verifies the interaction endpoint.
         Ping = 1,
-        /// コマンドが使われた。
+        /// A command was used.
         ApplicationCommand = 2,
-        /// メッセージの部品 (ボタンなど) が使われた。
+        /// A message component (such as a button) was used.
         MessageComponent = 3,
-        /// コマンドのオプションの入力中 (候補を返す)。
+        /// A command option is being typed (return suggestions).
         ApplicationCommandAutocomplete = 4,
-        /// モーダルが送られた。
+        /// A modal was submitted.
         ModalSubmit = 5,
-        /// Social SDK の SKU を買えるかを Discord が確かめる。
+        /// Discord checks whether a Social SDK SKU can be purchased.
         SocialLayerSkuPurchaseEligibility = 6,
     }
 }
 
 int_enum! {
-    /// interaction が使われた (コマンドを使える) 場所。
+    /// Where an interaction was used (where a command can be used).
     pub enum InteractionContextType: u8 {
-        /// サーバー。
+        /// A guild.
         Guild = 0,
-        /// アプリの bot との DM。
+        /// A DM with the app's bot.
         BotDm = 1,
-        /// bot 以外との DM とグループ DM (ユーザーにインストールしたアプリだけ)。
+        /// DMs with others than the bot, and group DMs (only for user-installed apps).
         PrivateChannel = 2,
     }
 }
 
-/// interaction を認めたインストール先ごとの ID
-/// (JSON ではインストール先の値 `"0"` / `"1"` を鍵にした辞書)。
+/// IDs per installation context that authorized the interaction
+/// (in JSON, a map keyed by the installation context value `"0"` / `"1"`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct AuthorizingIntegrationOwners {
-    /// サーバーへのインストール (`"0"`)。サーバーで使われたらそのサーバーの ID、
-    /// bot との DM で使われたら 0。
+    /// Guild installation (`"0"`). The guild's ID if used in a guild,
+    /// 0 if used in a DM with the bot.
     #[serde(rename = "0", skip_serializing_if = "Option::is_none")]
     pub guild_install: Option<GuildId>,
-    /// ユーザーへのインストール (`"1"`)。認めたユーザーの ID。
+    /// User installation (`"1"`). The ID of the authorizing user.
     #[serde(rename = "1", skip_serializing_if = "Option::is_none")]
     pub user_install: Option<UserId>,
-    /// まだ知らないインストール先。
+    /// Installation contexts not known yet.
     #[serde(flatten)]
     pub other: BTreeMap<String, GenericId>,
 }
