@@ -81,27 +81,27 @@ mod tag {
 /// ETF を読めなかった、または作れなかった。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum EtfError {
-    #[error("etf data does not start with version 131")]
+    #[error("ETF data does not start with version {VERSION}")]
     Version,
-    #[error("etf data ended unexpectedly")]
+    #[error("ETF data ended unexpectedly")]
     Eof,
-    #[error("etf data has {0} trailing bytes")]
+    #[error("ETF data has {0} trailing bytes")]
     Trailing(usize),
-    #[error("unsupported etf term (tag {0})")]
+    #[error("unsupported ETF term (tag {0})")]
     Unsupported(u8),
-    #[error("etf term is nested deeper than {MAX_DEPTH}")]
+    #[error("ETF term is nested deeper than {MAX_DEPTH}")]
     TooDeep,
-    #[error("etf payload exceeds {MAX_PAYLOAD} bytes as json")]
+    #[error("ETF payload exceeds {MAX_PAYLOAD} bytes as JSON")]
     TooLarge,
-    #[error("etf string is not utf-8")]
+    #[error("ETF string is not UTF-8")]
     Utf8,
-    #[error("etf integer does not fit in 64 bits")]
+    #[error("ETF integer does not fit in 64 bits")]
     BigInteger,
-    #[error("etf float is not finite")]
+    #[error("ETF float is not finite")]
     Float,
-    #[error("etf list is improper")]
+    #[error("ETF list is improper")]
     ImproperList,
-    #[error("etf map key is not an atom, binary or integer")]
+    #[error("ETF map key is not an atom, binary or integer")]
     MapKey,
 }
 
@@ -211,7 +211,8 @@ impl<'a> Reader<'a> {
                 '\r' => self.out.push_str("\\r"),
                 '\t' => self.out.push_str("\\t"),
                 c if c < ' ' => {
-                    write!(self.out, "\\u{:04x}", u32::from(c)).expect("writing to a string");
+                    write!(self.out, "\\u{:04x}", u32::from(c))
+                        .expect("writing to a string does not fail");
                 }
                 c => self.out.push(c),
             }

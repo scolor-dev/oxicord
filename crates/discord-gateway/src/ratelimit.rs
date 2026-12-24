@@ -3,6 +3,13 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+/// 送信制限を数える時間の幅。
+const WINDOW: Duration = Duration::from_secs(60);
+
+/// [`WINDOW`] の間にコマンドを送ってよい回数。Discord の上限 (120 回) のうち、
+/// ハートビート (最短 41 秒ごとでも 2 回) と Identify / Resume の分を残す。
+const COMMAND_LIMIT: usize = 115;
+
 /// Gateway の送信制限 (60 秒あたり 120 回、超えると 4008 で切られる)。
 ///
 /// ハートビートは必ず送れるように、コマンドにはそれより少ない上限をかける。
@@ -15,9 +22,7 @@ pub(crate) struct RateLimiter {
 
 impl RateLimiter {
     pub fn new() -> Self {
-        // 60 秒で 120 回のうち、ハートビート (最短 41 秒ごとでも 2 回) と
-        // Identify / Resume の分を残す
-        Self::with_limits(Duration::from_secs(60), 115)
+        Self::with_limits(WINDOW, COMMAND_LIMIT)
     }
 
     fn with_limits(window: Duration, command_limit: usize) -> Self {

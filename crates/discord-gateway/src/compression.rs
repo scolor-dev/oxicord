@@ -28,7 +28,7 @@ use flate2::{Decompress, FlushDecompress, Status};
 /// 圧縮爆弾でメモリを使い切らないため。ETF から作る JSON の大きさの上限にも使う。
 #[cfg_attr(
     not(any(feature = "zlib-stream", feature = "zstd-stream", feature = "etf")),
-    allow(dead_code)
+    allow(dead_code, reason = "圧縮と ETF の feature をすべて外すと使わない")
 )]
 pub(crate) const MAX_PAYLOAD: usize = 64 << 20;
 
@@ -54,11 +54,11 @@ impl Compression {
     /// 接続 URL の `compress` に付ける値。圧縮しないなら None。
     pub(crate) fn query(self) -> Option<&'static str> {
         match self {
-            Compression::None => None,
+            Self::None => None,
             #[cfg(feature = "zlib-stream")]
-            Compression::ZlibStream => Some("zlib-stream"),
+            Self::ZlibStream => Some("zlib-stream"),
             #[cfg(feature = "zstd-stream")]
-            Compression::ZstdStream => Some("zstd-stream"),
+            Self::ZstdStream => Some("zstd-stream"),
         }
     }
 }
@@ -68,7 +68,10 @@ impl Compression {
 // 圧縮の feature をすべて外すと、使わない種類が出る
 #[cfg_attr(
     not(any(feature = "zlib-stream", feature = "zstd-stream")),
-    allow(dead_code)
+    allow(
+        dead_code,
+        reason = "圧縮の feature をすべて外すと、使わない種類が出る"
+    )
 )]
 pub(crate) enum DecompressError {
     #[cfg(feature = "zlib-stream")]
@@ -88,7 +91,7 @@ pub(crate) enum DecompressError {
     #[error("decompression made no progress")]
     Stalled,
 
-    #[error("payload exceeds {} bytes", MAX_PAYLOAD)]
+    #[error("payload exceeds {MAX_PAYLOAD} bytes")]
     TooLarge,
 }
 
@@ -105,28 +108,28 @@ impl Inflater {
     /// 新しい接続のための、まっさらな状態を作る。
     pub fn new(compression: Compression) -> Result<Self, DecompressError> {
         Ok(match compression {
-            Compression::None => Inflater::None,
+            Compression::None => Self::None,
             #[cfg(feature = "zlib-stream")]
-            Compression::ZlibStream => Inflater::Zlib(ZlibStream::new()),
+            Compression::ZlibStream => Self::Zlib(ZlibStream::new()),
             #[cfg(feature = "zstd-stream")]
-            Compression::ZstdStream => Inflater::Zstd(ZstdStream::new()?),
+            Compression::ZstdStream => Self::Zstd(ZstdStream::new()?),
         })
     }
 
     /// 圧縮するか。
     pub fn is_compressed(&self) -> bool {
-        !matches!(self, Inflater::None)
+        !matches!(self, Self::None)
     }
 
     /// binary メッセージを 1 つ渡す。ペイロードがそろったら、展開したバイト列を返す。
     /// まだ途中なら None。圧縮しないなら、受け取ったものをそのまま返す。
     pub fn push<'a>(&mut self, data: &'a [u8]) -> Result<Option<Cow<'a, [u8]>>, DecompressError> {
         match self {
-            Inflater::None => Ok(Some(Cow::Borrowed(data))),
+            Self::None => Ok(Some(Cow::Borrowed(data))),
             #[cfg(feature = "zlib-stream")]
-            Inflater::Zlib(z) => Ok(z.push(data)?.map(Cow::Owned)),
+            Self::Zlib(z) => Ok(z.push(data)?.map(Cow::Owned)),
             #[cfg(feature = "zstd-stream")]
-            Inflater::Zstd(z) => Ok(Some(Cow::Owned(z.push(data)?))),
+            Self::Zstd(z) => Ok(Some(Cow::Owned(z.push(data)?))),
         }
     }
 }

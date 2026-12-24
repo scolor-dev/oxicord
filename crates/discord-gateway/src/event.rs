@@ -73,8 +73,9 @@ impl Dispatch {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use serde::Deserialize;
+
+    use super::*;
 
     #[test]
     fn decodes_dispatch_on_demand() {

@@ -25,6 +25,11 @@ pub struct GatewayConfig {
 }
 
 impl GatewayConfig {
+    /// トークンと Intents から作る。ほかの項目は既定の値 (既定の URL、プレゼンスなし、
+    /// 圧縮しない、JSON、シャーディングしない)。
+    ///
+    /// トークンは `Bot ` が付いていてもいなくてもよい。
+    #[must_use]
     pub fn new(token: impl Into<Token>, intents: Intents) -> Self {
         Self {
             token: token.into(),

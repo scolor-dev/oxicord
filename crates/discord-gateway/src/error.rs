@@ -72,7 +72,8 @@ pub(crate) enum ConnectionError {
     #[error(transparent)]
     Fatal(#[from] Error),
 
-    #[error("websocket error")]
+    /// WebSocket の読み書きに失敗した。
+    #[error("WebSocket error")]
     WebSocket(#[from] tokio_tungstenite::tungstenite::Error),
 
     #[error("invalid payload")]

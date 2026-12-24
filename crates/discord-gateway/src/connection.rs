@@ -52,6 +52,13 @@ type Stream = SplitStream<Ws>;
 const CLOSE_RESUMABLE: u16 = 4000;
 const CLOSE_NORMAL: u16 = 1000;
 
+/// 接続 URL の `v` (Gateway の API の版)。
+const API_VERSION: u8 = 10;
+
+/// 再接続の待ち時間を倍にしていく回数の上限 (単位 × 2^16)。上限 (`backoff_max`) に
+/// 届いたあとも試行の回数は増え続けるので、シフトで桁あふれしないよう止める。
+const MAX_BACKOFF_SHIFT: u32 = 16;
+
 /// 1 回の接続がどう終わったか。
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {
@@ -78,7 +85,7 @@ enum Closer {
 impl Outcome {
     /// こちらから閉じて繋ぎ直す。
     fn reconnect() -> Self {
-        Outcome::Reconnect {
+        Self::Reconnect {
             closer: Closer::Us,
             min_delay: Duration::ZERO,
         }
@@ -86,7 +93,7 @@ impl Outcome {
 
     /// 相手から閉じられたので繋ぎ直す。
     fn closed_by_peer(code: Option<u16>) -> Self {
-        Outcome::Reconnect {
+        Self::Reconnect {
             closer: Closer::Peer { code },
             min_delay: Duration::ZERO,
         }
@@ -184,7 +191,7 @@ impl Runner {
         let result = self.reconnect_loop().await.map_err(|e| e.with_shard(shard));
         match &result {
             Ok(()) => tracing::info!("gateway shut down"),
-            Err(e) => tracing::error!(error = %e, "gateway stopped"),
+            Err(e) => tracing::error!(error = e as &dyn std::error::Error, "gateway stopped"),
         }
         result
     }
@@ -303,7 +310,7 @@ impl Runner {
             _ => self.config.url.as_str(),
         };
         let mut url = format!(
-            "{}/?v=10&encoding={}",
+            "{}/?v={API_VERSION}&encoding={}",
             base.trim_end_matches('/'),
             self.config.encoding.query()
         );
@@ -418,7 +425,7 @@ impl Runner {
                             tracing::warn!(
                                 error = &e as &dyn std::error::Error,
                                 len = data.len(),
-                                "ignoring unreadable payload"
+                                "ignoring undecodable binary payload"
                             );
                         }
                         Err(e @ DecodeError::Decompress(_)) => return Err(e.into()),
@@ -493,7 +500,11 @@ impl Runner {
         let mut payload: Incoming = match serde_json::from_str(text) {
             Ok(payload) => payload,
             Err(e) => {
-                tracing::warn!(error = %e, len = text.len(), "ignoring unreadable payload");
+                tracing::warn!(
+                    error = &e as &dyn std::error::Error,
+                    len = text.len(),
+                    "ignoring unreadable JSON payload"
+                );
                 return Ok(None);
             }
         };
@@ -556,14 +567,20 @@ impl Runner {
                         self.session.resume_url = Some(ready.resume_gateway_url);
                     }
                     Err(e) => {
-                        tracing::error!(error = %e, "READY has no session info; resume is disabled");
+                        tracing::error!(
+                            error = &e as &dyn std::error::Error,
+                            "READY has no session info; resume is disabled"
+                        );
                     }
                 }
                 tracing::info!("ready");
                 match payload.data() {
                     Ok(ready) => return Event::Ready(Box::new(ready)),
                     Err(e) => {
-                        tracing::error!(error = %e, "failed to decode READY; passing it as a dispatch");
+                        tracing::error!(
+                            error = &e as &dyn std::error::Error,
+                            "failed to decode READY; passing it as a dispatch"
+                        );
                     }
                 }
             }
@@ -699,7 +716,7 @@ impl Backoff {
     fn next_delay(&mut self) -> Duration {
         let delay = match self.attempts {
             0 => Duration::ZERO,
-            n => (self.unit * (1u32 << (n - 1).min(16))).min(self.max),
+            n => (self.unit * (1u32 << (n - 1).min(MAX_BACKOFF_SHIFT))).min(self.max),
         };
         self.attempts = self.attempts.saturating_add(1);
         delay
@@ -717,9 +734,10 @@ mod tests {
     /// ほかの crate (reqwest など) に頼らず、TLS の暗号の実装が選ばれている。
     /// 選ばれていないと、接続しようとした時点で panic する。
     #[test]
-    // 非推奨だが、tokio-tungstenite が TLS の設定を作るときに通るのがこの道なので、
-    // わざとこれで確かめる
-    #[allow(deprecated)]
+    #[expect(
+        deprecated,
+        reason = "tokio-tungstenite が TLS の設定を作るときに通るのがこの道なので、わざとこれで確かめる"
+    )]
     fn tls_crypto_provider_is_available() {
         let _ = rustls::ClientConfig::builder();
     }

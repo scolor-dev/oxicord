@@ -53,9 +53,9 @@ impl Encoding {
     /// 接続 URL の `encoding` に付ける値。
     pub(crate) fn query(self) -> &'static str {
         match self {
-            Encoding::Json => "json",
+            Self::Json => "json",
             #[cfg(feature = "etf")]
-            Encoding::Etf => "etf",
+            Self::Etf => "etf",
         }
     }
 }
@@ -116,7 +116,7 @@ impl Decoder {
     pub fn binary(&mut self, data: &[u8]) -> Result<Option<String>, DecodeError> {
         // JSON で圧縮しないなら binary は届かないはず。頼んでいないものは読まずに捨てる
         if self.encoding == Encoding::Json && !self.inflater.is_compressed() {
-            tracing::warn!("unexpected binary frame (json without compression)");
+            tracing::warn!("unexpected binary frame (JSON without compression)");
             return Ok(None);
         }
         let Some(bytes) = self.inflater.push(data)? else {

@@ -170,7 +170,10 @@ async fn supervise(
             Ok(Ok(())) => {}
             Ok(Err(e)) => {
                 if failed.is_none() {
-                    tracing::error!(error = %e, "a shard stopped; stopping the other shards");
+                    tracing::error!(
+                        error = &e as &dyn std::error::Error,
+                        "a shard stopped; stopping the other shards"
+                    );
                     for stopper in &stoppers {
                         stopper.shutdown();
                     }

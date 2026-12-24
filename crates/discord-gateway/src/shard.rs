@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use discord_model::GuildId;
@@ -22,7 +22,12 @@ pub enum ShardError {
     NoShards,
     /// シャードの番号が数の範囲にない (番号は 0 から `total - 1` まで)。
     #[error("shard {id} is out of range for {total} shards")]
-    OutOfRange { id: u32, total: u32 },
+    OutOfRange {
+        /// 範囲にないシャードの番号。
+        id: u32,
+        /// シャードの数。
+        total: u32,
+    },
     /// 動かすシャードの範囲が空。
     #[error("no shard to run")]
     EmptyRange,
@@ -143,7 +148,7 @@ impl IdentifyLimiter {
             .inner
             .next
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+            .unwrap_or_else(PoisonError::into_inner);
         let at = next.get(&key).map_or(now, |&t| t.max(now));
         next.insert(key, at + self.inner.interval);
         at

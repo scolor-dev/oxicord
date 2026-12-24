@@ -36,11 +36,11 @@ pub enum Command {
 impl Command {
     pub(crate) fn opcode(&self) -> u8 {
         let opcode = match self {
-            Command::UpdatePresence(_) => UpdatePresence::OPCODE,
-            Command::UpdateVoiceState(_) => UpdateVoiceState::OPCODE,
-            Command::RequestGuildMembers(_) => RequestGuildMembers::OPCODE,
-            Command::RequestSoundboardSounds(_) => RequestSoundboardSounds::OPCODE,
-            Command::RequestChannelInfo(_) => RequestChannelInfo::OPCODE,
+            Self::UpdatePresence(_) => UpdatePresence::OPCODE,
+            Self::UpdateVoiceState(_) => UpdateVoiceState::OPCODE,
+            Self::RequestGuildMembers(_) => RequestGuildMembers::OPCODE,
+            Self::RequestSoundboardSounds(_) => RequestSoundboardSounds::OPCODE,
+            Self::RequestChannelInfo(_) => RequestChannelInfo::OPCODE,
         };
         opcode.value()
     }
@@ -141,9 +141,10 @@ impl Stopper {
 
 #[cfg(test)]
 mod tests {
+    use discord_model::{Activity, ChannelInfoField, GuildId, Status};
+
     use super::*;
     use crate::payload::encode;
-    use discord_model::{Activity, ChannelInfoField, GuildId, Status};
 
     #[test]
     fn encodes_voice_state_update() {
