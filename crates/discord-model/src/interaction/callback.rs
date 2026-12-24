@@ -5,6 +5,7 @@
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
 
 use crate::{
     AllowedMentions, AttachmentRequest, ChannelId, CommandOptionChoice, Component, CreatePoll,
@@ -38,14 +39,26 @@ pub enum InteractionResponse {
     /// Social SDK の SKU を買えるかに答える。
     SocialLayerSkuPurchaseEligibility(SkuPurchaseEligibility),
     /// まだ知らない種類。JSON をそのまま持つ。
-    Unknown(serde_json::Value),
+    Unknown(Value),
 }
 
 impl InteractionResponse {
     /// 種類。
     #[must_use]
-    pub fn kind(&self) -> InteractionCallbackType {
-        match self {
+    pub fn kind(&self) -> Option<InteractionCallbackType> {
+        match self.known_kind() {
+            Ok(kind) => Some(kind),
+            Err(value) => value
+                .get("type")
+                .and_then(Value::as_u64)
+                .and_then(|v| u8::try_from(v).ok())
+                .map(InteractionCallbackType::Unknown),
+        }
+    }
+
+    /// 知っている種類。[`Unknown`](Self::Unknown) のときは中の JSON を返す。
+    fn known_kind(&self) -> Result<InteractionCallbackType, &Value> {
+        Ok(match self {
             Self::Pong => InteractionCallbackType::Pong,
             Self::ChannelMessageWithSource(_) => InteractionCallbackType::ChannelMessageWithSource,
             Self::DeferredChannelMessageWithSource(_) => {
@@ -62,19 +75,14 @@ impl InteractionResponse {
             Self::SocialLayerSkuPurchaseEligibility(_) => {
                 InteractionCallbackType::SocialLayerSkuPurchaseEligibility
             }
-            Self::Unknown(value) => {
-                let raw = value.get("type").and_then(serde_json::Value::as_u64);
-                InteractionCallbackType::Unknown(
-                    raw.and_then(|v| u8::try_from(v).ok()).unwrap_or(u8::MAX),
-                )
-            }
-        }
+            Self::Unknown(value) => return Err(value),
+        })
     }
 }
 
 /// 書き出すときの形 (`type` と `data`)。
 #[derive(Serialize)]
-struct Tagged<'a, T> {
+struct TaggedResponse<'a, T> {
     #[serde(rename = "type")]
     kind: InteractionCallbackType,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -88,10 +96,13 @@ impl Serialize for InteractionResponse {
             data: Option<&T>,
             serializer: S,
         ) -> Result<S::Ok, S::Error> {
-            Tagged { kind, data }.serialize(serializer)
+            TaggedResponse { kind, data }.serialize(serializer)
         }
 
-        let kind = self.kind();
+        let kind = match self.known_kind() {
+            Ok(kind) => kind,
+            Err(value) => return value.serialize(serializer),
+        };
         match self {
             Self::ChannelMessageWithSource(data) | Self::UpdateMessage(data) => {
                 tagged(kind, Some(data), serializer)
@@ -111,20 +122,17 @@ impl Serialize for InteractionResponse {
 
 impl<'de> Deserialize<'de> for InteractionResponse {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = serde_json::Value::deserialize(deserializer)?;
+        let value = Value::deserialize(deserializer)?;
         let kind = value
             .get("type")
-            .and_then(serde_json::Value::as_u64)
+            .and_then(Value::as_u64)
             .ok_or_else(|| D::Error::missing_field("type"))?;
         let Ok(kind) = u8::try_from(kind) else {
             return Ok(Self::Unknown(value));
         };
         let data = value.get("data").filter(|d| !d.is_null()).cloned();
-        let required =
-            |data: Option<serde_json::Value>| data.ok_or_else(|| D::Error::missing_field("data"));
-        let read = |data: serde_json::Value| {
-            InteractionMessage::deserialize(data).map_err(D::Error::custom)
-        };
+        let required = |data: Option<Value>| data.ok_or_else(|| D::Error::missing_field("data"));
+        let read = |data: Value| InteractionMessage::deserialize(data).map_err(D::Error::custom);
 
         Ok(match InteractionCallbackType::from(kind) {
             InteractionCallbackType::Pong => Self::Pong,

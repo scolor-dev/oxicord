@@ -196,7 +196,7 @@ fn decodes_button_interaction_with_message() {
     assert_eq!(data.id, Some(2));
     assert!(data.values.is_empty());
     let message = interaction.message.as_ref().unwrap();
-    assert_eq!(message.components[0].kind(), ComponentType::ActionRow);
+    assert_eq!(message.components[0].kind(), Some(ComponentType::ActionRow));
 }
 
 /// セレクトメニュー (components/reference.mdx の User Select の例)。
@@ -690,7 +690,7 @@ fn modal_response_round_trips() {
         panic!("not a modal: {response:?}");
     };
     assert_eq!(modal.title, "Game Feedback");
-    assert_eq!(modal.components[0].kind(), ComponentType::Label);
+    assert_eq!(modal.components[0].kind(), Some(ComponentType::Label));
     assert_eq!(serde_json::to_value(&response).unwrap(), raw);
 }
 
@@ -698,11 +698,20 @@ fn modal_response_round_trips() {
 fn unknown_callback_type_is_kept() {
     let raw = json!({ "type": 99, "data": { "x": 1 } });
     let response: InteractionResponse = decode(raw.clone());
-    assert_eq!(response.kind(), InteractionCallbackType::Unknown(99));
+    assert_eq!(response.kind(), Some(InteractionCallbackType::Unknown(99)));
     assert_eq!(serde_json::to_value(&response).unwrap(), raw);
 }
 
-/// `with_response=true` の結果 (receiving-and-responding.mdx の Interaction Callback Response Object)。
+#[test]
+fn has_no_kind_when_callback_type_does_not_fit_in_u8() {
+    // 以前は u8 に収まらない `type` を `Unknown(255)` にしていた
+    let raw = json!({ "type": 300 });
+    let response: InteractionResponse = decode(raw.clone());
+    assert_eq!(response.kind(), None);
+    assert_eq!(serde_json::to_value(&response).unwrap(), raw);
+}
+
+/// `with_response=true` の結果 (developers/interactions/receiving-and-responding.mdx の Interaction Callback Response Object)。
 #[test]
 fn decodes_callback_response() {
     let response: InteractionCallbackResponse = decode(json!({

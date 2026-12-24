@@ -6,6 +6,7 @@
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
 
 use crate::{AttachmentId, ChannelType, GenericId, PartialEmoji, SelectDefaultValue, SkuId};
 
@@ -64,7 +65,7 @@ pub enum Component {
     /// 色を選ぶ欄 (モーダル)。
     ColorPicker(ColorPicker),
     /// まだ知らない種類。受け取った JSON をそのまま持つ。
-    Unknown(serde_json::Value),
+    Unknown(Value),
 }
 
 int_enum! {
@@ -207,10 +208,13 @@ macro_rules! each_component {
 impl Component {
     /// 種類。
     #[must_use]
-    pub fn kind(&self) -> ComponentType {
-        each_component!(self, kind, _inner => kind, value => {
-            let raw = value.get("type").and_then(serde_json::Value::as_u64);
-            ComponentType::Unknown(raw.and_then(|v| u8::try_from(v).ok()).unwrap_or(u8::MAX))
+    pub fn kind(&self) -> Option<ComponentType> {
+        each_component!(self, kind, _inner => Some(kind), value => {
+            value
+                .get("type")
+                .and_then(Value::as_u64)
+                .and_then(|v| u8::try_from(v).ok())
+                .map(ComponentType::Unknown)
         })
     }
 
@@ -220,7 +224,7 @@ impl Component {
         each_component!(self, _kind, inner => inner.id, value => {
             value
                 .get("id")
-                .and_then(serde_json::Value::as_u64)
+                .and_then(Value::as_u64)
                 .and_then(|v| u32::try_from(v).ok())
         })
     }
@@ -245,7 +249,7 @@ impl Component {
 
 /// 書き出すときに `type` を足すための入れ物。
 #[derive(Serialize)]
-struct Tagged<'a, T> {
+struct TaggedComponent<'a, T> {
     #[serde(rename = "type")]
     kind: ComponentType,
     #[serde(flatten)]
@@ -254,23 +258,21 @@ struct Tagged<'a, T> {
 
 impl Serialize for Component {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        each_component!(self, kind, inner => Tagged { kind, inner }.serialize(serializer),
+        each_component!(self, kind, inner => TaggedComponent { kind, inner }.serialize(serializer),
             value => value.serialize(serializer))
     }
 }
 
 impl<'de> Deserialize<'de> for Component {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        fn read<'de, T: Deserialize<'de>, E: serde::de::Error>(
-            value: serde_json::Value,
-        ) -> Result<T, E> {
+        fn read<'de, T: Deserialize<'de>, E: serde::de::Error>(value: Value) -> Result<T, E> {
             T::deserialize(value).map_err(E::custom)
         }
 
-        let value = serde_json::Value::deserialize(deserializer)?;
+        let value = Value::deserialize(deserializer)?;
         let kind = value
             .get("type")
-            .and_then(serde_json::Value::as_u64)
+            .and_then(Value::as_u64)
             .ok_or_else(|| D::Error::missing_field("type"))?;
         let Ok(kind) = u8::try_from(kind) else {
             return Ok(Self::Unknown(value));

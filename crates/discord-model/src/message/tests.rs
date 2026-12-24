@@ -169,7 +169,7 @@ fn decodes_full_message() {
         button.emoji.as_ref().and_then(|e| e.id),
         Some(EmojiId::new(41_771_983_429_993_937))
     );
-    assert_eq!(row.components[1].kind(), ComponentType::Button);
+    assert_eq!(row.components[1].kind(), Some(ComponentType::Button));
     let Component::StringSelect(select) = &message.components[1].children()[0] else {
         panic!("not a string select");
     };
@@ -258,7 +258,11 @@ fn decodes_components_v2_message() {
         panic!("not a container");
     };
     assert_eq!(container.accent_color, Some(703_487));
-    let kinds: Vec<_> = container.components.iter().map(Component::kind).collect();
+    let kinds: Vec<_> = container
+        .components
+        .iter()
+        .filter_map(Component::kind)
+        .collect();
     assert_eq!(
         kinds,
         [
@@ -534,4 +538,12 @@ fn decodes_null_resolved_maps() {
 #[test]
 fn component_without_type_is_an_error() {
     assert!(serde_json::from_value::<Component>(json!({"id": 1})).is_err());
+}
+
+#[test]
+fn has_no_kind_when_component_type_does_not_fit_in_u8() {
+    // 以前は u8 に収まらない `type` を `Unknown(255)` にしていた
+    let component: Component = serde_json::from_value(json!({"type": 300})).unwrap();
+    assert!(matches!(component, Component::Unknown(_)));
+    assert_eq!(component.kind(), None);
 }
