@@ -939,7 +939,7 @@ mod tests {
             "d": {
                 "token": "t",
                 "intents": 513,
-                "properties": {"os": "linux", "browser": "rikka", "device": "rikka"},
+                "properties": {"os": "linux", "browser": "oxicord", "device": "oxicord"},
                 "shard": [1, 2],
                 "presence": {"since": null, "activities": [], "status": "online", "afk": false},
                 "big": 9_007_199_254_740_991u64,

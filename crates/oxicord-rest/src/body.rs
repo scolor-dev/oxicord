@@ -234,7 +234,7 @@ impl Form {
             .map_or(0, |d| d.subsec_nanos());
         loop {
             let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-            let boundary = format!("rikka-boundary-{nanos:08x}{n:08x}");
+            let boundary = format!("oxicord-boundary-{nanos:08x}{n:08x}");
             let needle = boundary.as_bytes();
             let clash = self.parts.iter().any(|p| {
                 p.data.windows(needle.len()).any(|w| w == needle)

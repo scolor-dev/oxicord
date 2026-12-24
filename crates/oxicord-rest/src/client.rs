@@ -15,7 +15,7 @@ use crate::{Auth, Body, Error, FromResponse, Query, Request, Route};
 
 const API_BASE: &str = "https://discord.com/api/v10";
 const USER_AGENT: &str = concat!(
-    "DiscordBot (https://github.com/scolor-dev/rikka, ",
+    "DiscordBot (https://github.com/scolor-dev/oxicord, ",
     env!("CARGO_PKG_VERSION"),
     ")"
 );

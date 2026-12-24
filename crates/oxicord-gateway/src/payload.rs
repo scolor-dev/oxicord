@@ -72,7 +72,7 @@ pub(crate) struct ReadySession {
     pub resume_gateway_url: String,
 }
 
-/// Identify の中身。接続元の情報は OS と、ライブラリの名前 (rikka)。
+/// Identify の中身。接続元の情報は OS と、ライブラリの名前 (oxicord)。
 ///
 /// シャードは数が 2 以上のときだけ入れる (`[0, 1]` は付けないのと同じ)。
 ///
@@ -86,8 +86,8 @@ pub(crate) fn identify(
 ) -> Identify {
     let properties = ConnectionProperties {
         os: std::env::consts::OS.to_owned(),
-        browser: "rikka".to_owned(),
-        device: "rikka".to_owned(),
+        browser: "oxicord".to_owned(),
+        device: "oxicord".to_owned(),
     };
     Identify {
         presence: presence.cloned(),

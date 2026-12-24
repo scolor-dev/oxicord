@@ -11,7 +11,7 @@ const SNOWFLAKE: u64 = 1_100_000_000_000_000_001;
 fn etf_ready(server: &FakeGateway, seq: u64) -> Value {
     json!({"op":DISPATCH,"t":"READY","s":seq,"d":{
         "v":10,
-        "user":{"id":SNOWFLAKE.to_string(),"username":"rikka","global_name":null,"bot":true},
+        "user":{"id":SNOWFLAKE.to_string(),"username":"oxicord","global_name":null,"bot":true},
         "guilds":[{"id":(SNOWFLAKE + 1).to_string(),"unavailable":true}],
         "session_id":"sess",
         "resume_gateway_url": server.url,
@@ -37,7 +37,7 @@ async fn etf_identifies_dispatches_and_resumes() {
     assert_eq!(identify["op"], IDENTIFY);
     assert_eq!(identify["d"]["token"], TOKEN);
     assert_eq!(identify["d"]["intents"], 1 | (1 << 9));
-    assert_eq!(identify["d"]["properties"]["browser"], "rikka");
+    assert_eq!(identify["d"]["properties"]["browser"], "oxicord");
     // ペイロードの圧縮は頼まない
     assert!(identify["d"].get("compress").is_none(), "{identify}");
     assert!(identify["d"].get("shard").is_none(), "{identify}");
