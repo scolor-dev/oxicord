@@ -45,6 +45,14 @@ type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 type Sink = SplitSink<Ws, WsMessage>;
 type Stream = SplitStream<Ws>;
 
+/// close frame を送るのを待つ時間。すでに切れていたり詰まっていたりすることもあるので、
+/// 長くは待たない。
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// サーバーが言ってきたハートビートの間隔として受け入れる上限。これより長いものは
+/// おかしな値として扱う (ふつうは十数秒)。
+const MAX_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(60 * 60);
+
 /// 1 回の接続がどう終わったか。
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {
@@ -56,6 +64,14 @@ enum Outcome {
     Fatal(VoiceCloseCode),
     /// 音声サーバーが変わった。新しいサーバーに Identify から繋ぐ。
     ServerChanged,
+}
+
+impl Outcome {
+    /// 通信が途切れた (close code なし)。Resume を試みる。
+    const LOST: Self = Self::Reconnect {
+        code: None,
+        resume: true,
+    };
 }
 
 /// 受信ループで待っていたもののうち、先に来たもの。
@@ -129,6 +145,9 @@ pub(crate) struct Runner {
     pacer: Pacer,
 
     failures: u32,
+    backoff: Backoff,
+    /// セッションが変わった (`update_session`)。次の接続は Resume せず Identify からやり直す。
+    session_changed: bool,
 }
 
 impl Runner {
@@ -140,6 +159,7 @@ impl Runner {
         shutdown: watch::Receiver<bool>,
     ) -> Self {
         let dave = Dave::new(config.user_id.get(), config.channel_id.get());
+        let backoff = Backoff::new(config.timings.backoff_unit, config.timings.backoff_max);
         Self {
             server: Some(config.server.clone()),
             config,
@@ -162,25 +182,54 @@ impl Runner {
             silence_left: 0,
             pacer: Pacer::new(),
             failures: 0,
+            backoff,
+            session_changed: false,
         }
     }
 
     pub(crate) async fn run(mut self) -> Result<(), Error> {
+        let result = self.reconnect_loop().await;
+        match &result {
+            Ok(()) => tracing::info!("voice connection shut down"),
+            Err(e) => tracing::info!(
+                error = e as &dyn std::error::Error,
+                "voice connection stopped"
+            ),
+        }
+        result
+    }
+
+    /// 終了するか、回復できない切断か、続けての失敗が上限を超えるまで繋ぎ直し続ける。
+    async fn reconnect_loop(&mut self) -> Result<(), Error> {
         let mut resume = false;
         loop {
             if self.shutdown_requested() {
                 return Ok(());
             }
+            let delay = self.backoff.next_delay();
+            if !delay.is_zero() {
+                tracing::debug!(?delay, "waiting before connecting");
+                if !self.sleep_or_shutdown(delay).await {
+                    return Ok(());
+                }
+            }
             if self.server.is_none() && !self.wait_for_server().await {
                 return Ok(());
             }
-            if !resume {
+            // 待っているあいだにセッションが変わっていたら、Resume はしない
+            if !resume || self.session_changed {
+                resume = false;
                 self.reset_session();
             }
-            let mut established = false;
-            let result = self.connect_once(resume, &mut established).await;
-            if established {
+            let mut established_at = None;
+            let result = self.connect_once(resume, &mut established_at).await;
+            if established_at.is_some() {
                 self.failures = 0;
+            }
+            // しばらく続いた接続のあとだけ待ち時間を戻す。Session Description / Resumed の
+            // 直後に切られるのを繰り返すときに、間を空けずに繋ぎ続けないため
+            if established_at.is_some_and(|at| at.elapsed() >= self.config.timings.stable_after) {
+                self.backoff.reset();
             }
             match result {
                 Ok(Outcome::Shutdown) => return Ok(()),
@@ -191,20 +240,25 @@ impl Runner {
                 Ok(Outcome::ServerChanged) => {
                     tracing::info!("voice server changed; reconnecting");
                     self.failures = 0;
+                    self.backoff.reset();
                     resume = false;
                     continue;
                 }
                 Ok(Outcome::Reconnect { code, resume: r }) => {
-                    resume = r && self.media.is_some();
+                    resume = r && self.can_resume();
+                    tracing::info!(?code, resume, "reconnecting");
                     self.events
                         .send(VoiceEvent::Disconnected(Disconnected { code, resume }));
-                    if !established {
+                    if established_at.is_none() {
                         self.count_failure(ConnectionError::ClosedWith(code))?;
                     }
                 }
                 Err(e) => {
-                    tracing::warn!(error = %e, "voice connection failed");
-                    resume = self.media.is_some();
+                    tracing::warn!(
+                        error = &e as &dyn std::error::Error,
+                        "voice connection failed"
+                    );
+                    resume = self.can_resume();
                     self.events.send(VoiceEvent::Disconnected(Disconnected {
                         code: None,
                         resume,
@@ -212,11 +266,12 @@ impl Runner {
                     self.count_failure(e)?;
                 }
             }
-            let delay = self.backoff();
-            if !delay.is_zero() && !self.sleep_or_shutdown(delay).await {
-                return Ok(());
-            }
         }
+    }
+
+    /// 次の接続で Resume できるか (UDP と鍵があり、セッションが変わっていない)。
+    fn can_resume(&self) -> bool {
+        self.media.is_some() && !self.session_changed
     }
 
     fn count_failure(&mut self, source: ConnectionError) -> Result<(), Error> {
@@ -228,18 +283,6 @@ impl Runner {
             });
         }
         Ok(())
-    }
-
-    /// 続けて失敗した回数に応じた待ち時間 (0, 1, 2, 4 … 単位、上限あり)。
-    fn backoff(&self) -> Duration {
-        let t = &self.config.timings;
-        match self.failures {
-            0 => Duration::ZERO,
-            n => t
-                .backoff_unit
-                .saturating_mul(1 << (n - 1).min(16))
-                .min(t.backoff_max),
-        }
     }
 
     fn shutdown_requested(&self) -> bool {
@@ -289,9 +332,19 @@ impl Runner {
         self.connected.clear();
         self.filter = SequenceFilter::new();
         self.speaking = false;
+        // 送りかけのフレームも捨てる。残すと、話していない (tick が来ない) のにフレームを
+        // 持ったままになり、次のフレームを取らなくなって送信が止まる
+        self.pending_frame = None;
+        self.silence_left = 0;
+        self.session_changed = false;
     }
 
-    /// ハンドルからの指示。繋ぎ直す必要があれば true。
+    /// 送る音声のキューから次のフレームを取ってよいか。話している間は tick で取る。
+    fn can_take_frame(&self, established: bool) -> bool {
+        established && self.frames_open && !self.speaking && self.pending_frame.is_none()
+    }
+
+    /// ハンドルからの指示。繋ぎ直す必要があれば `true`。
     fn on_command(&mut self, command: Command) -> bool {
         match command {
             Command::Server(server) => {
@@ -304,6 +357,7 @@ impl Runner {
             } => {
                 self.config.session_id = session_id;
                 self.config.channel_id = channel_id;
+                self.session_changed = true;
                 false
             }
             Command::Clear => {
@@ -317,12 +371,12 @@ impl Runner {
     async fn connect_once(
         &mut self,
         resume: bool,
-        established: &mut bool,
+        established_at: &mut Option<Instant>,
     ) -> Result<Outcome, ConnectionError> {
         let Some(server) = self.server.clone() else {
             return Ok(Outcome::ServerChanged);
         };
-        let timings = self.config.timings.clone();
+        let timings = self.config.timings;
         let url = server.url();
         let connecting = timeout(timings.connect_timeout, connect_async(&url));
         let ws = tokio::select! {
@@ -337,7 +391,8 @@ impl Runner {
             Ok(Ok(Err(outcome))) => return Ok(outcome),
             Ok(Ok(Ok(hello))) => hello,
         };
-        let interval = Duration::from_secs_f64((hello.heartbeat_interval / 1000.0).max(0.001));
+        let interval = heartbeat_interval(hello.heartbeat_interval)?;
+        tracing::debug!(?interval, "received Hello");
         let mut heartbeat = Heartbeat {
             interval,
             next: Instant::now() + interval,
@@ -366,21 +421,19 @@ impl Runner {
 
         let mut buf = vec![0u8; MAX_UDP_PACKET];
         loop {
+            let established = established_at.is_some();
             let wake = {
                 let udp = self.media.as_ref().map(|m| &m.socket);
-                let can_take_frame = *established
-                    && self.frames_open
-                    && !self.speaking
-                    && self.pending_frame.is_none();
+                let can_take_frame = self.can_take_frame(established);
                 tokio::select! {
                     () = Self::shutdown_signal(self.shutdown.clone()) => Wake::Shutdown,
                     message = stream.next() => Wake::Message(message),
                     () = sleep_until(heartbeat.next) => Wake::HeartbeatDue,
-                    () = sleep_until(ready_deadline), if !*established => Wake::ReadyTimeout,
+                    () = sleep_until(ready_deadline), if !established => Wake::ReadyTimeout,
                     r = recv_udp(udp, &mut buf) => Wake::Udp(r),
                     c = self.commands.recv(), if self.commands_open => Wake::Command(c),
                     f = self.frames.recv(), if can_take_frame => Wake::Frame(f),
-                    skipped = self.pacer.tick(), if *established && self.speaking => Wake::Tick(skipped),
+                    skipped = self.pacer.tick(), if established && self.speaking => Wake::Tick(skipped),
                 }
             };
             match wake {
@@ -389,21 +442,16 @@ impl Runner {
                     return Ok(Outcome::Shutdown);
                 }
                 Wake::Message(None) => {
-                    return Ok(Outcome::Reconnect {
-                        code: None,
-                        resume: true,
-                    });
+                    tracing::debug!("websocket stream ended");
+                    return Ok(Outcome::LOST);
                 }
                 Wake::Message(Some(Err(e))) => {
-                    tracing::debug!(error = %e, "voice websocket error");
-                    return Ok(Outcome::Reconnect {
-                        code: None,
-                        resume: true,
-                    });
+                    tracing::debug!(error = &e as &dyn std::error::Error, "websocket error");
+                    return Ok(Outcome::LOST);
                 }
                 Wake::Message(Some(Ok(message))) => {
                     if let Some(outcome) = self
-                        .on_message(&mut sink, message, &mut heartbeat, established)
+                        .on_message(&mut sink, message, &mut heartbeat, established_at)
                         .await?
                     {
                         return Ok(outcome);
@@ -411,11 +459,8 @@ impl Runner {
                 }
                 Wake::HeartbeatDue => {
                     if heartbeat.awaiting_ack {
-                        tracing::debug!("no voice heartbeat ack; reconnecting");
-                        return Ok(Outcome::Reconnect {
-                            code: None,
-                            resume: true,
-                        });
+                        tracing::debug!("no Heartbeat ACK; reconnecting");
+                        return Ok(Outcome::LOST);
                     }
                     let payload = VoiceHeartbeat {
                         t: now_millis(),
@@ -427,7 +472,7 @@ impl Runner {
                 }
                 Wake::ReadyTimeout => {
                     return Err(ConnectionError::Timeout(if resume {
-                        "voice resumed"
+                        "waiting for Resumed"
                     } else {
                         "voice session description"
                     }));
@@ -454,7 +499,7 @@ impl Runner {
         sink: &mut Sink,
         message: WsMessage,
         heartbeat: &mut Heartbeat,
-        established: &mut bool,
+        established_at: &mut Option<Instant>,
     ) -> Result<Option<Outcome>, ConnectionError> {
         match message {
             WsMessage::Text(text) => {
@@ -465,13 +510,18 @@ impl Runner {
                         return Ok(None);
                     }
                 };
-                if let Some(seq) = envelope.seq {
-                    self.seq_ack = Some(seq as u16);
+                // seq は 16 ビット (DAVE のバイナリのメッセージと同じ)。入らない値は使わない
+                match envelope.seq.map(u16::try_from) {
+                    Some(Ok(seq)) => self.seq_ack = Some(seq),
+                    Some(Err(_)) => {
+                        tracing::debug!(seq = envelope.seq, "ignoring an out-of-range seq");
+                    }
+                    None => {}
                 }
                 let op = envelope.op;
                 match VoiceServerMessage::from_value(op, envelope.d) {
                     Ok(m) => {
-                        self.on_server_message(sink, m, heartbeat, established)
+                        self.on_server_message(sink, m, heartbeat, established_at)
                             .await?;
                     }
                     Err(e) => tracing::warn!(op, error = %e, "failed to decode a voice message"),
@@ -498,7 +548,7 @@ impl Runner {
         sink: &mut Sink,
         message: VoiceServerMessage,
         heartbeat: &mut Heartbeat,
-        established: &mut bool,
+        established_at: &mut Option<Instant>,
     ) -> Result<(), ConnectionError> {
         match message {
             VoiceServerMessage::Ready(ready) => self.on_ready(sink, ready).await?,
@@ -515,7 +565,7 @@ impl Runner {
                     cipher,
                     ssrc: udp.ssrc,
                 });
-                *established = true;
+                *established_at = Some(Instant::now());
                 let replies = self.dave.on_session_description(sd.dave_protocol_version);
                 self.send_replies(sink, replies).await?;
                 self.events.send(VoiceEvent::Ready(ReadyInfo {
@@ -526,7 +576,7 @@ impl Runner {
                 self.report_dave();
             }
             VoiceServerMessage::Resumed => {
-                *established = true;
+                *established_at = Some(Instant::now());
                 self.events.send(VoiceEvent::Resumed);
                 if self.speaking
                     && let Some(ssrc) = self.media.as_ref().map(|m| m.ssrc)
@@ -538,8 +588,7 @@ impl Runner {
             VoiceServerMessage::HeartbeatAck(_) => heartbeat.awaiting_ack = false,
             VoiceServerMessage::Hello(h) => {
                 // 接続の途中で届いたら、間隔だけ合わせる
-                heartbeat.interval =
-                    Duration::from_secs_f64((h.heartbeat_interval / 1000.0).max(0.001));
+                heartbeat.interval = heartbeat_interval(h.heartbeat_interval)?;
             }
             VoiceServerMessage::Speaking(s) => {
                 if let Some(user_id) = s.user_id {
@@ -822,12 +871,7 @@ pub(crate) fn encode<T: serde::Serialize>(
 async fn read_hello(stream: &mut Stream) -> Result<Result<VoiceHello, Outcome>, ConnectionError> {
     loop {
         match stream.next().await {
-            None => {
-                return Ok(Err(Outcome::Reconnect {
-                    code: None,
-                    resume: true,
-                }));
-            }
+            None => return Ok(Err(Outcome::LOST)),
             Some(Err(e)) => return Err(e.into()),
             Some(Ok(WsMessage::Close(frame))) => return Ok(Err(on_close(frame.as_ref()))),
             Some(Ok(WsMessage::Text(text))) => {
@@ -845,10 +889,7 @@ async fn read_hello(stream: &mut Stream) -> Result<Result<VoiceHello, Outcome>, 
 /// 閉じられたときの close code で、どう繋ぎ直すか決める。
 fn on_close(frame: Option<&CloseFrame>) -> Outcome {
     let Some(code) = frame.map(|f| u16::from(f.code)) else {
-        return Outcome::Reconnect {
-            code: None,
-            resume: true,
-        };
+        return Outcome::LOST;
     };
     let close = VoiceCloseCode::from(code);
     if close.reconnect() {
@@ -866,11 +907,20 @@ async fn close(sink: &mut Sink, code: u16) {
         code: CloseCode::from(code),
         reason: "".into(),
     };
-    let _ = timeout(
-        Duration::from_secs(2),
-        sink.send(WsMessage::Close(Some(frame))),
-    )
-    .await;
+    let send = sink.send(WsMessage::Close(Some(frame)));
+    if timeout(CLOSE_TIMEOUT, send).await.is_err() {
+        tracing::debug!("timed out sending close frame");
+    }
+}
+
+/// Hello の `heartbeat_interval` (ミリ秒) を間隔にする。0 以下・NaN・大きすぎる値はエラー。
+fn heartbeat_interval(millis: f64) -> Result<Duration, ConnectionError> {
+    match Duration::try_from_secs_f64(millis / 1000.0) {
+        Ok(interval) if !interval.is_zero() && interval <= MAX_HEARTBEAT_INTERVAL => Ok(interval),
+        _ => Err(ConnectionError::Protocol(
+            "invalid heartbeat interval".into(),
+        )),
+    }
 }
 
 /// UDP がまだなければ、ずっと待つ。
@@ -885,4 +935,129 @@ fn now_millis() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// 再接続の待ち時間。0 → 1 → 2 → 4 … 単位 × 2^n、上限あり。
+/// Session Description / Resumed のあとしばらく続いた接続が切れたときにリセット。
+#[derive(Debug)]
+struct Backoff {
+    unit: Duration,
+    max: Duration,
+    attempts: u32,
+}
+
+impl Backoff {
+    fn new(unit: Duration, max: Duration) -> Self {
+        Self {
+            unit,
+            max,
+            attempts: 0,
+        }
+    }
+
+    fn next_delay(&mut self) -> Duration {
+        let delay = match self.attempts {
+            0 => Duration::ZERO,
+            n => self
+                .unit
+                .saturating_mul(1u32 << (n - 1).min(16))
+                .min(self.max),
+        };
+        self.attempts = self.attempts.saturating_add(1);
+        delay
+    }
+
+    fn reset(&mut self) {
+        self.attempts = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use discord_model::{ChannelId, GuildId};
+
+    use super::*;
+    use crate::config::VoiceConfig;
+    use crate::event;
+
+    fn runner() -> Runner {
+        let config = VoiceConfig::new(
+            GuildId::new(1),
+            ChannelId::new(2),
+            UserId::new(3),
+            "session",
+            VoiceServer::new("127.0.0.1:1", "token"),
+        );
+        let (events, _) = event::channel();
+        let (_, frames) = mpsc::channel(1);
+        let (_, commands) = mpsc::channel(1);
+        let (_, shutdown) = watch::channel(false);
+        Runner::new(config, events, frames, commands, shutdown)
+    }
+
+    /// ほかの crate (reqwest など) に頼らず、TLS の暗号の実装が選ばれている。
+    /// 選ばれていないと、接続しようとした時点で panic する。
+    #[test]
+    // 非推奨だが、tokio-tungstenite が TLS の設定を作るときに通るのがこの道なので、
+    // わざとこれで確かめる
+    #[expect(
+        deprecated,
+        reason = "tokio-tungstenite builds its TLS config this way"
+    )]
+    fn has_a_tls_crypto_provider() {
+        let _ = rustls::ClientConfig::builder();
+    }
+
+    #[test]
+    fn grows_and_caps_the_backoff() {
+        let mut b = Backoff::new(Duration::from_secs(1), Duration::from_secs(30));
+        let delays: Vec<u64> = (0..8).map(|_| b.next_delay().as_secs()).collect();
+        assert_eq!(delays, [0, 1, 2, 4, 8, 16, 30, 30]);
+        b.reset();
+        assert_eq!(b.next_delay(), Duration::ZERO);
+    }
+
+    #[test]
+    fn rejects_broken_heartbeat_intervals() {
+        assert_eq!(
+            heartbeat_interval(13_750.0).unwrap(),
+            Duration::from_millis(13_750)
+        );
+        for broken in [0.0, -1.0, f64::NAN, f64::INFINITY, 1e300, 1e-9] {
+            assert!(
+                matches!(
+                    heartbeat_interval(broken),
+                    Err(ConnectionError::Protocol(_))
+                ),
+                "{broken}"
+            );
+        }
+    }
+
+    /// 最初の tick の前に Identify からやり直すことになっても、送りかけのフレームが残って
+    /// 送信が止まったままにならない。
+    #[test]
+    fn takes_frames_again_after_a_session_reset() {
+        let mut r = runner();
+        // start_speaking の直後 (最初の tick の前) の状態
+        r.speaking = true;
+        r.pending_frame = Some(vec![1]);
+        r.silence_left = SILENCE_FRAMES_BEFORE_STOP;
+        r.reset_session();
+        assert!(r.can_take_frame(true));
+        assert_eq!(r.silence_left, 0);
+    }
+
+    #[test]
+    fn identifies_after_the_session_changes() {
+        let mut r = runner();
+        r.on_command(Command::Session {
+            session_id: "session-2".into(),
+            channel_id: ChannelId::new(2),
+        });
+        assert!(r.session_changed);
+        assert!(!r.can_resume());
+        r.reset_session();
+        assert!(!r.session_changed);
+    }
 }

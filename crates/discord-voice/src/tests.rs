@@ -6,7 +6,7 @@ use discord_model::{
     ChannelId, DaveBinaryMessage, GuildId, UserId, VoiceCloseCode, VoiceOpcode as Op,
 };
 use serde_json::json;
-use tokio::time::timeout;
+use tokio::time::{Instant, sleep, timeout};
 
 use crate::dave::tests::TestExternalSender;
 use crate::packet::{Incoming, Outgoing, open};
@@ -386,4 +386,86 @@ async fn stops_when_all_handles_are_dropped() {
     drop(handle);
     assert_eq!(conn.wait_closed().await, Some(1000));
     timeout(WAIT, task).await.unwrap().unwrap().unwrap();
+}
+
+/// サーバーがおかしなハートビートの間隔を送ってきても panic せず、繋ぎ直す。
+#[tokio::test]
+async fn reconnects_after_a_broken_heartbeat_interval() {
+    let server = FakeVoiceServer::new().await;
+    let mut voice = Voice::spawn(config(&server));
+    let mut conn = server.accept().await;
+    conn.send_json(
+        Op::Hello,
+        json!({"heartbeat_interval": 1e300, "v": 8}),
+        None,
+    )
+    .await;
+    assert_eq!(
+        next_event(&mut voice.events).await,
+        VoiceEvent::Disconnected(Disconnected {
+            code: None,
+            resume: false
+        })
+    );
+    let mut conn = server.accept().await;
+    conn.handshake(&server, SSRC, 0).await;
+    assert!(matches!(
+        next_event(&mut voice.events).await,
+        VoiceEvent::Ready(_)
+    ));
+    voice.handle.shutdown();
+    join(voice).await.unwrap();
+}
+
+/// Session Description のすぐあとに切られるのを繰り返すと、待ち時間を延ばしていく。
+#[tokio::test]
+async fn backs_off_when_closed_right_after_connecting() {
+    const UNIT: Duration = Duration::from_millis(200);
+    let server = FakeVoiceServer::new().await;
+    let mut c = config(&server);
+    c.timings.backoff_unit = UNIT;
+    c.timings.backoff_max = Duration::from_secs(10);
+    c.timings.stable_after = Duration::from_secs(60);
+    let mut voice = Voice::spawn(c);
+    let mut conn = server.accept().await;
+    for expected in [UNIT, UNIT * 2] {
+        conn.handshake(&server, SSRC, 0).await;
+        wait_event(&mut voice.events, |e| matches!(e, VoiceEvent::Ready(_))).await;
+        conn.close(VoiceCloseCode::SessionNoLongerValid.value())
+            .await;
+        let closed_at = Instant::now();
+        conn = server.accept().await;
+        let waited = closed_at.elapsed();
+        assert!(
+            waited >= expected,
+            "waited {waited:?}, expected {expected:?}"
+        );
+    }
+    voice.handle.shutdown();
+}
+
+/// `update_session` のあとは、Resume できる切断でも新しいセッションで Identify する。
+#[tokio::test]
+async fn identifies_with_the_new_session_after_update_session() {
+    let (server, mut conn, mut voice) = connect(0).await;
+    voice
+        .handle
+        .update_session("session-2", ChannelId::new(CHANNEL))
+        .await
+        .unwrap();
+    // 指示が先に届くよう、少し待ってから閉じる
+    sleep(Duration::from_millis(100)).await;
+    conn.close(VoiceCloseCode::VoiceServerCrashed.value()).await;
+    assert_eq!(
+        next_event(&mut voice.events).await,
+        VoiceEvent::Disconnected(Disconnected {
+            code: Some(4015),
+            resume: false
+        })
+    );
+    let mut conn = server.accept().await;
+    let identify = conn.handshake(&server, SSRC, 0).await;
+    assert_eq!(identify["session_id"], "session-2");
+    assert_eq!(identify["user_id"], ME.to_string());
+    voice.handle.shutdown();
 }

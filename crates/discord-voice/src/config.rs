@@ -1,4 +1,4 @@
-//! 接続の設定。
+//! 接続の設定 ([`VoiceConfig`]) と、テストで縮める待ち時間。
 
 use std::fmt;
 use std::time::Duration;
@@ -19,6 +19,7 @@ pub struct VoiceConfig {
     pub(crate) timings: Timings,
 }
 
+// トークン (`server` の中) と `session_id` をログに出さないよう Debug を手書きする
 impl fmt::Debug for VoiceConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("VoiceConfig")
@@ -31,6 +32,8 @@ impl fmt::Debug for VoiceConfig {
 }
 
 impl VoiceConfig {
+    /// 接続の設定を作る。
+    ///
     /// - `user_id`: 自分 (bot) の ID。
     /// - `session_id`: 自分の `VOICE_STATE_UPDATE` の `session_id`。
     /// - `server`: `VOICE_SERVER_UPDATE` の `endpoint` と `token`。
@@ -58,9 +61,11 @@ impl VoiceConfig {
 pub struct VoiceServer {
     /// ホスト (`xxx.discord.media:443` など)。`ws://` / `wss://` から書いてもよい (テスト用)。
     pub endpoint: String,
+    /// 音声サーバーに接続するためのトークン (`VOICE_SERVER_UPDATE` の `token`)。
     pub token: Token,
 }
 
+// トークンをログに出さないよう Debug を手書きする
 impl fmt::Debug for VoiceServer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("VoiceServer")
@@ -70,6 +75,7 @@ impl fmt::Debug for VoiceServer {
 }
 
 impl VoiceServer {
+    /// `VOICE_SERVER_UPDATE` の `endpoint` と `token` から作る。
     #[must_use]
     pub fn new(endpoint: impl Into<String>, token: impl Into<Token>) -> Self {
         Self {
@@ -90,12 +96,12 @@ impl VoiceServer {
     }
 }
 
-/// 待ち時間など (テストでは短くする)。
-#[derive(Debug, Clone)]
+/// 待ち時間などの設定。テストで縮めるためにまとめてある。
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct Timings {
     /// TCP / TLS / WebSocket のハンドシェイクを待つ時間。
     pub connect_timeout: Duration,
-    /// 1 回の送信を待つ時間。
+    /// 1 回の送信を待つ時間。相手が受け取らず詰まった接続を見切るため。
     pub send_timeout: Duration,
     /// 接続してから Hello を待つ時間。
     pub hello_timeout: Duration,
@@ -105,6 +111,10 @@ pub(crate) struct Timings {
     pub backoff_unit: Duration,
     /// 再接続の待ち時間の上限。
     pub backoff_max: Duration,
+    /// Session Description / Resumed からこれだけ続いた接続が切れたときだけ、
+    /// 再接続の待ち時間を戻す。繋がってすぐ切られるのを繰り返すときに、待たずに
+    /// 繋ぎ続けないため。
+    pub stable_after: Duration,
     /// 続けて失敗してよい回数。超えたら諦めて終了する。
     pub max_failures: u32,
 }
@@ -118,6 +128,7 @@ impl Default for Timings {
             ready_timeout: Duration::from_secs(15),
             backoff_unit: Duration::from_secs(1),
             backoff_max: Duration::from_secs(30),
+            stable_after: Duration::from_secs(30),
             max_failures: 5,
         }
     }
