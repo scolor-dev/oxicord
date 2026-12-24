@@ -11,13 +11,11 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use discord_gateway::{Event as GatewayEvent, ShardEvents};
+use discord_gateway::{Disconnected, Dispatch, Event as GatewayEvent, ShardEvents};
 use discord_model::{DispatchEvent, Ready};
 use tokio::sync::mpsc;
 
 use crate::voice::VoiceRouter;
-
-pub use discord_gateway::{Disconnected, Dispatch};
 
 /// Gateway から届くイベント。
 ///
@@ -74,7 +72,7 @@ impl Event {
                     tracing::warn!(
                         event = %dispatch.name,
                         seq = dispatch.seq,
-                        error = %e,
+                        error = &e as &dyn std::error::Error,
                         "failed to decode a gateway event"
                     );
                     Self::Undecodable(Undecodable {
@@ -119,7 +117,7 @@ pub(crate) async fn pump(
         if pending.is_multiple_of(BACKLOG_WARN_STEP) {
             tracing::warn!(
                 pending,
-                "gateway events are piling up; is the receiver stuck?"
+                "typed events are piling up in discord::Events; is the receiver stuck?"
             );
         }
     }

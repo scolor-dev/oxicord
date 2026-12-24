@@ -367,7 +367,7 @@ async fn refuses_to_identify_when_session_limit_is_exhausted() {
 }
 
 #[test]
-fn debug_hides_token() {
+fn hides_token_in_debug() {
     assert!(!format!("{:?}", builder(TOKEN)).contains(TOKEN));
 }
 
@@ -526,7 +526,7 @@ async fn joins_moves_and_leaves_a_voice_channel() {
 }
 
 #[tokio::test]
-async fn join_times_out_without_a_voice_server() {
+async fn times_out_joining_without_a_voice_server() {
     let (bot, mut gw) = ready_bot().await;
     let guild = model::GuildId::new(5);
     let result = bot

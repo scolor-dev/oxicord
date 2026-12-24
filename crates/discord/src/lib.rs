@@ -102,14 +102,13 @@
 //! # Ok(()) }
 //! ```
 
+use std::fmt;
+use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
 use discord_gateway::{GatewayConfig, ShardGroup, Sharding};
-use discord_model::Token;
-use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-
-use discord_model::{ChannelId, GuildId};
+use discord_model::{ChannelId, GuildId, Token};
 use discord_rest::endpoints::GetBotGateway;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -118,14 +117,15 @@ mod event;
 mod voice;
 
 pub use discord_gateway::{
-    Activity, ActivityKind, Command, Compression, Encoding, Error as GatewayError, GatewayHandle,
-    HandleError, Intents, RequestGuildMembers, ShardError, ShardGroupHandle, Status,
+    Activity, ActivityKind, Command, Compression, Disconnected, Dispatch, Encoding,
+    Error as GatewayError, GatewayHandle, HandleError, Intents, RequestChannelInfo,
+    RequestGuildMembers, RequestSoundboardSounds, ShardError, ShardGroupHandle, Status,
     UpdatePresence, UpdateVoiceState, shard_for,
 };
 pub use discord_model as model;
 // イベントの型は model にあるが、match でいつも書くので、ここからも使えるようにしておく
 pub use discord_model::{DispatchEvent, DispatchEventName};
-pub use event::{Disconnected, Dispatch, Event, Events, ShardEvent, Undecodable};
+pub use event::{Event, Events, ShardEvent, Undecodable};
 pub use voice::JoinError;
 // VC の接続は discord-voice の型をそのまま見せる
 pub use discord_voice::{
@@ -138,6 +138,14 @@ pub use discord_voice::{
 pub use discord_rest::{
     BuildError as RestBuildError, Error as RestError, Request, Rest, StatusCode, endpoints,
 };
+
+/// Identify の残りが「シャード 1 つにつきこの回数」を下回ったら警告する。
+///
+/// 繋ぎ直しのたびに Identify からやり直すと 1 回減るので、シャードごとに何度か
+/// 繋ぎ直せるだけの余裕を目安にしている (根拠のある値ではない)。
+const IDENTIFIES_PER_SHARD_TO_KEEP: u32 = 10;
+/// Identify の残りが 1 日の回数の「この分の 1」を下回ったときも警告する。
+const IDENTIFY_LIMIT_FRACTION_TO_KEEP: u32 = 10;
 
 /// bot を起動する準備を始める。
 #[must_use]
@@ -178,8 +186,8 @@ pub struct Builder {
     api_base: Option<String>,
 }
 
-impl std::fmt::Debug for Builder {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Debug for Builder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Builder")
             .field("token", &self.token)
             .field("intents", &self.intents)
@@ -279,7 +287,10 @@ impl Builder {
             });
         }
         // 繋ぎ直し (Identify からのやり直し) でも減るので、残りが少なければ知らせる
-        if limit.remaining < shards.saturating_mul(10).max(limit.total / 10) {
+        let low = shards
+            .saturating_mul(IDENTIFIES_PER_SHARD_TO_KEEP)
+            .max(limit.total / IDENTIFY_LIMIT_FRACTION_TO_KEEP);
+        if limit.remaining < low {
             tracing::warn!(
                 remaining = limit.remaining,
                 total = limit.total,
@@ -291,7 +302,7 @@ impl Builder {
             tracing::warn!(
                 recommended = info.shards,
                 shards,
-                "running fewer shards than discord recommends"
+                "running fewer shards than Discord recommends"
             );
         }
         // 0 が返ってきたら 1 とみなす (0 では Identify できない)
@@ -348,8 +359,8 @@ pub struct Discord {
     voice: Arc<voice::VoiceRouter>,
 }
 
-impl std::fmt::Debug for Discord {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Debug for Discord {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Discord")
             .field("rest", &self.rest)
             .field("shards", &self.shards)
@@ -371,7 +382,7 @@ impl Discord {
     /// (ほかのシャードに送っても Discord は受け付けない)。
     #[must_use]
     pub fn gateway(&self) -> &GatewayHandle {
-        self.shards.shard(0).expect("every shard is running")
+        self.shards.shard(0).expect("discord runs every shard id")
     }
 
     /// サーバーのイベントが届くシャードへのコマンド。サーバーのないもの (`None`) はシャード 0。
@@ -379,7 +390,7 @@ impl Discord {
     pub fn gateway_for(&self, guild_id: impl Into<Option<GuildId>>) -> &GatewayHandle {
         self.shards
             .for_guild(guild_id)
-            .expect("every shard is running")
+            .expect("discord runs every shard id")
     }
 
     /// すべてのシャード。[`ShardGroupHandle::send`] はコマンドの送り先を選んで送る
@@ -420,6 +431,7 @@ impl Discord {
 ///
 /// 表示には自分の層の説明だけを書き、原因のエラーは `source()` でたどる。
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum StartError {
     /// トークンが不正。HTTP ヘッダーに入れられない文字 (改行などの制御文字) を含んでいるか、
     /// Discord に拒否された (401)。
@@ -427,11 +439,14 @@ pub enum StartError {
     InvalidToken,
     /// REST の HTTP クライアントを作れなかった (TLS の初期化に失敗したなど)。
     /// トークンとは関係ない。
-    #[error("failed to set up the rest client")]
+    #[error("failed to set up the REST client")]
     Build(#[source] RestBuildError),
     /// Identify の回数 (24 時間ごと) の残りが、起動するシャードの数より少ない。
     #[error("identify limit is exhausted; it resets in {resets_in:?}")]
-    SessionLimit { resets_in: Duration },
+    SessionLimit {
+        /// 残りの回数がリセットされるまでの時間。
+        resets_in: Duration,
+    },
     /// シャードの指定が正しくない (数が 0 など)。
     #[error("invalid sharding")]
     Shards(#[source] ShardError),
