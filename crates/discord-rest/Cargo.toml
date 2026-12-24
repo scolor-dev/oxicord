@@ -9,7 +9,8 @@ workspace = true
 
 [dependencies]
 discord-model.workspace = true
-getrandom.workspace = true
+# PKCE の code_verifier を作るため。std は getrandom::Error を std::error::Error にするため
+getrandom = { workspace = true, features = ["std"] }
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

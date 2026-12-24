@@ -421,8 +421,8 @@ pub enum PkceError {
     #[error("code_verifier must be 43-128 characters of A-Z, a-z, 0-9, '-', '.', '_' or '~'")]
     InvalidVerifier,
     /// OS から乱数を得られなかった。
-    #[error("failed to get random bytes from the OS: {0}")]
-    Random(getrandom::Error),
+    #[error("failed to get random bytes for code_verifier")]
+    Random(#[source] getrandom::Error),
 }
 
 impl Pkce {

@@ -133,6 +133,21 @@ fn makes_pkce_challenges() {
 }
 
 #[test]
+fn keeps_the_random_error_as_the_source() {
+    let e = PkceError::Random(getrandom::Error::UNSUPPORTED);
+    let source = std::error::Error::source(&e).expect("source");
+    assert_eq!(
+        source.to_string(),
+        getrandom::Error::UNSUPPORTED.to_string()
+    );
+    // 原因は表示に繰り返さない
+    assert_eq!(
+        e.to_string(),
+        "failed to get random bytes for code_verifier"
+    );
+}
+
+#[test]
 fn reads_the_documented_redirects() {
     // Authorization Code Grant の Redirect URL Example
     let redirect = AuthorizationRedirect::parse(
