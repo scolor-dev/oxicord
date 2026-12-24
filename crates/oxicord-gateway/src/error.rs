@@ -1,13 +1,13 @@
-//! Gateway タスクが外に返すエラー ([`Error`]) と、1 回の接続の中で起きるエラー。
+//! The error the Gateway task returns to the outside ([`Error`]) and the errors that occur within a single connection.
 
 use std::fmt;
 
 use crate::close_code;
 
-/// Gateway タスクが返すエラー: 回復できない切断 (トークン不正、許可されていない Intent など)。
+/// The error the Gateway task returns: an unrecoverable disconnect (an invalid token, a disallowed Intent, etc.).
 ///
-/// それ以外の失敗 (通信の切断、タイムアウトなど) は中で繋ぎ直して回復を試み、
-/// ログに出すだけで外には出さない。トークンは含めない。
+/// Other failures (transport disconnects, timeouts, etc.) are recovered from internally by reconnecting;
+/// they are only logged and never surfaced. The token is never included.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Error {
@@ -30,19 +30,19 @@ impl Error {
         self
     }
 
-    /// Discord が閉じたときの close code (4004 など)。
+    /// Returns the close code Discord closed with (4004, etc.).
     #[must_use]
     pub fn close_code(&self) -> u16 {
         self.code
     }
 
-    /// Discord が close frame に付けた理由。
+    /// Returns the reason Discord attached to the close frame.
     #[must_use]
     pub fn reason(&self) -> &str {
         &self.reason
     }
 
-    /// 閉じられたシャードの番号。シャードを指定していない接続なら `None`。
+    /// Returns the number of the shard that was closed, or `None` for a connection without a shard.
     #[must_use]
     pub fn shard(&self) -> Option<u32> {
         self.shard
@@ -66,37 +66,37 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// 1 回の接続の中で起きたエラー。[`ConnectionError::Fatal`] 以外は繋ぎ直す。
+/// An error within a single connection. Everything except [`ConnectionError::Fatal`] leads to a reconnect.
 ///
-/// 表示には自分の層の説明だけを書き、原因のエラーは `source()` でたどる。
+/// The display shows only this layer's description; the underlying error is reachable via `source()`.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ConnectionError {
-    /// 回復できない切断。タスクを終える。
+    /// An unrecoverable disconnect. Ends the task.
     #[error(transparent)]
     Fatal(#[from] Error),
 
-    /// WebSocket の読み書きに失敗した。
+    /// Reading from or writing to the WebSocket failed.
     #[error("WebSocket error")]
     WebSocket(#[from] tokio_tungstenite::tungstenite::Error),
 
-    /// 受け取った JSON を読めなかった (Hello を待つ間だけ。受信ループでは捨てて続ける)。
+    /// The received JSON could not be read (only while waiting for Hello; the receive loop drops it and continues).
     #[error("invalid payload")]
     Json(#[from] serde_json::Error),
 
-    /// 送るペイロードを、選んだ形 (JSON / ETF) にできなかった。
+    /// The outgoing payload could not be encoded in the chosen format (JSON / ETF).
     #[error("failed to encode payload")]
     Encode(#[from] crate::codec::EncodeError),
 
-    /// 受け取ったものを読めなかった (展開できない、Hello を読めないなど)。繋ぎ直す。
-    /// 展開の失敗 (展開の状態を作れなかったときも含む) は、すべてここを通る。
+    /// What was received could not be read (cannot be decompressed, Hello cannot be read, etc.). Leads to a reconnect.
+    /// Every decompression failure (including failing to create the decompression state) goes through here.
     #[error("failed to decode")]
     Decode(#[from] crate::codec::DecodeError),
 
-    /// Discord が手順どおりでないものを送ってきた。
+    /// Discord sent something that does not follow the protocol.
     #[error("protocol error: {0}")]
     Protocol(&'static str),
 
-    /// 接続・送信・Hello 待ちが決まった時間内に終わらなかった。
+    /// Connecting, sending, or waiting for Hello did not finish within the set time.
     #[error("timed out {0}")]
     Timeout(&'static str),
 }

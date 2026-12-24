@@ -1,27 +1,27 @@
-//! Discord のメイン Gateway (WebSocket)。
+//! Discord's main Gateway (WebSocket).
 //!
-//! # 責務
-//! - 接続・Identify・ハートビート・Resume・再接続。close code ごとの判断も含む。
-//! - 受け取った Dispatch を型付きのイベントにして流す。
-//! - Gateway に送るコマンド (Voice State Update, Presence Update など) を受け付ける。
-//! - シャーディング: 複数の接続 (シャード) をまとめて動かす ([`ShardGroup`])。
-//!   Identify の間隔の調整 (`max_concurrency`)、イベントのまとめ、サーバーの ID から
-//!   コマンドを送るシャードを選ぶこと。
+//! # Responsibilities
+//! - Connection, Identify, heartbeats, Resume, and reconnection, including the decision for each close code.
+//! - Turns received Dispatches into typed events and forwards them.
+//! - Accepts commands to send to the Gateway (Voice State Update, Presence Update, etc.).
+//! - Sharding: runs multiple connections (shards) together ([`ShardGroup`]).
+//!   This includes pacing Identify (`max_concurrency`), merging events, and choosing the shard
+//!   to send a command to from a guild ID.
 //!
-//! 外からは「コマンドを送るハンドル」と「イベントの受け口」だけが見える。
-//! 再接続は中で済ませ、外には接続状態の変化だけをイベントとして知らせる。
+//! From the outside, only a "handle that sends commands" and an "event receiver" are visible.
+//! Reconnection is handled internally; only changes in the connection state are reported as events.
 //!
-//! # 責務でないもの
-//! - HTTP (oxicord-rest の役目)。接続先の URL・推奨のシャード数・`max_concurrency` は
-//!   `GET /gateway/bot` で取り、[`GatewayConfig::url`] と [`Sharding`] で渡す
-//!   (URL を渡さなければ既定の URL を使う)。
-//! - VC の接続 (oxicord-voice の役目)。VC 参加に必要なイベントを流すところまで。
-//! - イベントを受けて何をするかの判断 (app の役目)。
-//! - キャッシュ。
-//! - プロセスをまたいだシャードの調整 (Identify の間隔の共有など)。1 つのプロセスの中で
-//!   一部のシャードだけを動かすこと ([`Sharding::ids`]) まではできる。
+//! # Out of scope
+//! - HTTP (the job of oxicord-rest). The URL to connect to, the recommended shard count, and `max_concurrency`
+//!   are obtained from `GET /gateway/bot` and passed via [`GatewayConfig::url`] and [`Sharding`]
+//!   (if no URL is given, the default URL is used).
+//! - Voice connections (the job of oxicord-voice). This crate only forwards the events needed to join a voice channel.
+//! - Deciding what to do with events (the job of the app).
+//! - Caching.
+//! - Coordinating shards across processes (sharing the Identify interval, etc.). Running only
+//!   some of the shards within one process ([`Sharding::ids`]) is supported.
 //!
-//! # 使い方
+//! # Usage
 //! ```no_run
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
 //! use oxicord_gateway::{Gateway, GatewayConfig, GatewayEvent, Intents};
@@ -41,13 +41,13 @@
 //! # Ok(()) }
 //! ```
 //!
-//! シャードを使うとき:
+//! With shards:
 //! ```no_run
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
 //! use oxicord_gateway::{GatewayConfig, GatewayEvent, Intents, ShardGroup, Sharding};
 //!
 //! let config = GatewayConfig::new("token", Intents::GUILDS | Intents::GUILD_VOICE_STATES);
-//! // シャードの数と max_concurrency は GET /gateway/bot で分かる
+//! // The shard count and max_concurrency are available from GET /gateway/bot
 //! let ShardGroup { handle, mut events, task } =
 //!     ShardGroup::spawn(config, Sharding::new(2).max_concurrency(1))?;
 //!
@@ -56,7 +56,7 @@
 //!         println!("shard {} ready as {}", e.shard, ready.user.username);
 //!     }
 //! }
-//! // サーバーに向けたコマンドは、そのサーバーのシャードに送られる
+//! // Commands for a guild are sent to that guild's shard
 //! # let update: oxicord_gateway::UpdateVoiceState = todo!();
 //! handle.update_voice_state(update).await?;
 //! # handle.shutdown();
@@ -64,44 +64,44 @@
 //! # Ok(()) }
 //! ```
 //!
-//! # 動き
-//! - Gateway は裏で動く 1 つの tokio タスクで、外とはチャネルだけでやり取りする。
-//! - イベントのチャネルは容量無制限 (受け取る側が詰まってもハートビートを止めないため)。
-//! - コマンドは Ready / Resumed の後に送る。Discord の送信制限は 60 秒に 120 回で、
-//!   ハートビートと Identify / Resume の分を残すため、コマンドは 60 秒に 115 回まで。
-//! - 再接続の待ち時間は 0, 1, 2, 4 … 60 秒 (30 秒以上続いた接続のあとは 0 に戻る)。
-//! - Identify は、`shard_id % max_concurrency` (rate limit key) が同じ接続どうしで
-//!   5 秒に 1 回まで ([`IdentifyLimiter`])。1 つの接続なら 5 秒に 1 回。待つのは Hello の
-//!   あとで、待つ間もハートビートは送る。Resume は待たない。
-//! - 接続は 30 秒、1 回の送信は 10 秒で見切って繋ぎ直す。
-//! - トークンや送信内容はログにもエラーにも出さない。
-//! - 通信の圧縮 (transport compression) は [`GatewayConfig::compression`] で選ぶ。
-//!   既定は圧縮しない。`zlib-stream` と `zstd-stream` に対応し、どちらも 1 つの接続で
-//!   1 つの展開の状態を使い続け、繋ぎ直すたびに作り直す。展開に失敗したら繋ぎ直す。
-//! - ペイロードの形 (`encoding`) は [`GatewayConfig::encoding`] で選ぶ。既定は JSON。
-//!   ETF ([`Encoding::Etf`]) を選ぶと binary で受け取り、中で JSON に直してから読む
-//!   (2^53 - 1 より大きい整数、つまり snowflake の ID などは文字列にする。JSON で
-//!   受け取ったときと同じ形)。送るものも ETF にする (map のキーは binary)。通信の圧縮とも
-//!   シャードとも一緒に使える。ETF を読めないペイロードは、読めない JSON と同じく捨てる。
-//! - ペイロードの圧縮 (Identify の `compress: true`) には対応しない (使わないと決めている)。
-//!   Identify にはいつも付けない。transport compression と同時には使えず、ETF とも
-//!   一緒に使えず、圧縮されるのも一部のペイロードだけなので、通信を減らしたいなら
-//!   transport compression を使う。
-//! - シャードは 1 つずつがふつうの接続で、繋ぎ直しも圧縮の状態もシャードごと。
-//!   1 つのシャードが切れても、ほかのシャードには関係しない。どれかのシャードが
-//!   回復できない切断 (トークン不正など) で止まったときだけ、ほかのシャードも止める。
-//! - シャードのイベントは 1 つの受け口にまとめ、届いたシャードの番号を付ける
-//!   ([`ShardEvent`])。サーバーのないイベント (DM など) はシャード 0 に届く。
-//! - シャードの数が 1 のときは、Identify に `shard` を付けない (`[0, 1]` と同じ)。
+//! # Behavior
+//! - The Gateway is a single tokio task running in the background and talks to the outside only through channels.
+//! - The event channel is unbounded (so that heartbeats do not stop even if the receiving side stalls).
+//! - Commands are sent after Ready / Resumed. Discord's send limit is 120 per 60 seconds;
+//!   to leave room for heartbeats and Identify / Resume, commands are limited to 115 per 60 seconds.
+//! - The reconnection delay is 0, 1, 2, 4 … 60 seconds (reset to 0 after a connection that lasted 30 seconds or more).
+//! - Identify is limited to once per 5 seconds among connections with the same `shard_id % max_concurrency`
+//!   (rate limit key) ([`IdentifyLimiter`]). A single connection gets once per 5 seconds. The wait happens after
+//!   Hello, and heartbeats are still sent while waiting. Resume does not wait.
+//! - Connecting is given up after 30 seconds and a single send after 10 seconds, followed by a reconnect.
+//! - Tokens and sent contents never appear in logs or errors.
+//! - Transport compression is selected with [`GatewayConfig::compression`].
+//!   The default is no compression. `zlib-stream` and `zstd-stream` are supported; both keep using one
+//!   decompression state per connection and recreate it on every reconnect. A decompression failure causes a reconnect.
+//! - The payload format (`encoding`) is selected with [`GatewayConfig::encoding`]. The default is JSON.
+//!   With ETF ([`Encoding::Etf`]), payloads are received as binary and converted to JSON internally before reading
+//!   (integers larger than 2^53 - 1, i.e. snowflake IDs and the like, become strings, the same shape as when
+//!   received as JSON). Outgoing payloads are ETF too (map keys are binaries). Works with both transport compression
+//!   and shards. Payloads that cannot be read as ETF are dropped, like unreadable JSON.
+//! - Payload compression (`compress: true` in Identify) is not supported (a deliberate decision).
+//!   It is never set in Identify. It cannot be used together with transport compression, does not work
+//!   with ETF, and only compresses some payloads, so use transport compression to reduce
+//!   traffic.
+//! - Each shard is an ordinary connection; reconnection and compression state are per shard.
+//!   One shard disconnecting does not affect the others. Only when a shard stops because of an
+//!   unrecoverable disconnect (an invalid token, etc.) are the other shards stopped too.
+//! - Shard events are merged into one receiver and tagged with the number of the shard they arrived on
+//!   ([`ShardEvent`]). Events without a guild (DMs, etc.) arrive on shard 0.
+//! - With a shard count of 1, `shard` is not set in Identify (equivalent to `[0, 1]`).
 //!
-//! # feature
-//! - `zlib-stream` (既定で有効): [`Compression::ZlibStream`] を使えるようにする (flate2)。
-//! - `zstd-stream` (既定で有効): [`Compression::ZstdStream`] を使えるようにする (zstd)。
-//! - `etf` (既定で有効): [`Encoding::Etf`] を使えるようにする。ETF の読み書きはこの crate で
-//!   書いていて、依存は増えない (Discord が使う項だけを扱う小さなもの)。
-//! - `testing`: テスト用の偽の Gateway (`testing` モジュール)。oxicord crate のテストで使う。
+//! # Features
+//! - `zlib-stream` (enabled by default): enables [`Compression::ZlibStream`] (flate2).
+//! - `zstd-stream` (enabled by default): enables [`Compression::ZstdStream`] (zstd).
+//! - `etf` (enabled by default): enables [`Encoding::Etf`]. ETF reading and writing are written in this crate,
+//!   so no dependencies are added (a small implementation handling only the terms Discord uses).
+//! - `testing`: a fake Gateway for tests (the `testing` module). Used by the tests of the oxicord crate.
 //!
-//! 使わないものは `default-features = false` で外せる。
+//! Unused features can be disabled with `default-features = false`.
 
 #![warn(missing_docs)]
 
@@ -143,8 +143,8 @@ pub use error::Error;
 pub use event::{Dispatch, GatewayDisconnected, GatewayEvent};
 pub use group::{ShardGroup, ShardGroupHandle, Sharding};
 
-// コマンドの中身・プレゼンス・Intents の型は oxicord-model にある (受信や REST でも使い、
-// 公式ドキュメントとの突き合わせもそこでする)。コマンドと一緒に使うので、ここからも使えるようにしておく
+// The types for command contents, presence, and Intents live in oxicord-model (they are also used for receiving and REST,
+// and are checked against the official docs there). They are used together with commands, so they are re-exported here too
 pub use oxicord_model::{
     Activity, ActivityKind, Intents, RequestChannelInfo, RequestGuildMembers,
     RequestSoundboardSounds, Status, UpdatePresence,
@@ -152,23 +152,23 @@ pub use oxicord_model::{
 
 pub use shard::{IdentifyLimiter, ShardError, ShardId, shard_for};
 
-/// コマンドのキューの長さ。いっぱいなら [`GatewayHandle::send`] が空くまで待つ。
+/// The length of the command queue. When it is full, [`GatewayHandle::send`] waits until there is room.
 const COMMAND_QUEUE: usize = 64;
 
-/// 起動した Gateway。
+/// A started Gateway.
 pub struct Gateway {
-    /// コマンド送信用のハンドル。Clone して配れる。
-    /// すべてのハンドルが drop されると Gateway は終了する。
+    /// The handle for sending commands. It can be cloned and handed out.
+    /// The Gateway shuts down when all handles are dropped.
     pub handle: GatewayHandle,
-    /// 受信イベント。
+    /// Received events.
     pub events: GatewayEvents,
-    /// Gateway タスク本体。回復できない切断 (トークン不正など) で終わると
-    /// [`Error`] (close code と理由) を返す。正常に止めたときは `Ok(())`。
+    /// The Gateway task itself. When it ends because of an unrecoverable disconnect (an invalid token, etc.),
+    /// it returns an [`Error`] (the close code and reason). It returns `Ok(())` when stopped normally.
     pub task: JoinHandle<Result<(), Error>>,
 }
 
 impl Gateway {
-    /// Gateway タスクを起動する。接続は裏で始まり、Ready は `events` に届く。
+    /// Starts the Gateway task. Connecting starts in the background, and Ready arrives on `events`.
     #[must_use]
     pub fn spawn(config: GatewayConfig) -> Self {
         let (event_tx, events) = channel::channel();
@@ -181,7 +181,7 @@ impl Gateway {
     }
 }
 
-/// 1 つの接続を組み立てる。返す Future を spawn すると動き出す。
+/// Builds a single connection. Spawning the returned future starts it.
 fn runner(
     config: GatewayConfig,
     events: EventSender,
@@ -192,7 +192,7 @@ fn runner(
     let (command_tx, command_rx) = mpsc::channel(COMMAND_QUEUE);
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let (latency_tx, latency_rx) = watch::channel(None);
-    // シャードのときは、ログにシャードの番号を付ける
+    // For a shard, tag logs with the shard number
     let span = match config.shard {
         Some(shard) => tracing::info_span!("shard", id = shard.id()),
         None => tracing::Span::none(),

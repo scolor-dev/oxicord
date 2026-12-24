@@ -1,6 +1,6 @@
-//! Gateway でやり取りする JSON `{ op, d, s, t }`。
+//! The JSON `{ op, d, s, t }` exchanged over the Gateway.
 //!
-//! ETF で受け取ったものも、JSON に直してからここで読む ([`codec`](crate::codec))。
+//! Payloads received as ETF are also converted to JSON before being read here ([`codec`](crate::codec)).
 
 use oxicord_model::{ConnectionProperties, Identify, Intents, Token, UpdatePresence};
 use serde::de::DeserializeOwned;
@@ -11,14 +11,14 @@ use crate::shard::ShardId;
 
 pub(crate) use oxicord_model::{Hello, Resume};
 
-/// op コード。値は oxicord-model の [`Opcode`](oxicord_model::Opcode) から。
+/// Opcodes. The values come from oxicord-model's [`Opcode`](oxicord_model::Opcode).
 pub(crate) mod opcode {
     use oxicord_model::Opcode;
 
     pub const DISPATCH: u8 = Opcode::Dispatch.value();
     pub const HEARTBEAT: u8 = Opcode::Heartbeat.value();
     pub const IDENTIFY: u8 = Opcode::Identify.value();
-    // コマンドの op コードは oxicord-model の GatewayCommand::OPCODE を使う (これはテスト用)
+    // Command opcodes use oxicord-model's GatewayCommand::OPCODE (this one is for tests)
     #[cfg(test)]
     pub const VOICE_STATE_UPDATE: u8 = Opcode::VoiceStateUpdate.value();
     pub const RESUME: u8 = Opcode::Resume.value();
@@ -28,7 +28,7 @@ pub(crate) mod opcode {
     pub const HEARTBEAT_ACK: u8 = Opcode::HeartbeatAck.value();
 }
 
-/// 受信したペイロード。`d` は必要になるまで解析しない。
+/// A received payload. `d` is not parsed until needed.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Incoming {
     pub op: u8,
@@ -41,13 +41,13 @@ pub(crate) struct Incoming {
 }
 
 impl Incoming {
-    /// `d` を型にする。
+    /// Deserializes `d` into a type.
     pub fn data<T: DeserializeOwned>(&self) -> serde_json::Result<T> {
         serde_json::from_str(self.d.as_deref().map_or("null", RawValue::get))
     }
 }
 
-/// 送信するペイロード。
+/// A payload to send.
 #[derive(Serialize)]
 struct Outgoing<'a, T> {
     op: u8,
@@ -58,26 +58,26 @@ pub(crate) fn encode<T: Serialize>(op: u8, d: &T) -> serde_json::Result<String> 
     serde_json::to_string(&Outgoing { op, d })
 }
 
-/// 送るペイロードを JSON の値にする (ETF にする前の形)。
+/// Converts an outgoing payload into a JSON value (the form before converting to ETF).
 #[cfg(feature = "etf")]
 pub(crate) fn to_value<T: Serialize>(op: u8, d: &T) -> serde_json::Result<serde_json::Value> {
     serde_json::to_value(Outgoing { op, d })
 }
 
-/// READY のうち、Gateway が Resume に使う値だけ。公開用の Ready 型とは別に取り出すので、
-/// Ready 型が合わなくなっても Resume はできる。
+/// Only the values from READY that the Gateway uses for Resume. Extracted separately from the public Ready type,
+/// so Resume still works even if the Ready type stops matching.
 #[derive(Debug, Deserialize)]
 pub(crate) struct ReadySession {
     pub session_id: String,
     pub resume_gateway_url: String,
 }
 
-/// Identify の中身。接続元の情報は OS と、ライブラリの名前 (oxicord)。
+/// The Identify contents. The connection properties are the OS and the library name (oxicord).
 ///
-/// シャードは数が 2 以上のときだけ入れる (`[0, 1]` は付けないのと同じ)。
+/// The shard is included only when the count is 2 or more (`[0, 1]` is the same as omitting it).
 ///
-/// `compress` (ペイロードの圧縮) はいつも付けない (`None`)。ペイロードの圧縮には対応しない
-/// と決めている (transport compression と ETF のどちらとも一緒に使えないため)。
+/// `compress` (payload compression) is never set (`None`). Payload compression is deliberately not
+/// supported (it works with neither transport compression nor ETF).
 pub(crate) fn identify(
     token: &Token,
     intents: Intents,
@@ -92,7 +92,7 @@ pub(crate) fn identify(
     Identify {
         presence: presence.cloned(),
         shard: shard.filter(|s| s.total() > 1).map(|s| [s.id(), s.total()]),
-        // ペイロードの圧縮は使わない (対応しない)
+        // Payload compression is not used (not supported)
         compress: None,
         ..Identify::new(token.clone(), intents, properties)
     }
@@ -137,7 +137,7 @@ mod tests {
         assert!(text.starts_with(r#"{"op":2,"d":{"token":"t","intents":1,"properties":"#));
         assert!(!text.contains("presence"));
         assert!(!text.contains("shard"));
-        // ペイロードの圧縮は頼まない
+        // Payload compression is not requested
         assert!(!text.contains("compress"));
     }
 
@@ -151,7 +151,7 @@ mod tests {
             .unwrap()
         };
         assert!(with(ShardId::new(1, 2).unwrap()).contains(r#""shard":[1,2]"#));
-        // [0, 1] は付けないのと同じなので送らない
+        // [0, 1] is the same as omitting it, so it is not sent
         assert!(!with(ShardId::new(0, 1).unwrap()).contains("shard"));
     }
 }

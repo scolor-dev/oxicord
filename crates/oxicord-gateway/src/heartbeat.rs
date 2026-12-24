@@ -1,20 +1,20 @@
-//! ハートビートの送信タイミング、ACK、往復時間。
+//! Heartbeat send timing, ACKs, and round-trip time.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::time::Instant;
 
-/// ハートビートの送信タイミング、ACK、往復時間の管理。
+/// Tracks heartbeat send timing, ACKs, and round-trip time.
 #[derive(Debug)]
 pub(crate) struct Heartbeat {
     interval: Duration,
     next: Instant,
-    /// 最後に送った時刻。ACK が返ってきたら `None`。
+    /// When the last heartbeat was sent. `None` once the ACK has come back.
     in_flight: Option<Instant>,
 }
 
 impl Heartbeat {
-    /// 最初の 1 回は `interval * jitter` 後に送る (Discord の仕様)。
+    /// The first heartbeat is sent after `interval * jitter` (per Discord's spec).
     pub fn new(interval: Duration) -> Self {
         Self {
             interval,
@@ -27,29 +27,29 @@ impl Heartbeat {
         self.next
     }
 
-    /// 前回のハートビートに ACK が返ってきているか。
-    /// 返ってきていないまま次を送る時刻になったら、接続は死んでいる (zombie)。
+    /// Returns whether the previous heartbeat has been acknowledged.
+    /// If it is time to send the next one and no ACK has come back, the connection is dead (zombie).
     pub fn is_acked(&self) -> bool {
         self.in_flight.is_none()
     }
 
-    /// 送った。次の定期送信は今から 1 間隔後。
+    /// Records a send. The next regular send is one interval from now.
     ///
-    /// ACK 待ちのものがあるうちに送った (op 1 で求められた) ときは、最初に送った時刻を
-    /// 残す。上書きすると、前のものへの ACK で往復時間が短く出てしまう。
+    /// When sent while one is still awaiting an ACK (requested by op 1), the time of the first send
+    /// is kept. Overwriting it would make the round-trip time look shorter on the ACK for the earlier one.
     pub fn on_sent(&mut self) {
         let now = Instant::now();
         self.in_flight.get_or_insert(now);
         self.next = now + self.interval;
     }
 
-    /// ACK を受け取った。往復にかかった時間を返す。
+    /// Records a received ACK. Returns the round-trip time.
     pub fn on_ack(&mut self) -> Option<Duration> {
         self.in_flight.take().map(|sent| sent.elapsed())
     }
 }
 
-/// 0.0 以上 1.0 未満の値。乱数の質は要らないので時刻から作る。
+/// A value in [0.0, 1.0). Random quality does not matter, so it is derived from the clock.
 pub(crate) fn jitter() -> f64 {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -77,7 +77,7 @@ mod tests {
         tokio::time::advance(Duration::from_millis(120)).await;
         assert_eq!(hb.on_ack(), Some(Duration::from_millis(120)));
         assert!(hb.is_acked());
-        // 頼んでいない ACK は数えない
+        // An unrequested ACK is not counted
         assert_eq!(hb.on_ack(), None);
     }
 
@@ -86,12 +86,12 @@ mod tests {
         let mut hb = Heartbeat::new(Duration::from_secs(40));
         hb.on_sent();
         tokio::time::advance(Duration::from_millis(100)).await;
-        // ACK 待ちのまま op 1 で求められて送る
+        // Requested by op 1 and sent while still awaiting an ACK
         hb.on_sent();
         assert_eq!(hb.deadline(), Instant::now() + Duration::from_secs(40));
         assert!(!hb.is_acked());
         tokio::time::advance(Duration::from_millis(10)).await;
-        // 最初に送ったものから数える
+        // Counted from the first send
         assert_eq!(hb.on_ack(), Some(Duration::from_millis(110)));
         assert!(hb.is_acked());
     }

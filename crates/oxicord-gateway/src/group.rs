@@ -1,11 +1,11 @@
-//! 複数のシャードをまとめて動かす。
+//! Runs multiple shards together.
 //!
-//! シャードは 1 つずつがふつうの Gateway の接続 (それぞれが自分で繋ぎ直し、圧縮の状態も
-//! 別々) で、まとめる側は次のことだけをする。
-//! - Identify の間隔を、すべてのシャードで 1 つの [`IdentifyLimiter`] で調整する。
-//! - イベントを 1 つの受け口 ([`ShardEvents`]) にまとめ、シャードの番号を付ける。
-//! - コマンドを、サーバーの ID から選んだシャードに送る ([`ShardGroupHandle`])。
-//! - どれかのシャードが回復できずに止まったら、ほかのシャードも止める。
+//! Each shard is an ordinary Gateway connection (each reconnects on its own and has separate
+//! compression state); the group only does the following.
+//! - Paces Identify for all shards with one [`IdentifyLimiter`].
+//! - Merges events into one receiver ([`ShardEvents`]), tagged with the shard number.
+//! - Sends commands to the shard chosen from the guild ID ([`ShardGroupHandle`]).
+//! - When any shard stops unrecoverably, stops the other shards too.
 
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -20,12 +20,12 @@ use crate::config::GatewayConfig;
 use crate::error::Error;
 use crate::shard::{IdentifyLimiter, ShardError, ShardId, shard_for};
 
-/// どのシャードをいくつ動かすか。
+/// Which shards to run, and how many.
 ///
 /// ```
 /// use oxicord_gateway::Sharding;
 ///
-/// // 2 つのシャード。`GET /gateway/bot` の max_concurrency が 1 なら、Identify は 5 秒あける
+/// // Two shards. If max_concurrency from `GET /gateway/bot` is 1, Identifies are spaced 5 seconds apart
 /// let sharding = Sharding::new(2).max_concurrency(1);
 /// assert!(sharding.validate().is_ok());
 /// assert!(Sharding::new(0).validate().is_err());
@@ -38,7 +38,7 @@ pub struct Sharding {
 }
 
 impl Sharding {
-    /// `total` 個のシャードをすべて動かす。`max_concurrency` は 1。
+    /// Runs all `total` shards, with a `max_concurrency` of 1.
     #[must_use]
     pub fn new(total: u32) -> Self {
         Self {
@@ -48,33 +48,33 @@ impl Sharding {
         }
     }
 
-    /// 同時に Identify できる数 (`GET /gateway/bot` の
-    /// `session_start_limit.max_concurrency`)。既定は 1。
+    /// Sets how many can Identify at the same time (`session_start_limit.max_concurrency`
+    /// from `GET /gateway/bot`). The default is 1.
     ///
-    /// [`GatewayConfig::identify_limiter`] を渡したときは、そちらが優先される
-    /// (この値は使わず、0 でも [`ShardGroup::spawn`] はエラーにしない)。
+    /// When [`GatewayConfig::identify_limiter`] is given, it takes precedence
+    /// (this value is unused, and [`ShardGroup::spawn`] does not fail even if it is 0).
     #[must_use]
     pub fn max_concurrency(mut self, max_concurrency: u32) -> Self {
         self.max_concurrency = max_concurrency;
         self
     }
 
-    /// 動かすシャードを一部に絞る (残りはほかのプロセスで動かすとき)。既定はすべて。
+    /// Narrows the shards to run to a subset (when the rest run in other processes). The default is all.
     #[must_use]
     pub fn ids(mut self, ids: Range<u32>) -> Self {
         self.ids = Some(ids);
         self
     }
 
-    /// シャードの数。
+    /// Returns the shard count.
     #[must_use]
     pub fn total(&self) -> u32 {
         self.total
     }
 
-    /// 指定が正しいか確かめる。[`ShardGroup::spawn`] も同じことを確かめる
-    /// (ただし [`GatewayConfig::identify_limiter`] を渡したときは、`max_concurrency` は
-    /// 使わないので確かめない)。
+    /// Checks whether the specification is valid. [`ShardGroup::spawn`] checks the same
+    /// (except that when [`GatewayConfig::identify_limiter`] is given, `max_concurrency` is
+    /// unused and therefore not checked).
     pub fn validate(&self) -> Result<(), ShardError> {
         self.checked_ids()?;
         if self.max_concurrency == 0 {
@@ -83,7 +83,7 @@ impl Sharding {
         Ok(())
     }
 
-    /// 動かすシャードの番号を確かめて返す (`max_concurrency` は見ない)。
+    /// Checks and returns the numbers of the shards to run (does not look at `max_concurrency`).
     fn checked_ids(&self) -> Result<Range<u32>, ShardError> {
         if self.total == 0 {
             return Err(ShardError::NoShards);
@@ -102,28 +102,28 @@ impl Sharding {
     }
 }
 
-/// 起動したシャードの集まり。
+/// A group of started shards.
 pub struct ShardGroup {
-    /// コマンド送信用のハンドル。Clone して配れる。
-    /// すべてのハンドル (各シャードのものも含む) が drop されると、シャードは終了する。
+    /// The handle for sending commands. It can be cloned and handed out.
+    /// The shards shut down when all handles (including those of each shard) are dropped.
     pub handle: ShardGroupHandle,
-    /// すべてのシャードからの受信イベント。
+    /// Received events from all shards.
     pub events: ShardEvents,
-    /// すべてのシャードを見守るタスク。どれかのシャードが回復できない切断で終わると、
-    /// ほかのシャードも止めてから、最初の [`Error`] を返す ([`Error::shard`] でどのシャードか
-    /// 分かる)。すべて正常に止まったときは `Ok(())`。
+    /// The task watching all shards. When any shard ends because of an unrecoverable disconnect,
+    /// it stops the other shards and then returns the first [`Error`] ([`Error::shard`] tells which
+    /// shard). It returns `Ok(())` when all stopped normally.
     pub task: JoinHandle<Result<(), Error>>,
 }
 
 impl ShardGroup {
-    /// シャードを起動する。接続は裏で始まり、各シャードの Ready は `events` に届く。
+    /// Starts the shards. Connecting starts in the background, and each shard's Ready arrives on `events`.
     ///
-    /// `config` はすべてのシャードで共有する (シャードの番号だけを差しかえる)。
-    /// Identify の間隔は [`IdentifyLimiter`] で調整するので、シャードが多くても一度に
-    /// Identify しすぎない。
+    /// `config` is shared by all shards (only the shard number is swapped).
+    /// Identify is paced with an [`IdentifyLimiter`], so even with many shards, not too many
+    /// Identify at once.
     pub fn spawn(config: GatewayConfig, sharding: Sharding) -> Result<Self, ShardError> {
         let ids = sharding.checked_ids()?;
-        // max_concurrency が 0 なら、ここで ShardError::NoConcurrency になる
+        // If max_concurrency is 0, this gives ShardError::NoConcurrency
         let limiter = match &config.identify_limiter {
             Some(limiter) => limiter.clone(),
             None => IdentifyLimiter::with_interval(
@@ -159,7 +159,7 @@ impl ShardGroup {
     }
 }
 
-/// シャードのタスクが終わるのを待つ。1 つが回復できずに止まったら、ほかも止める。
+/// Waits for the shard tasks to end. If one stops unrecoverably, stops the others too.
 async fn supervise(
     mut runners: JoinSet<Result<(), Error>>,
     stoppers: Vec<Stopper>,
@@ -180,7 +180,7 @@ async fn supervise(
                     failed = Some(e);
                 }
             }
-            // シャードの panic は、そのままこのタスクの panic にする (1 つの接続のときと同じ)
+            // A shard panic becomes this task's panic as is (same as with a single connection)
             Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
             Err(_) => {}
         }
@@ -188,53 +188,53 @@ async fn supervise(
     failed.map_or(Ok(()), Err)
 }
 
-/// シャードへコマンドを送るハンドル。Clone して配れる。
+/// A handle that sends commands to shards. It can be cloned and handed out.
 ///
-/// サーバーに向けたコマンド (Voice State Update、Request Guild Members など) は、
-/// そのサーバーのイベントが届くシャード (`(guild_id >> 22) % total`) に送る
-/// (ほかのシャードに送っても Discord は受け付けない)。
+/// Commands for a guild (Voice State Update, Request Guild Members, etc.) are sent to
+/// the shard that guild's events arrive on (`(guild_id >> 22) % total`)
+/// (Discord does not accept them on other shards).
 #[derive(Debug, Clone)]
 pub struct ShardGroupHandle {
     total: u32,
-    /// `shards[0]` のシャードの番号。
+    /// The shard number of `shards[0]`.
     first: u32,
     shards: Arc<[GatewayHandle]>,
 }
 
 impl ShardGroupHandle {
-    /// シャードの数 (ほかのプロセスで動かす分も含む)。
+    /// Returns the shard count (including those run in other processes).
     #[must_use]
     pub fn total(&self) -> u32 {
         self.total
     }
 
-    /// このグループで動かしているシャードの番号。
+    /// Returns the numbers of the shards run by this group.
     #[must_use]
     pub fn ids(&self) -> Range<u32> {
-        // 長さは u32 の範囲から作ったので収まる
+        // The length was built from a u32 range, so it fits
         let len = u32::try_from(self.shards.len()).expect("shard count fits in u32");
         self.first..self.first + len
     }
 
-    /// 番号でシャードを選ぶ。このグループで動かしていなければ `None`。
+    /// Selects a shard by number. Returns `None` if this group does not run it.
     #[must_use]
     pub fn shard(&self, id: u32) -> Option<&GatewayHandle> {
         let index = usize::try_from(id.checked_sub(self.first)?).ok()?;
         self.shards.get(index)
     }
 
-    /// 動かしているシャードを、番号と一緒に順に返す。
+    /// Returns the running shards in order, together with their numbers.
     pub fn iter(&self) -> impl Iterator<Item = (u32, &GatewayHandle)> {
         self.ids().zip(self.shards.iter())
     }
 
-    /// サーバーのイベントが届くシャードの番号。サーバーのないもの (DM など) は 0。
+    /// Returns the number of the shard a guild's events arrive on. Things without a guild (DMs, etc.) get 0.
     #[must_use]
     pub fn shard_for(&self, guild_id: impl Into<Option<GuildId>>) -> u32 {
         shard_for(guild_id, self.total)
     }
 
-    /// サーバーのイベントが届くシャード。このグループで動かしていなければ `None`。
+    /// Returns the shard a guild's events arrive on, or `None` if this group does not run it.
     #[must_use]
     pub fn for_guild(&self, guild_id: impl Into<Option<GuildId>>) -> Option<&GatewayHandle> {
         self.shard(self.shard_for(guild_id))
@@ -246,17 +246,17 @@ impl ShardGroupHandle {
             .ok_or(GatewayHandleError::ShardNotRunning(id))
     }
 
-    /// コマンドを、送るべきシャードに送る。
+    /// Sends a command to the shard it should go to.
     ///
-    /// - サーバーに向けたもの: そのサーバーのシャードへ。
-    /// - Request Soundboard Sounds: サーバーをシャードごとに分けて、それぞれへ。
-    /// - Update Presence: すべてのシャードへ (プレゼンスはシャードごと)。
+    /// - Commands for a guild: to that guild's shard.
+    /// - Request Soundboard Sounds: guilds are split by shard and sent to each.
+    /// - Update Presence: to all shards (presence is per shard).
     ///
-    /// 送り先のシャードを動かしていなければ [`GatewayHandleError::ShardNotRunning`]
-    /// (何も送らない)。
-    /// 複数のシャードへ送るもの (Update Presence と Request Soundboard Sounds) は、
-    /// 止まっているシャードがあっても残りには送り、最初に失敗したシャードのエラー
-    /// ([`GatewayHandleError::Closed`]) を返す。
+    /// If a target shard is not running, returns [`GatewayHandleError::ShardNotRunning`]
+    /// (nothing is sent).
+    /// Commands sent to multiple shards (Update Presence and Request Soundboard Sounds) are still
+    /// sent to the rest even if some shards have stopped, and the error of the first failing shard
+    /// ([`GatewayHandleError::Closed`]) is returned.
     pub async fn send(&self, command: Command) -> Result<(), GatewayHandleError> {
         match command {
             Command::UpdatePresence(presence) => self.update_presence(presence).await,
@@ -275,7 +275,7 @@ impl ShardGroupHandle {
                         .or_default()
                         .push(guild_id);
                 }
-                // 先にすべての送り先を確かめる (途中まで送ってから失敗しない)
+                // Check every target first (so it never fails after sending partway)
                 if let Some(&id) = by_shard.keys().find(|&&id| self.shard(id).is_none()) {
                     return Err(GatewayHandleError::ShardNotRunning(id));
                 }
@@ -293,10 +293,10 @@ impl ShardGroupHandle {
         }
     }
 
-    /// すべてのシャードのプレゼンスを変える。
+    /// Changes the presence of all shards.
     ///
-    /// 止まっているシャードがあっても残りには送り、最初に失敗したシャードのエラー
-    /// ([`GatewayHandleError::Closed`]) を返す。
+    /// Still sent to the rest even if some shards have stopped, and the error of the first failing shard
+    /// ([`GatewayHandleError::Closed`]) is returned.
     pub async fn update_presence(
         &self,
         presence: UpdatePresence,
@@ -311,7 +311,7 @@ impl ShardGroupHandle {
         result
     }
 
-    /// VC への参加・移動・退出。サーバーのシャードに送る。
+    /// Joins, moves between, or leaves voice channels. Sent to the guild's shard.
     pub async fn update_voice_state(
         &self,
         update: UpdateVoiceState,
@@ -321,7 +321,7 @@ impl ShardGroupHandle {
             .await
     }
 
-    /// サーバーのメンバーを要求する。サーバーのシャードに送る。
+    /// Requests guild members. Sent to the guild's shard.
     pub async fn request_guild_members(
         &self,
         request: RequestGuildMembers,
@@ -331,8 +331,8 @@ impl ShardGroupHandle {
             .await
     }
 
-    /// すべてのシャードを正常に閉じて終了させる。1 つだけを止めるなら
-    /// [`shard`](Self::shard) で選んで [`GatewayHandle::shutdown`] を呼ぶ。
+    /// Closes all shards gracefully and ends them. To stop just one, select it with
+    /// [`shard`](Self::shard) and call [`GatewayHandle::shutdown`].
     pub fn shutdown(&self) {
         for shard in self.shards.iter() {
             shard.shutdown();
@@ -347,7 +347,7 @@ mod tests {
     #[test]
     fn validates_sharding() {
         assert_eq!(Sharding::new(2).checked_ids(), Ok(0..2));
-        // max_concurrency は identify_limiter を渡せば使わないので、番号の確認では見ない
+        // max_concurrency is unused when identify_limiter is given, so the number check ignores it
         assert_eq!(Sharding::new(2).max_concurrency(0).checked_ids(), Ok(0..2));
         assert_eq!(Sharding::new(4).ids(2..4).checked_ids(), Ok(2..4));
         assert_eq!(Sharding::new(0).validate(), Err(ShardError::NoShards));

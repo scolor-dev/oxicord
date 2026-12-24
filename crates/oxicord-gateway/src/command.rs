@@ -1,4 +1,4 @@
-//! Gateway に送るコマンドと、それを送るハンドル。
+//! Commands sent to the Gateway and the handle that sends them.
 
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -10,27 +10,27 @@ use oxicord_model::{
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
-/// op 4 の内容 (oxicord-model の [`GatewayVoiceStateUpdate`])。
+/// The contents of op 4 (oxicord-model's [`GatewayVoiceStateUpdate`]).
 ///
-/// REST のステージの状態を変える `oxicord_model::EditVoiceState` とは別物。
+/// Not the same as `oxicord_model::EditVoiceState`, which changes the stage state over REST.
 pub type UpdateVoiceState = GatewayVoiceStateUpdate;
 
-/// Gateway に送るコマンド。中身の型は oxicord-model にある。
+/// A command sent to the Gateway. The content types live in oxicord-model.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 #[non_exhaustive]
 pub enum Command {
-    /// op 3: ステータスやアクティビティを変える。
+    /// op 3: changes the status or activities.
     UpdatePresence(UpdatePresence),
-    /// op 4: VC への参加・移動・退出。結果は `VOICE_STATE_UPDATE` と
-    /// `VOICE_SERVER_UPDATE` で届く。
+    /// op 4: joins, moves between, or leaves voice channels. The result arrives as `VOICE_STATE_UPDATE` and
+    /// `VOICE_SERVER_UPDATE`.
     UpdateVoiceState(UpdateVoiceState),
-    /// op 8: サーバーのメンバーを要求する。結果は `GUILD_MEMBERS_CHUNK` で届く。
+    /// op 8: requests guild members. The result arrives as `GUILD_MEMBERS_CHUNK`.
     RequestGuildMembers(RequestGuildMembers),
-    /// op 31: サーバーのサウンドボードの音を要求する。結果は `SOUNDBOARD_SOUNDS` で届く。
+    /// op 31: requests the guild's soundboard sounds. The result arrives as `SOUNDBOARD_SOUNDS`.
     RequestSoundboardSounds(RequestSoundboardSounds),
-    /// op 43: チャンネルの一時的な情報 (ボイスチャンネルのステータスなど) を要求する。
-    /// 結果は `CHANNEL_INFO` で届く。
+    /// op 43: requests ephemeral channel information (voice channel status, etc.).
+    /// The result arrives as `CHANNEL_INFO`.
     RequestChannelInfo(RequestChannelInfo),
 }
 
@@ -47,27 +47,27 @@ impl Command {
     }
 }
 
-/// ハンドルからコマンドを送れなかった。
+/// A command could not be sent from the handle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum GatewayHandleError {
-    /// Gateway タスクが終わっている (終了を指示した、回復できない切断で止まったなど)。
+    /// The Gateway task has ended (shutdown was requested, it stopped on an unrecoverable disconnect, etc.).
     #[error("gateway task has stopped")]
     Closed,
-    /// 送り先のシャードを、この [`ShardGroup`](crate::ShardGroup) では動かしていない
-    /// ([`Sharding::ids`](crate::Sharding::ids) で一部だけを動かしているとき)。
+    /// The target shard is not run by this [`ShardGroup`](crate::ShardGroup)
+    /// (when only some shards are run with [`Sharding::ids`](crate::Sharding::ids)).
     #[error("shard {0} is not run by this shard group")]
     ShardNotRunning(u32),
 }
 
-/// Gateway へコマンドを送るハンドル。Clone して配れる。
+/// A handle that sends commands to the Gateway. It can be cloned and handed out.
 ///
-/// すべてのハンドルが drop されると Gateway は終了する。
+/// The Gateway shuts down when all handles are dropped.
 #[derive(Debug, Clone)]
 pub struct GatewayHandle {
     commands: mpsc::Sender<Command>,
-    // 終了指示はコマンドと別の経路にして、接続中や送信制限中でもすぐ届くようにする。
-    // すべてのハンドルが drop されたことも、この送り手がなくなることで Gateway に伝わる
+    // Shutdown uses a path separate from commands so it arrives immediately, even while connecting or rate limited.
+    // That all handles were dropped also reaches the Gateway through this sender going away
     shutdown: Arc<watch::Sender<bool>>,
     latency: watch::Receiver<Option<Duration>>,
 }
@@ -85,11 +85,11 @@ impl GatewayHandle {
         }
     }
 
-    /// コマンドを送る。
+    /// Sends a command.
     ///
-    /// 送信は Ready / Resumed の後に行われる。また、Discord の送信制限 (60 秒に 120 回) の
-    /// うちハートビートと Identify / Resume の分を残すため、コマンドは 60 秒に 115 回まで。
-    /// 送れるようになるまではキューで待つ。この関数はキューに入った時点で返る。
+    /// Sending happens after Ready / Resumed. To leave room for heartbeats and Identify / Resume
+    /// within Discord's send limit (120 per 60 seconds), commands are limited to 115 per 60 seconds.
+    /// Until a command can be sent, it waits in a queue. This function returns once it is queued.
     pub async fn send(&self, command: Command) -> Result<(), GatewayHandleError> {
         self.commands
             .send(command)
@@ -97,7 +97,7 @@ impl GatewayHandle {
             .map_err(|_| GatewayHandleError::Closed)
     }
 
-    /// ステータスやアクティビティを変える (op 3)。[`send`](Self::send) と同じく送る。
+    /// Changes the status or activities (op 3). Sent the same way as [`send`](Self::send).
     pub async fn update_presence(
         &self,
         presence: UpdatePresence,
@@ -105,8 +105,8 @@ impl GatewayHandle {
         self.send(Command::UpdatePresence(presence)).await
     }
 
-    /// VC への参加・移動・退出 (op 4)。結果は `VOICE_STATE_UPDATE` と
-    /// `VOICE_SERVER_UPDATE` で届く。[`send`](Self::send) と同じく送る。
+    /// Joins, moves between, or leaves voice channels (op 4). The result arrives as `VOICE_STATE_UPDATE` and
+    /// `VOICE_SERVER_UPDATE`. Sent the same way as [`send`](Self::send).
     pub async fn update_voice_state(
         &self,
         update: UpdateVoiceState,
@@ -114,8 +114,8 @@ impl GatewayHandle {
         self.send(Command::UpdateVoiceState(update)).await
     }
 
-    /// サーバーのメンバーを要求する (op 8)。結果は `GUILD_MEMBERS_CHUNK` で届く。
-    /// [`send`](Self::send) と同じく送る。
+    /// Requests guild members (op 8). The result arrives as `GUILD_MEMBERS_CHUNK`.
+    /// Sent the same way as [`send`](Self::send).
     pub async fn request_guild_members(
         &self,
         request: RequestGuildMembers,
@@ -123,29 +123,29 @@ impl GatewayHandle {
         self.send(Command::RequestGuildMembers(request)).await
     }
 
-    /// 最後のハートビートが往復するのにかかった時間。まだ測れていなければ `None`。
+    /// Returns the round-trip time of the last heartbeat, or `None` if not measured yet.
     #[must_use]
     pub fn latency(&self) -> Option<Duration> {
         *self.latency.borrow()
     }
 
-    /// 接続を正常に閉じて Gateway タスクを終了させる。どの状態でもすぐに受け付ける。
+    /// Closes the connection gracefully and ends the Gateway task. Accepted immediately in any state.
     pub fn shutdown(&self) {
         self.shutdown.send_replace(true);
     }
 
-    /// 終了だけを指示できる弱い参照。これを持っていても「すべてのハンドルが drop された」
-    /// の判定には数えない (シャードをまとめるタスクが、ほかのシャードを止めるのに使う)。
+    /// Returns a weak reference that can only request shutdown. Holding it does not count toward
+    /// "all handles were dropped" (the task managing shards uses it to stop the other shards).
     pub(crate) fn stopper(&self) -> Stopper {
         Stopper(Arc::downgrade(&self.shutdown))
     }
 }
 
-/// [`GatewayHandle::stopper`] の戻り値。
+/// The return value of [`GatewayHandle::stopper`].
 pub(crate) struct Stopper(Weak<watch::Sender<bool>>);
 
 impl Stopper {
-    /// まだ動いていれば終了を指示する。
+    /// Requests shutdown if still running.
     pub fn shutdown(&self) {
         if let Some(tx) = self.0.upgrade() {
             tx.send_replace(true);

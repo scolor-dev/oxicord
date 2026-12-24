@@ -1,35 +1,35 @@
-//! Gateway の close code と、そのときどうするか。
+//! Gateway close codes and what to do on each.
 //!
 //! <https://discord.com/developers/docs/topics/opcodes-and-status-codes#gateway-gateway-close-event-codes>
 //!
-//! close code そのもの (値・繋ぎ直してよいか・説明) は oxicord-model の [`CloseCode`] にある。
+//! The close codes themselves (values, whether reconnecting is allowed, descriptions) are in oxicord-model's [`CloseCode`].
 
 use oxicord_model::CloseCode;
 
-/// 切断されたときにどうするか。
+/// What to do when disconnected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CloseAction {
-    /// 再接続して Resume する。
+    /// Reconnect and Resume.
     Resume,
-    /// セッションを捨てて Identify からやり直す。
+    /// Discard the session and start over from Identify.
     Reidentify,
-    /// 回復できない。タスクを終了する。
+    /// Unrecoverable. End the task.
     Fatal,
 }
 
 pub(crate) fn classify(code: u16) -> CloseAction {
     let code = CloseCode::from(code);
     match code {
-        // Resume できないので、新しいセッションを始める
+        // Resume is not possible, so start a new session
         CloseCode::InvalidSeq | CloseCode::SessionTimedOut => CloseAction::Reidentify,
-        // 繋ぎ直しても同じ結果になる (トークン不正・シャード・バージョン・Intents)
+        // Reconnecting would give the same result (invalid token, shard, version, Intents)
         _ if !code.can_reconnect() => CloseAction::Fatal,
-        // ほか (1006 などの通信の切断を含む) は、まず Resume を試す
+        // Everything else (including transport disconnects such as 1006) tries Resume first
         _ => CloseAction::Resume,
     }
 }
 
-/// close code の説明 (エラーメッセージ用)。
+/// Describes a close code (for error messages).
 pub(crate) fn describe(code: u16) -> &'static str {
     CloseCode::from(code).description()
 }

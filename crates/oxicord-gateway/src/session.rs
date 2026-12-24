@@ -1,6 +1,6 @@
-//! Resume のために覚えておくセッションの情報。
+//! Session information remembered for Resume.
 
-/// Resume のために覚えておく情報。
+/// Information remembered for Resume.
 #[derive(Debug, Default)]
 pub(crate) struct Session {
     pub id: Option<String>,

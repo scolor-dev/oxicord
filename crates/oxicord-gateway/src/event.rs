@@ -1,49 +1,49 @@
-//! 受信イベント。
+//! Received events.
 //!
-//! 接続まわり (Ready / Resumed / Disconnected) にだけ型を付け、それ以外の Dispatch は
-//! 生の JSON のまま [`Dispatch`] で渡す (ETF で受け取ったときも JSON に直してある)。
-//! 必要な側が [`Dispatch::event`] (イベント名で型を選ぶ) か [`Dispatch::decode`]
-//! (型を指定する) で oxicord-model の型にする (使わないイベントは解析しない)。
+//! Only connection-related events (Ready / Resumed / Disconnected) are typed; other Dispatches are
+//! passed as raw JSON in a [`Dispatch`] (payloads received as ETF are converted to JSON too).
+//! The consumer turns them into oxicord-model types with [`Dispatch::event`] (picks the type by event name) or
+//! [`Dispatch::decode`] (with an explicit type), so unused events are never parsed.
 
 use oxicord_model::{DispatchEvent, Ready};
 use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
 
-/// Gateway から届いたイベント。
+/// An event received from the Gateway.
 ///
-/// 接続まわりのもの (Ready / Resumed / Disconnected) は型を付けて、ほかの Dispatch は
-/// [`Dispatch`] のまま届く。
+/// Connection-related events (Ready / Resumed / Disconnected) arrive typed; other Dispatches arrive
+/// as a [`Dispatch`].
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum GatewayEvent {
-    /// 新しいセッションが始まった (Identify が通った)。
+    /// A new session started (Identify succeeded).
     Ready(Box<Ready>),
-    /// 切れたセッションを Resume できた。取りこぼしたイベントはこの前に届いている。
+    /// A dropped session was resumed. Missed events have already arrived before this.
     Resumed,
-    /// 接続が切れた。Gateway は自分で繋ぎ直す。
+    /// The connection was lost. The Gateway reconnects on its own.
     Disconnected(GatewayDisconnected),
-    /// それ以外の Dispatch (op 0)。
+    /// Any other Dispatch (op 0).
     Dispatch(Dispatch),
 }
 
-/// 接続が切れたときの情報。
+/// Information about a lost connection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct GatewayDisconnected {
-    /// Discord から閉じられたときの close code。こちらから閉じたときや、
-    /// 通信が途切れたときは `None`。
+    /// The close code when Discord closed the connection. `None` when we closed it
+    /// or the transport was cut.
     pub code: Option<u16>,
-    /// 次の接続で Resume を試みるか。`false` ならセッションは新しくなり、
-    /// その間のイベントは届かない (Ready からやり直し)。
+    /// Whether the next connection tries Resume. If `false`, the session is new and
+    /// events in between are not delivered (starts over from Ready).
     pub resume: bool,
 }
 
-/// 型を付けていない Dispatch イベント。
+/// An untyped Dispatch event.
 #[derive(Debug, Clone)]
 pub struct Dispatch {
-    /// イベント名 (`MESSAGE_CREATE` など)。
+    /// The event name (`MESSAGE_CREATE`, etc.).
     pub name: String,
-    /// シーケンス番号。
+    /// The sequence number.
     pub seq: u64,
     data: Box<RawValue>,
 }
@@ -53,23 +53,23 @@ impl Dispatch {
         Self { name, seq, data }
     }
 
-    /// イベント名で型を選んで、中身を読む。知らないイベント名なら
-    /// [`DispatchEvent::Unknown`]。
+    /// Reads the contents, choosing the type by event name. An unknown event name gives
+    /// [`DispatchEvent::Unknown`].
     pub fn event(&self) -> serde_json::Result<DispatchEvent> {
         DispatchEvent::from_json(&self.name, self.data.get())
     }
 
-    /// 中身を型にする。
+    /// Deserializes the contents into a type.
     pub fn decode<T: DeserializeOwned>(&self) -> serde_json::Result<T> {
         serde_json::from_str(self.data.get())
     }
 
-    /// 中身の JSON そのもの。
+    /// Returns the raw JSON of the contents.
     ///
-    /// ETF ([`Encoding::Etf`](crate::Encoding::Etf)) で受け取ったときは、ETF を JSON に
-    /// 直したもの。形は JSON で受け取ったときと同じにしてある (2^53 - 1 より大きい整数は
-    /// 文字列、atom の `nil` は null)。ただし、キーの並びや数値の書き方 (`1.0` と `1` など)
-    /// まで同じとは限らない。
+    /// When received as ETF ([`Encoding::Etf`](crate::Encoding::Etf)), this is the ETF converted to
+    /// JSON. Its shape matches what is received as JSON (integers larger than 2^53 - 1 become
+    /// strings, the atom `nil` becomes null). However, key order and number formatting (`1.0` vs. `1`, etc.)
+    /// are not guaranteed to be the same.
     #[must_use]
     pub fn raw(&self) -> &str {
         self.data.get()

@@ -1,10 +1,10 @@
-//! Gateway からイベントを受け取るチャネル。
+//! The channel that receives events from the Gateway.
 //!
-//! ハートビートを止めないよう容量は無制限にしている。受け取る側が詰まると
-//! たまっていくので、一定数ごとに警告を出す。
+//! Its capacity is unbounded so that heartbeats never stop. If the receiving side stalls,
+//! events pile up, so a warning is logged every fixed number of events.
 //!
-//! 1 つの接続なら [`GatewayEvents`]、複数のシャードなら [`ShardEvents`] で受け取る。
-//! シャードのときは、すべてのシャードが 1 つのチャネルに送る。
+//! A single connection is received with [`GatewayEvents`]; multiple shards with [`ShardEvents`].
+//! With shards, all shards send to one channel.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 
 use crate::event::GatewayEvent;
 
-/// この件数ごとに警告する。
+/// A warning is logged every this many events.
 const BACKLOG_WARN_STEP: usize = 1000;
 
 pub(crate) fn channel<T>() -> (Sender<T>, Receiver<T>) {
@@ -33,7 +33,7 @@ pub(crate) struct Sender<T> {
     backlog: Arc<AtomicUsize>,
 }
 
-// T が Clone でなくても送り手は複製できる (derive だと T: Clone を求めてしまう)
+// The sender can be cloned even if T is not Clone (derive would require T: Clone)
 impl<T> Clone for Sender<T> {
     fn clone(&self) -> Self {
         Self {
@@ -44,10 +44,10 @@ impl<T> Clone for Sender<T> {
 }
 
 impl<T> Sender<T> {
-    /// 受け取り手がいなくなっていたら `false`。
+    /// Returns `false` if the receiver is gone.
     pub fn send(&self, item: T) -> bool {
-        // 先に数えてから入れる。入れたあとに数えると、その間に受け取る側が読んで
-        // 引いてしまい、数が 0 を下回ることがある
+        // Count first, then push. Counting after pushing lets the receiving side read and
+        // decrement in between, which can make the count go below 0
         let pending = self.backlog.fetch_add(1, Ordering::Relaxed) + 1;
         if self.tx.send(item).is_err() {
             self.backlog.fetch_sub(1, Ordering::Relaxed);
@@ -72,7 +72,7 @@ pub(crate) struct Receiver<T> {
 impl<T> Receiver<T> {
     async fn recv(&mut self) -> Option<T> {
         let item = self.rx.recv().await?;
-        // 念のため 0 より下には引かない
+        // Never decrement below 0, just in case
         let _ = self
             .backlog
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
@@ -84,14 +84,14 @@ impl<T> Receiver<T> {
     }
 }
 
-/// 接続 (Runner) がイベントを送る先。シャードのときは、シャードの番号を付けて送る。
+/// Where a connection (Runner) sends events. With shards, events are tagged with the shard number.
 pub(crate) enum EventSender {
     Single(Sender<GatewayEvent>),
     Shard { id: u32, tx: Sender<ShardEvent> },
 }
 
 impl EventSender {
-    /// 受け取り手がいなくなっていたら `false`。
+    /// Returns `false` if the receiver is gone.
     pub fn send(&self, event: GatewayEvent) -> bool {
         match self {
             Self::Single(tx) => tx.send(event),
@@ -100,45 +100,45 @@ impl EventSender {
     }
 }
 
-/// Gateway からのイベントの受け口。
+/// The receiver of events from the Gateway.
 #[derive(Debug)]
 pub struct GatewayEvents(pub(crate) Receiver<GatewayEvent>);
 
 impl GatewayEvents {
-    /// 次のイベントを待つ。Gateway タスクが終了すると `None`。
+    /// Waits for the next event. Returns `None` once the Gateway task has ended.
     pub async fn recv(&mut self) -> Option<GatewayEvent> {
         self.0.recv().await
     }
 
-    /// まだ受け取っていないイベントの数。
+    /// Returns the number of events not yet received.
     #[must_use]
     pub fn pending(&self) -> usize {
         self.0.pending()
     }
 }
 
-/// どのシャードから届いたかを付けたイベント。
+/// An event tagged with the shard it arrived on.
 #[derive(Debug, Clone)]
 pub struct ShardEvent {
-    /// 届いたシャードの番号 (0 から)。
+    /// The number of the shard it arrived on (from 0).
     pub shard: u32,
-    /// 届いたイベント。
+    /// The received event.
     pub event: GatewayEvent,
 }
 
-/// すべてのシャードからのイベントを 1 つにまとめた受け口。
+/// A receiver merging the events from all shards.
 ///
-/// 同じシャードのイベントは届いた順に並ぶ。シャードどうしの順番は決まっていない。
+/// Events from the same shard are in arrival order. The order across shards is unspecified.
 #[derive(Debug)]
 pub struct ShardEvents(pub(crate) Receiver<ShardEvent>);
 
 impl ShardEvents {
-    /// 次のイベントを待つ。すべてのシャードのタスクが終了すると `None`。
+    /// Waits for the next event. Returns `None` once the tasks of all shards have ended.
     pub async fn recv(&mut self) -> Option<ShardEvent> {
         self.0.recv().await
     }
 
-    /// まだ受け取っていないイベントの数 (すべてのシャードの合計)。
+    /// Returns the number of events not yet received (the total over all shards).
     #[must_use]
     pub fn pending(&self) -> usize {
         self.0.pending()
@@ -162,21 +162,21 @@ mod tests {
         assert!(!tx.send(GatewayEvent::Resumed));
     }
 
-    /// 送る側が「チャネルに入れた」直後で止まり、受け取る側が先に読んでも、
-    /// 数が 0 を下回らない (以前はここで usize が回り込み、debug ビルドでは panic した)。
+    /// Even if the sender stops right after "pushing into the channel" and the receiver reads first,
+    /// the count does not go below 0 (previously the usize wrapped around here and panicked in debug builds).
     #[tokio::test]
     async fn backlog_does_not_underflow_when_receiver_wins_the_race() {
         let (tx, mut rx) = channel();
-        // Sender::send の途中 (数える前) を再現する
+        // Reproduces the middle of Sender::send (before counting)
         tx.tx.send(GatewayEvent::Resumed).unwrap();
         rx.recv().await.unwrap();
         assert_eq!(rx.pending(), 0);
-        // そのあとも普通に数えられる
+        // Counting still works normally afterwards
         assert!(tx.send(GatewayEvent::Resumed));
         assert_eq!(rx.pending(), 1);
     }
 
-    /// シャードの送り手は番号を付けて、同じ受け口に送る。
+    /// A shard sender tags events with its number and sends to the same receiver.
     #[tokio::test]
     async fn shard_senders_tag_events() {
         let (tx, rx) = channel();

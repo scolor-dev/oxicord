@@ -1,4 +1,4 @@
-//! Gateway の接続設定 ([`GatewayConfig`]) と、中で使う待ち時間。
+//! Gateway connection settings ([`GatewayConfig`]) and the timeouts used internally.
 
 use std::fmt;
 use std::time::Duration;
@@ -9,10 +9,10 @@ use crate::codec::Encoding;
 use crate::compression::Compression;
 use crate::shard::{IdentifyLimiter, ShardId};
 
-/// 最初に接続する URL。`GET /gateway/bot` の結果を使うのが正式だが、これで繋がる。
+/// The URL to connect to first. Using the result of `GET /gateway/bot` is the proper way, but this connects.
 pub const DEFAULT_URL: &str = "wss://gateway.discord.gg";
 
-/// Gateway の接続設定。
+/// Gateway connection settings.
 #[derive(Clone)]
 pub struct GatewayConfig {
     pub(crate) token: Token,
@@ -27,10 +27,10 @@ pub struct GatewayConfig {
 }
 
 impl GatewayConfig {
-    /// トークンと Intents から作る。ほかの項目は既定の値 (既定の URL、プレゼンスなし、
-    /// 圧縮しない、JSON、シャーディングしない)。
+    /// Creates settings from a token and Intents. Other fields take their defaults (the default URL, no presence,
+    /// no compression, JSON, no sharding).
     ///
-    /// トークンは `Bot ` が付いていてもいなくてもよい。
+    /// The token may or may not have the `Bot ` prefix.
     #[must_use]
     pub fn new(token: impl Into<Token>, intents: Intents) -> Self {
         Self {
@@ -46,66 +46,66 @@ impl GatewayConfig {
         }
     }
 
-    /// 最初に接続する URL (`GET /gateway/bot` の `url`)。クエリは付けない。
+    /// Sets the URL to connect to first (`url` from `GET /gateway/bot`). Do not include a query.
     #[must_use]
     pub fn url(mut self, url: impl Into<String>) -> Self {
         self.url = url.into();
         self
     }
 
-    /// 接続したときのプレゼンス (ステータスやアクティビティ)。
+    /// Sets the presence on connect (status and activities).
     #[must_use]
     pub fn presence(mut self, presence: UpdatePresence) -> Self {
         self.presence = Some(presence);
         self
     }
 
-    /// 通信の圧縮 (transport compression)。既定は圧縮しない ([`Compression::None`])。
+    /// Sets the transport compression. The default is no compression ([`Compression::None`]).
     #[must_use]
     pub fn compression(mut self, compression: Compression) -> Self {
         self.compression = compression;
         self
     }
 
-    /// ペイロードの形 (`encoding`)。既定は JSON ([`Encoding::Json`])。
+    /// Sets the payload format (`encoding`). The default is JSON ([`Encoding::Json`]).
     ///
-    /// 通信の圧縮 ([`compression`](Self::compression)) とも、シャードとも一緒に使える。
-    /// ペイロードの圧縮 (Identify の `compress`) には対応しない。
+    /// Works with both transport compression ([`compression`](Self::compression)) and shards.
+    /// Payload compression (`compress` in Identify) is not supported.
     #[must_use]
     pub fn encoding(mut self, encoding: Encoding) -> Self {
         self.encoding = encoding;
         self
     }
 
-    /// この接続のシャード (Identify の `shard`)。既定はシャーディングしない (`[0, 1]` と同じ)。
+    /// Sets this connection's shard (`shard` in Identify). The default is no sharding (equivalent to `[0, 1]`).
     ///
-    /// 数が 1 のとき (`[0, 1]`) は、付けないのと同じなので Identify に入れない。
-    /// 複数のシャードをまとめて動かすなら [`ShardGroup`](crate::ShardGroup) を使う。
+    /// With a count of 1 (`[0, 1]`), it is the same as omitting it, so it is not included in Identify.
+    /// To run multiple shards together, use [`ShardGroup`](crate::ShardGroup).
     #[must_use]
     pub fn shard(mut self, shard: ShardId) -> Self {
         self.shard = Some(shard);
         self
     }
 
-    /// Identify の間隔を調整するもの。同じ bot の接続どうしで同じものを共有する。
+    /// Sets the limiter that paces Identify. Connections of the same bot share the same one.
     ///
-    /// 既定では接続ごとに 1 つ作る (`max_concurrency` 1、5 秒に 1 回)。
-    /// [`ShardGroup`](crate::ShardGroup) は、渡されなければすべてのシャードで共有するものを作る。
+    /// By default, one is created per connection (`max_concurrency` 1, once per 5 seconds).
+    /// If none is given, [`ShardGroup`](crate::ShardGroup) creates one shared by all shards.
     #[must_use]
     pub fn identify_limiter(mut self, limiter: IdentifyLimiter) -> Self {
         self.identify_limiter = Some(limiter);
         self
     }
 
-    /// Identify で送る Intents ([`new`](Self::new) で渡したもの)。
+    /// Returns the Intents sent in Identify (the ones passed to [`new`](Self::new)).
     #[must_use]
     pub fn intents(&self) -> Intents {
         self.intents
     }
 }
 
-// 中の待ち時間 (`timings`。テストで縮めるためのもの) は見せないので手書きする。
-// トークンは `Token` の Debug が伏せる
+// The internal timeouts (`timings`, for shortening in tests) are not shown, so this is written by hand.
+// The token is redacted by `Token`'s Debug
 impl fmt::Debug for GatewayConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("GatewayConfig")
@@ -121,26 +121,26 @@ impl fmt::Debug for GatewayConfig {
     }
 }
 
-/// 待ち時間の設定。テストで縮めるためにまとめてある。
+/// Timeout settings. Grouped so tests can shorten them.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Timings {
-    /// TCP / TLS / WebSocket のハンドシェイクを待つ時間。
+    /// How long to wait for the TCP / TLS / WebSocket handshake.
     pub connect_timeout: Duration,
-    /// 1 回の送信を待つ時間。相手が受け取らず詰まった接続を見切るため。
+    /// How long to wait for a single send, to give up on a connection where the peer stopped receiving.
     pub send_timeout: Duration,
-    /// 接続してから Hello を待つ時間。
+    /// How long to wait for Hello after connecting.
     pub hello_timeout: Duration,
-    /// Identify どうしの最小間隔 (Discord の上限は、同じ鍵のシャードで 5 秒に 1 回)。
-    /// [`IdentifyLimiter`] を渡されたときは、そちらの間隔を使う。
+    /// The minimum interval between Identifies (Discord's limit is once per 5 seconds for shards with the same key).
+    /// When an [`IdentifyLimiter`] is given, its interval is used instead.
     pub identify_interval: Duration,
-    /// op 9 (Invalid Session) のあと待つ時間の範囲 (Discord の推奨は 1〜5 秒)。
+    /// The range of the delay after op 9 (Invalid Session) (Discord recommends 1 to 5 seconds).
     pub invalid_session_delay: (Duration, Duration),
-    /// 再接続の待ち時間の単位 (1, 2, 4, ... 倍)。
+    /// The unit of the reconnection delay (multiplied by 1, 2, 4, ...).
     pub backoff_unit: Duration,
-    /// 再接続の待ち時間の上限。
+    /// The maximum reconnection delay.
     pub backoff_max: Duration,
-    /// Ready / Resumed からこれだけ続いた接続が切れたときだけ、再接続の待ち時間を戻す。
-    /// 繋がってすぐ切られるのを繰り返すときに、待たずに繋ぎ続けないため。
+    /// The reconnection delay is reset only when a connection that lasted this long after Ready / Resumed drops.
+    /// This avoids reconnecting without waiting when connections keep getting closed right after connecting.
     pub stable_after: Duration,
 }
 

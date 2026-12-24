@@ -1,18 +1,18 @@
-//! 本物のトークンで Gateway だけに繋いで確かめる。
+//! Connects only to the Gateway with a real token to check it.
 //!
 //!     DISCORD_TOKEN=... cargo run -p oxicord-gateway --example gateway
 //!
-//! 既定の接続先 (`DEFAULT_URL`) に繋ぎ、Ready と最初のいくつかのイベントを表示し、
-//! ハートビートの往復時間を測ってから閉じる。
-//! REST で接続先を聞いてから起動する本来の段取りは、oxicord crate の example で確かめる。
+//! Connects to the default URL (`DEFAULT_URL`), prints Ready and the first few events,
+//! measures the heartbeat round-trip time, and then closes.
+//! The proper sequence of asking REST for the URL before starting is checked by the oxicord crate's example.
 //!
-//! 環境変数:
-//! - `DISCORD_TOKEN` (必須): bot のトークン。
-//! - `GATEWAY_COMPRESS` (任意。既定は圧縮しない): 通信の圧縮。`zlib-stream` か `zstd-stream`。
-//! - `GATEWAY_ENCODING` (任意。既定は `json`): ペイロードの形。`json` か `etf`。
-//! - `RUST_LOG` (任意。既定は `info`): ログの細かさ。
+//! Environment variables:
+//! - `DISCORD_TOKEN` (required): the bot token.
+//! - `GATEWAY_COMPRESS` (optional; no compression by default): transport compression, `zlib-stream` or `zstd-stream`.
+//! - `GATEWAY_ENCODING` (optional; `json` by default): the payload format, `json` or `etf`.
+//! - `RUST_LOG` (optional; `info` by default): the log verbosity.
 //!
-//! 圧縮と ETF は一緒に使える。
+//! Compression and ETF can be used together.
 //!
 //!     DISCORD_TOKEN=... GATEWAY_ENCODING=etf GATEWAY_COMPRESS=zstd-stream \
 //!         cargo run -p oxicord-gateway --example gateway
@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use oxicord_gateway::{Compression, Encoding, Gateway, GatewayConfig, GatewayEvent, Intents};
 
-/// `GATEWAY_COMPRESS` を読む。なければ圧縮しない。
+/// Reads `GATEWAY_COMPRESS`. If unset, no compression.
 fn compression_from_env() -> Result<Compression, Box<dyn std::error::Error>> {
     Ok(match std::env::var("GATEWAY_COMPRESS").as_deref() {
         Err(_) | Ok("") => Compression::None,
@@ -31,7 +31,7 @@ fn compression_from_env() -> Result<Compression, Box<dyn std::error::Error>> {
     })
 }
 
-/// `GATEWAY_ENCODING` を読む。なければ JSON。
+/// Reads `GATEWAY_ENCODING`. If unset, JSON.
 fn encoding_from_env() -> Result<Encoding, Box<dyn std::error::Error>> {
     Ok(match std::env::var("GATEWAY_ENCODING").as_deref() {
         Err(_) | Ok("" | "json") => Encoding::Json,
@@ -40,7 +40,7 @@ fn encoding_from_env() -> Result<Encoding, Box<dyn std::error::Error>> {
     })
 }
 
-/// `RUST_LOG` を読む。なければ `default`。値がおかしければ、その名前を出して止める。
+/// Reads `RUST_LOG`. If unset, uses `default`. If the value is invalid, stops with its name.
 fn log_filter(default: &str) -> Result<tracing_subscriber::EnvFilter, Box<dyn std::error::Error>> {
     match std::env::var("RUST_LOG").as_deref() {
         Err(_) | Ok("") => Ok(default.into()),
@@ -80,7 +80,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ready.guilds.len()
                 ),
                 GatewayEvent::Dispatch(d) => {
-                    // ETF でも JSON に直してあり、型にできる
+                    // Even ETF is converted to JSON, so it can be turned into a type
                     let typed = match d.event() {
                         Ok(_) => "typed",
                         Err(_) => "undecodable",
@@ -96,7 +96,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     };
-    // 最初のハートビートが返るまで (最長でハートビート間隔の 1 回分) 待つ
+    // Wait until the first heartbeat returns (at most one heartbeat interval)
     let _ = tokio::time::timeout(Duration::from_secs(50), async {
         tokio::select! {
             () = watch => {}

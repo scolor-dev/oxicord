@@ -1,20 +1,20 @@
-//! Gateway の送信制限 (コマンドを送る回数の調整)。
+//! The Gateway send limit (pacing how many commands are sent).
 
 use std::collections::VecDeque;
 use std::time::Duration;
 
 use tokio::time::Instant;
 
-/// 送信制限を数える時間の幅。
+/// The time window over which the send limit is counted.
 const WINDOW: Duration = Duration::from_secs(60);
 
-/// [`WINDOW`] の間にコマンドを送ってよい回数。Discord の上限 (120 回) のうち、
-/// ハートビート (最短 41 秒ごとでも 2 回) と Identify / Resume の分を残す。
+/// How many commands may be sent within [`WINDOW`]. Of Discord's limit (120), this leaves room for
+/// heartbeats (2 even at the shortest interval of 41 seconds) and Identify / Resume.
 const COMMAND_LIMIT: usize = 115;
 
-/// Gateway の送信制限 (60 秒あたり 120 回、超えると 4008 で切られる)。
+/// The Gateway send limit (120 per 60 seconds; exceeding it gets the connection closed with 4008).
 ///
-/// ハートビートは必ず送れるように、コマンドにはそれより少ない上限をかける。
+/// Commands get a lower limit so that heartbeats can always be sent.
 #[derive(Debug)]
 pub(crate) struct RateLimiter {
     window: Duration,
@@ -46,26 +46,26 @@ impl RateLimiter {
         }
     }
 
-    /// 送信したことを記録する。ハートビートも Identify もここを通す。
+    /// Records a send. Heartbeats and Identify go through here too.
     pub fn record(&mut self) {
         self.prune();
         self.sent.push_back(Instant::now());
     }
 
-    /// コマンドを今送れるか。
+    /// Returns whether a command can be sent now.
     pub fn has_command_capacity(&mut self) -> bool {
         self.prune();
         self.sent.len() < self.command_limit
     }
 
-    /// 次に枠が空く時刻。
+    /// Returns the time when the next slot frees up.
     pub fn next_free(&self) -> Instant {
         self.sent
             .front()
             .map_or_else(Instant::now, |&t| t + self.window)
     }
 
-    /// 接続し直したら数え直す (制限は接続ごと)。
+    /// Starts counting over after reconnecting (the limit is per connection).
     pub fn reset(&mut self) {
         self.sent.clear();
     }

@@ -16,23 +16,23 @@ all-features = true
 [lints]
 workspace = true
 
-# Gateway の通信の圧縮 (transport compression) と ETF を使えるようにする。既定ですべて入る。
-# 使わないなら default-features = false で外せる (圧縮はそのぶんの依存が入らない)
+# Enables Gateway transport compression and ETF. All are on by default.
+# If unused, disable them with default-features = false (compression then pulls in no dependencies for it)
 [features]
 default = ["zlib-stream", "zstd-stream", "etf"]
 zlib-stream = ["dep:flate2"]
 zstd-stream = ["dep:zstd"]
-# encoding=etf。読み書きはこの crate で書いているので、依存は増えない
+# encoding=etf. Reading and writing are written in this crate, so no dependencies are added
 etf = []
-# テスト用の偽の Gateway (oxicord crate のテストでも使う)
+# A fake Gateway for tests (also used by the tests of the oxicord crate)
 testing = []
 
 [dependencies]
 oxicord-model.workspace = true
 flate2 = { workspace = true, optional = true }
 futures-util.workspace = true
-# tokio-tungstenite の TLS が使う暗号の実装を、この crate 自身で選ぶ
-# (選ばないと、ほかの crate が選んでいない限り接続時に panic する)
+# This crate itself selects the crypto implementation used by tokio-tungstenite's TLS
+# (without a selection, connecting panics unless another crate selects one)
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -43,14 +43,14 @@ tracing.workspace = true
 zstd = { workspace = true, optional = true }
 
 [dev-dependencies]
-# テストで Discord の役をして、送るデータを圧縮する
+# Plays Discord's role in tests and compresses the data it sends
 flate2.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util"] }
-# example でログを出す
+# Prints logs in the example
 tracing-subscriber.workspace = true
 zstd.workspace = true
 
 [[example]]
 name = "gateway"
-# GATEWAY_COMPRESS でどちらの圧縮も、GATEWAY_ENCODING で ETF も選べるようにしているため
+# Because GATEWAY_COMPRESS selects either compression and GATEWAY_ENCODING selects ETF
 required-features = ["zlib-stream", "zstd-stream", "etf"]
