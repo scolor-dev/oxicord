@@ -2,7 +2,7 @@
 //!
 //! 項目は公式ドキュメント (developers/topics/voice-connections.mdx と
 //! developers/topics/opcodes-and-status-codes.mdx) と、DAVE (E2EE) のバイナリのメッセージは whitepaper
-//! (rikka/spec/dave-protocol/protocol.md) から。
+//! (spec/dave-protocol/protocol.md) から。
 //!
 //! - `opcode`: op コード・close code・暗号化モード・Speaking のフラグ・バージョン。
 //! - `payload`: JSON の中身 (`d`)。送るもの ([`VoiceCommand`]) と受け取るもの。

@@ -14,7 +14,7 @@ use oxicord_rest::endpoints::{
 
 use common::{Server, reply, rest, send};
 
-const MESSAGE: &str = r#"{"id":"2","channel_id":"1","author":{"id":"3","username":"rikka","discriminator":"0","global_name":null,"avatar":null},"content":"hi","timestamp":"2026-12-14T04:26:46.451000+00:00","edited_timestamp":null,"type":0}"#;
+const MESSAGE: &str = r#"{"id":"2","channel_id":"1","author":{"id":"3","username":"oxicord","discriminator":"0","global_name":null,"avatar":null},"content":"hi","timestamp":"2026-12-14T04:26:46.451000+00:00","edited_timestamp":null,"type":0}"#;
 
 #[tokio::test]
 async fn sends_a_message_with_a_file_as_multipart() {
@@ -117,7 +117,7 @@ async fn url_encodes_reaction_emojis() {
         &DeleteUserMessageReaction::new(
             ChannelId::new(1),
             MessageId::new(2),
-            ReactionEmoji::custom("rikka", EmojiId::new(123)),
+            ReactionEmoji::custom("oxicord", EmojiId::new(123)),
             UserId::new(4),
         ),
     )
@@ -131,7 +131,7 @@ async fn url_encodes_reaction_emojis() {
         heads[0]
     );
     assert!(
-        heads[1].starts_with("delete /channels/1/messages/2/reactions/rikka%3a123/4 http/1.1"),
+        heads[1].starts_with("delete /channels/1/messages/2/reactions/oxicord%3a123/4 http/1.1"),
         "{}",
         heads[1]
     );
@@ -140,8 +140,8 @@ async fn url_encodes_reaction_emojis() {
 #[test]
 fn reads_reaction_emojis_from_text_and_partial_emojis() {
     assert_eq!(
-        ReactionEmoji::from("rikka:123"),
-        ReactionEmoji::custom("rikka", EmojiId::new(123))
+        ReactionEmoji::from("oxicord:123"),
+        ReactionEmoji::custom("oxicord", EmojiId::new(123))
     );
     assert_eq!(
         ReactionEmoji::from("👍"),
@@ -211,7 +211,7 @@ async fn reads_search_results_and_index_not_ready() {
         reply("202 Accepted", r#"{"message":"Index not yet available. Try again later","code":110000,"documents_indexed":0,"retry_after":2}"#),
     ]).await;
     let rest = rest(&server.base);
-    let search = ThreadSearch::new(ChannelId::new(1)).name("rikka");
+    let search = ThreadSearch::new(ChannelId::new(1)).name("oxicord");
     let done = send(&rest, &search).await;
     assert!(
         matches!(&done, SearchResult::Done(list) if list.total_results == Some(0)),
@@ -225,7 +225,7 @@ async fn reads_search_results_and_index_not_ready() {
 
     let heads = server.requests().await;
     assert!(
-        heads[0].starts_with("get /channels/1/threads/search?name=rikka http/1.1"),
+        heads[0].starts_with("get /channels/1/threads/search?name=oxicord http/1.1"),
         "{}",
         heads[0]
     );

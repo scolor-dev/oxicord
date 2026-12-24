@@ -168,19 +168,19 @@ async fn finds_and_deletes_identities() {
 async fn sets_the_nick_with_the_deprecated_endpoint() {
     use crate::endpoints::UpdateMyGuildMemberNick;
 
-    let server = Server::start(vec![reply("200 OK", r#"{"nick": "rikka"}"#)]).await;
+    let server = Server::start(vec![reply("200 OK", r#"{"nick": "oxicord"}"#)]).await;
     let request = UpdateMyGuildMemberNick::new(
         GuildId::new(5),
         EditCurrentUserNick {
-            nick: Nullable::Value("rikka".into()),
+            nick: Nullable::Value("oxicord".into()),
         },
     )
     .reason("rename");
     let nick = send(&rest(&server.base), &request).await.unwrap();
-    assert_eq!(nick.nick, Nullable::Value("rikka".into()));
+    assert_eq!(nick.nick, Nullable::Value("oxicord".into()));
 
     let (head, body) = server.requests_with_bodies().await.remove(0);
     bot_head(&head, "patch /guilds/5/members/@me/nick http/1.1");
     assert!(head.contains("x-audit-log-reason: rename\r\n"), "{head}");
-    assert_eq!(body, br#"{"nick":"rikka"}"#);
+    assert_eq!(body, br#"{"nick":"oxicord"}"#);
 }

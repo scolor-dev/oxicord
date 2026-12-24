@@ -74,7 +74,7 @@ fn tables(r: &mut DocsRegistry) {
 fn user() -> Value {
     json!({
         "id": "111178765189277770",
-        "username": "rikka",
+        "username": "oxicord",
         "discriminator": "0",
         "global_name": null,
         "avatar": null

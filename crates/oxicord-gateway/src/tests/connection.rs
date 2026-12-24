@@ -33,7 +33,7 @@ async fn identifies_dispatches_and_sends_commands() {
     let GatewayEvent::Ready(ready) = next(&mut events).await else {
         panic!("expected Ready")
     };
-    assert_eq!(ready.user.username, "rikka");
+    assert_eq!(ready.user.username, "oxicord");
     assert_eq!(ready.application.id, oxicord_model::ApplicationId::new(3));
 
     let op4 = conn.recv_op(VOICE_STATE_UPDATE).await;

@@ -1,4 +1,4 @@
-//! 公式ドキュメント (rikka/spec/discord-docs/*.mdx) の表を読み、サンプルの JSON を作る。
+//! 公式ドキュメント (spec/discord-docs/*.mdx) の表を読み、サンプルの JSON を作る。
 //!
 //! 公式の仕様 (`OpenAPI`) にない Gateway の型 (と Webhook Events の型) を確かめるために使う。
 //!
@@ -78,7 +78,7 @@ fn sectioned(file: &str, section: Option<&str>, name: &str) -> String {
     }
 }
 
-/// ファイル `file` (rikka/spec か rikka/spec/discord-docs からのパス) の表・例の名前。
+/// ファイル `file` (spec か spec/discord-docs からのパス) の表・例の名前。
 fn qualified(file: &str, name: &str) -> String {
     PREFIXES
         .iter()
@@ -86,7 +86,7 @@ fn qualified(file: &str, name: &str) -> String {
         .map_or_else(|| name.to_owned(), |(_, prefix)| format!("{prefix}{name}"))
 }
 
-/// `json` のコードブロック (例) をすべて集めるファイル (rikka/spec からのパス)。
+/// `json` のコードブロック (例) をすべて集めるファイル (spec からのパス)。
 /// 例ごとに、受け持ち済み・除外・未着手のどれかに入れる。
 ///
 /// DAVE の whitepaper は、例だけを読む (表は読まない)。
@@ -102,7 +102,7 @@ pub const EXAMPLE_FILES: &[&str] = &[
 /// `json` のコードブロック (例)。名前は直前の見出し。
 #[derive(Debug)]
 pub struct Example {
-    /// どのファイルの例か (rikka/spec からのパス)。
+    /// どのファイルの例か (spec からのパス)。
     pub file: &'static str,
     pub text: String,
 }

@@ -431,14 +431,14 @@ mod tests {
     #[test]
     fn keeps_partial_fields_of_presence_user() {
         let p: Presence = serde_json::from_str(
-            r#"{"user":{"id":"1","username":"rikka"},"status":"idle","activities":[],
+            r#"{"user":{"id":"1","username":"oxicord"},"status":"idle","activities":[],
                 "client_status":{"desktop":"idle"}}"#,
         )
         .unwrap();
         assert_eq!(p.user.id, UserId::new(1));
         assert_eq!(p.status, Some(Status::Idle));
         assert_eq!(p.client_status.desktop, Some(Status::Idle));
-        assert_eq!(p.user.to_user().unwrap().username, "rikka");
+        assert_eq!(p.user.to_user().unwrap().username, "oxicord");
 
         let only_id: Presence = serde_json::from_str(r#"{"user":{"id":"1"}}"#).unwrap();
         assert!(only_id.user.to_user().is_none());

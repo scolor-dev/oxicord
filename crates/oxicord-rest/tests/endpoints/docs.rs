@@ -1,4 +1,4 @@
-//! 公式ドキュメント (rikka/spec/discord-docs/*.mdx) の、エンドポイントの節を読む。
+//! 公式ドキュメント (spec/discord-docs/*.mdx) の、エンドポイントの節を読む。
 //!
 //! 仕様 (`OpenAPI`) は `X-Audit-Log-Reason` に対応するかを書いていないので、
 //! ドキュメントの「This endpoint supports the `X-Audit-Log-Reason` header.」で決める。

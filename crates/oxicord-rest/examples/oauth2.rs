@@ -94,7 +94,7 @@ async fn main() -> Result<()> {
 
 fn print_authorization_url() -> Result<()> {
     let url = AuthorizationUrl::code(client_id()?, [OAuth2Scope::Identify], env("REDIRECT_URI")?)
-        .state("rikka-example")
+        .state("oxicord-example")
         .prompt(Prompt::Consent);
     println!("open this URL and authorize, then run again with CODE=<code in the redirect>:");
     println!("{url}");

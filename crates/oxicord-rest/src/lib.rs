@@ -33,7 +33,7 @@
 //!
 //! // 本文は oxicord-model の型。監査ログの理由も足せる
 //! let body = EditMember {
-//!     nick: Nullable::Value("rikka".into()),
+//!     nick: Nullable::Value("oxicord".into()),
 //!     ..Default::default()
 //! };
 //! let member = rest

@@ -1,7 +1,7 @@
 //! oxicord-rest のエンドポイントが、Discord の公式仕様のエンドポイントを取りこぼしていないかを
 //! 確かめる。
 //!
-//! 仕様 (rikka/spec/discord-openapi.json) のすべての操作 (`operationId`) は、次のどれかに
+//! 仕様 (spec/discord-openapi.json) のすべての操作 (`operationId`) は、次のどれかに
 //! 入っていなければならない。
 //!
 //! - 受け持ち済み: `domains/*.rs` で、エンドポイントの構造体を作る関数を登録する。
@@ -14,7 +14,7 @@
 //!   - (d) 応答の型が、成功したときのすべての応答の例 (選択肢ごと) を読み落としなく読める。
 //!     本文のない応答 (204) も読める。JSON でない応答は [`oxicord_rest::RawResponse`]。
 //!   - (e) 認証が仕様の `security` と合う。
-//!   - (f) 公式ドキュメント (rikka/spec/discord-docs/*.mdx) が `X-Audit-Log-Reason` に対応すると
+//!   - (f) 公式ドキュメント (spec/discord-docs/*.mdx) が `X-Audit-Log-Reason` に対応すると
 //!     書いているものは理由を送れ、書いていないものは送らない。
 //! - 除外: `domains/*.rs` の `exclude` に理由を書く。
 //! - 未着手: `pending/*.txt` に書く (作業中だけ。最終的には空にする)。

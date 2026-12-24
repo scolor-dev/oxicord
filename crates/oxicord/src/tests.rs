@@ -93,7 +93,7 @@ async fn starts_gateway_at_the_url_from_rest() {
     assert_eq!(identify["d"]["intents"], 1 | (1 << 7));
 
     let event = timeout(WAIT, events.recv()).await.unwrap().unwrap();
-    assert!(matches!(event, Event::Ready(r) if r.user.username == "rikka"));
+    assert!(matches!(event, Event::Ready(r) if r.user.username == "oxicord"));
 
     // Dispatch は型にして渡す
     let typing = json!({"channel_id":"7","user_id":"5","timestamp":1_700_000_000});
@@ -201,7 +201,7 @@ async fn passes_etf_encoding_and_types_etf_dispatches() {
         "READY",
         1,
         json!({
-            "v":10,"user":{"id":SNOWFLAKE.to_string(),"username":"rikka","bot":true},"guilds":[],
+            "v":10,"user":{"id":SNOWFLAKE.to_string(),"username":"oxicord","bot":true},"guilds":[],
             "session_id":"s","resume_gateway_url":gw.url,"application":{"id":"3"}
         }),
     )
@@ -530,7 +530,7 @@ async fn ready_sharded_bot(
             "READY",
             1,
             json!({
-                "v":10,"user":{"id":"1","username":"rikka","bot":true},"guilds":[],
+                "v":10,"user":{"id":"1","username":"oxicord","bot":true},"guilds":[],
                 "session_id":format!("s{i}"),"resume_gateway_url":gw.url,"application":{"id":"3"}
             }),
         )

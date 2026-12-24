@@ -191,7 +191,7 @@ fn decodes_ready() {
         "READY",
         json!({
             "v": 10,
-            "user": {"id": "1", "username": "rikka", "discriminator": "0", "global_name": null,
+            "user": {"id": "1", "username": "oxicord", "discriminator": "0", "global_name": null,
                      "avatar": null, "bot": true, "verified": true, "email": null,
                      "mfa_enabled": false, "flags": 0},
             "guilds": [{"id": "2", "unavailable": true}],
@@ -227,7 +227,7 @@ fn decodes_guild_create_with_extra_fields() {
         "GUILD_CREATE",
         serde_json::from_str(
             r#"{
-            "id": "1", "name": "rikka", "icon": null, "splash": null, "discovery_splash": null,
+            "id": "1", "name": "oxicord", "icon": null, "splash": null, "discovery_splash": null,
             "owner_id": "2", "afk_channel_id": null, "afk_timeout": 300,
             "verification_level": 1, "default_message_notifications": 1,
             "explicit_content_filter": 2, "roles": [], "emojis": [], "features": [],

@@ -1,8 +1,8 @@
 //! エンドポイントの定義。1 エンドポイント = 1 構造体。
 //!
-//! Discord の公式仕様 (rikka/spec/discord-openapi.json) のすべての操作を、ここに置くか、
+//! Discord の公式仕様 (spec/discord-openapi.json) のすべての操作を、ここに置くか、
 //! 置かない理由を書くか、未着手として書く (`tests/endpoints` が確かめる)。
-//! 仕様になく公式ドキュメント (rikka/spec/discord-docs/*.mdx) にだけあるエンドポイント
+//! 仕様になく公式ドキュメント (spec/discord-docs/*.mdx) にだけあるエンドポイント
 //! (`OAuth2` のトークンの URL など) も、同じように置くか未着手として書く。
 //!
 //! 仕様と公式ドキュメントが食い違うときは、公式ドキュメントに従う。そのときは、何が

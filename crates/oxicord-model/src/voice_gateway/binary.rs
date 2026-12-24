@@ -1,7 +1,7 @@
 //! Voice Gateway のバイナリのメッセージ (DAVE の op 25-30)。
 //!
 //! 形は公式ドキュメント (developers/topics/voice-connections.mdx の Binary Websocket Messages) と、
-//! DAVE の whitepaper (rikka/spec/dave-protocol/protocol.md の Voice Gateway Opcodes) から。
+//! DAVE の whitepaper (spec/dave-protocol/protocol.md の Voice Gateway Opcodes) から。
 //!
 //! ```text
 //! サーバー → クライアント: [シーケンス番号 (u16, ビッグエンディアン)] [op コード (u8)] [中身]

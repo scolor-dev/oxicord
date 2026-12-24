@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use serde_json::{Map, Value, json};
 
-/// 仕様 (rikka/spec/discord-openapi.json)。
+/// 仕様 (spec/discord-openapi.json)。
 pub static SPEC: LazyLock<Value> = LazyLock::new(|| {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),

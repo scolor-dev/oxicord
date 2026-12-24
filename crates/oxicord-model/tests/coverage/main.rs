@@ -1,6 +1,6 @@
 //! oxicord-model の型が、Discord の公式仕様の型を取りこぼしていないかを確かめる。
 //!
-//! 仕様 (rikka/spec/discord-openapi.json) のすべての型は、次のどれかに入っていなければならない。
+//! 仕様 (spec/discord-openapi.json) のすべての型は、次のどれかに入っていなければならない。
 //!
 //! - 受け持ち済み: `domains/*.rs` で Rust の型に対応づける。全項目を入れた JSON を読み、
 //!   読み落とし・書き落とし・知らない列挙の値がないことを確かめる。
@@ -9,7 +9,7 @@
 //!
 //! どれにも入っていない型があると、このテストは失敗する (仕様が更新されたときも同じ)。
 //!
-//! 仕様にない Gateway の型は、公式ドキュメント (rikka/spec/discord-docs/*.mdx) の表と
+//! 仕様にない Gateway の型は、公式ドキュメント (spec/discord-docs/*.mdx) の表と
 //! イベントで同じことをする (`docs.rs`, `docs_registry.rs`, `domains/gateway.rs`,
 //! `pending/docs/*.txt`)。表はすべて、イベントは `Send Events` / `Receive Events` の表に
 //! あるものすべてを、受け持ち済み・除外・未着手のどれかに入れる。項目の表は、全項目を
@@ -17,7 +17,7 @@
 //! 省いたものも読めることを確かめる。
 //!
 //! Voice Gateway には `Send Events` / `Receive Events` の表がないので、voice-connections.mdx と
-//! DAVE の whitepaper (rikka/spec/dave-protocol/protocol.md) の `json` の例をすべて、
+//! DAVE の whitepaper (spec/dave-protocol/protocol.md) の `json` の例をすべて、
 //! 同じように受け持ち済み・除外・未着手 (`example: 見出し`) のどれかに入れる。
 //!
 //! Webhook Events (webhook-events.mdx) も同じで、表をすべてと `json` の例をすべて入れる

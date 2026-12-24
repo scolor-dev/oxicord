@@ -194,32 +194,33 @@ mod tests {
 
     #[test]
     fn decodes_without_global_name() {
-        let user: User = serde_json::from_str(r#"{"id":"1","username":"rikka"}"#).unwrap();
+        let user: User = serde_json::from_str(r#"{"id":"1","username":"oxicord"}"#).unwrap();
         assert_eq!(user.global_name, None);
         assert!(!user.bot);
-        assert_eq!(user.display_name(), "rikka");
+        assert_eq!(user.display_name(), "oxicord");
     }
 
     #[test]
     fn decodes_null_global_name() {
-        let user: User =
-            serde_json::from_str(r#"{"id":"1","username":"rikka","global_name":null,"bot":true}"#)
-                .unwrap();
+        let user: User = serde_json::from_str(
+            r#"{"id":"1","username":"oxicord","global_name":null,"bot":true}"#,
+        )
+        .unwrap();
         assert_eq!(user.global_name, None);
         assert!(user.bot);
-        assert_eq!(user.display_name(), "rikka");
+        assert_eq!(user.display_name(), "oxicord");
     }
 
     #[test]
     fn decodes_global_name() {
         let user: User = serde_json::from_str(
-            r#"{"id":"1","username":"rikka","global_name":"六花","bot":false}"#,
+            r#"{"id":"1","username":"oxicord","global_name":"Oxi","bot":false}"#,
         )
         .unwrap();
         assert_eq!(user.id, UserId::new(1));
-        assert_eq!(user.global_name.as_deref(), Some("六花"));
+        assert_eq!(user.global_name.as_deref(), Some("Oxi"));
         assert!(!user.bot);
-        assert_eq!(user.display_name(), "六花");
+        assert_eq!(user.display_name(), "Oxi");
     }
 
     #[test]

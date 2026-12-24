@@ -78,7 +78,7 @@ impl FakeGateway {
     pub fn ready(&self, seq: u64) -> Value {
         json!({"op":DISPATCH,"t":"READY","s":seq,"d":{
             "v":10,
-            "user":{"id":"1","username":"rikka","global_name":null,"bot":true},
+            "user":{"id":"1","username":"oxicord","global_name":null,"bot":true},
             "guilds":[{"id":"2","unavailable":true}],
             "session_id":"sess",
             "resume_gateway_url": self.url,

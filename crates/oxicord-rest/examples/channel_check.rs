@@ -106,7 +106,7 @@ async fn main() -> Result<()> {
         &rest,
         delay,
         "send",
-        &CreateMessage::new(channel, text("rikka: REST write check (deleted soon)")),
+        &CreateMessage::new(channel, text("oxicord: REST write check (deleted soon)")),
     )
     .await
     else {
@@ -119,7 +119,7 @@ async fn main() -> Result<()> {
     }
 
     let edit = EditMessage {
-        content: Nullable::Value("rikka: REST write check (edited)".into()),
+        content: Nullable::Value("oxicord: REST write check (edited)".into()),
         ..EditMessage::default()
     };
     if let Some(m) = step(
@@ -141,15 +141,15 @@ async fn main() -> Result<()> {
             message_id: Some(first.id),
             ..MessageReference::default()
         }),
-        ..text("rikka: reply check")
+        ..text("oxicord: reply check")
     };
     if let Some(m) = step(&rest, delay, "reply", &CreateMessage::new(channel, reply)).await {
         made.push(m.id);
     }
 
-    let file =
-        File::new("rikka-check.txt", "rikka file attachment check\n").content_type("text/plain");
-    let with_file = CreateMessage::new(channel, text("rikka: file check")).files(vec![file]);
+    let file = File::new("oxicord-check.txt", "oxicord file attachment check\n")
+        .content_type("text/plain");
+    let with_file = CreateMessage::new(channel, text("oxicord: file check")).files(vec![file]);
     if let Some(m) = step(&rest, delay, "send with a file", &with_file).await {
         println!(
             "    attachments: {:?}",
@@ -193,7 +193,7 @@ async fn main() -> Result<()> {
         &rest,
         delay,
         "pin",
-        &CreatePin::new(channel, first.id).reason("rikka check"),
+        &CreatePin::new(channel, first.id).reason("oxicord check"),
     )
     .await;
     if let Some(pins) = step(&rest, delay, "list pins", &ListPins::new(channel)).await {
@@ -206,7 +206,7 @@ async fn main() -> Result<()> {
     step(&rest, delay, "unpin", &DeletePin::new(channel, first.id)).await;
 
     let thread = CreateThread {
-        name: "rikka check".into(),
+        name: "oxicord check".into(),
         ..CreateThread::default()
     };
     if let Some(t) = step(
@@ -221,7 +221,7 @@ async fn main() -> Result<()> {
             &rest,
             delay,
             "send in thread",
-            &CreateMessage::new(t.id, text("rikka: in a thread")),
+            &CreateMessage::new(t.id, text("oxicord: in a thread")),
         )
         .await;
         step(&rest, delay, "delete thread", &DeleteChannel::new(t.id)).await;
@@ -256,7 +256,7 @@ async fn main() -> Result<()> {
             delay,
             "bulk delete",
             &BulkDeleteMessages::new(channel, BulkDeleteMessageIds { messages: rest_ids })
-                .reason("rikka check"),
+                .reason("oxicord check"),
         )
         .await;
     } else {
