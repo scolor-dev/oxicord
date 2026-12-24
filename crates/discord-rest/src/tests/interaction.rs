@@ -8,6 +8,7 @@ use discord_model::{
 use super::*;
 use crate::endpoints::{
     CreateInteractionResponse, ExecuteSlackCompatibleWebhook, ExecuteWebhook, GetWebhookByToken,
+    SetGuildApplicationCommandPermissions,
 };
 
 const INTERACTION_TOKEN: &str = "secret-interaction-token";
@@ -219,4 +220,38 @@ async fn reads_a_non_json_reply_from_the_slack_compatible_webhook() {
     );
     assert!(!head.contains("authorization:"), "{head}");
     assert_eq!(sent, br#"{"text":"hi"}"#);
+}
+
+/// コマンドの権限の書き換えは、公式ドキュメントのとおり bot のトークンではなく、
+/// ユーザーのアクセストークンを Bearer で送る。
+#[tokio::test]
+async fn sets_command_permissions_with_the_bearer_token() {
+    let server = Server::start(vec![reply(
+        "200 OK",
+        r#"{"id":"3","application_id":"1","guild_id":"2","permissions":[]}"#,
+    )])
+    .await;
+    let request = SetGuildApplicationCommandPermissions::new(
+        ApplicationId::new(1),
+        model::GuildId::new(2),
+        model::CommandId::new(3),
+        model::EditCommandPermissions {
+            permissions: Vec::new(),
+        },
+        "secret-user-token",
+    );
+    send(&rest(&server.base), &request).await.unwrap();
+
+    let requests = server.requests().await;
+    let head = &requests[0];
+    assert!(
+        head.starts_with("put /applications/1/guilds/2/commands/3/permissions http/1.1"),
+        "{head}"
+    );
+    assert!(
+        head.contains("authorization: bearer secret-user-token"),
+        "{head}"
+    );
+    assert!(!head.contains(BOT_TOKEN), "{head}");
+    assert!(!format!("{request:?}").contains("secret-user-token"));
 }

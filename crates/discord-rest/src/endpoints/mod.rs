@@ -5,6 +5,10 @@
 //! 仕様になく公式ドキュメント (rikka/spec/discord-docs/*.mdx) にだけあるエンドポイント
 //! (`OAuth2` のトークンの URL など) も、同じように置くか未着手として書く。
 //!
+//! 仕様と公式ドキュメントが食い違うときは、公式ドキュメントに従う。そのときは、何が
+//! 食い違っていてどちらに従ったかを構造体の doc に書き、`tests/endpoints` の確かめる側にも
+//! 例外として書く (`SetGuildApplicationCommandPermissions` の認証など)。
+//!
 //! # 構造体の書き方
 //! - 名前は仕様の `operationId` を Rust の書き方にしたもの (`get_guild` → `GetGuild`)。
 //!   仕様にないものは、同じ形で名前を付ける (`ListSkus`、`CreateOauth2Token`)。

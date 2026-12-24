@@ -625,11 +625,21 @@ fn check_response(op: &Op, kind: &ResponseKind, problems: &mut Vec<String>) {
     }
 }
 
+/// 仕様は bot のトークンでもよいと書いているが、公式ドキュメントは `OAuth2` の
+/// アクセストークン (Bearer) だけと書いている操作。食い違うときはドキュメントに従う
+/// (src/endpoints/mod.rs)。
+const BEARER_ONLY_PER_DOCS: &[&str] = &[
+    // application-commands.mdx の Permissions:
+    // "Authenticating with a bot token will result in an error."
+    "set_guild_application_command_permissions",
+];
+
 /// (e) 認証。
 fn check_auth<R: Request>(op: &Op, request: &R, problems: &mut Vec<String>) {
     let security = op.security();
     let optional = security.iter().any(Vec::is_empty);
-    let bot = security.iter().any(|s| s.contains(&"BotToken"));
+    let bot =
+        security.iter().any(|s| s.contains(&"BotToken")) && !BEARER_ONLY_PER_DOCS.contains(&op.id);
     let oauth = security.iter().any(|s| s.contains(&"OAuth2"));
     // URL の token で認証するものは、bot のトークンを送らない (グローバルの制限も受けない)
     let token_in_path =

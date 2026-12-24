@@ -6,7 +6,7 @@ use discord_model::{
 };
 
 use crate::route::route;
-use crate::{Body, Query, Request, Route};
+use crate::{Auth, BearerToken, Body, Query, Request, Route};
 
 /// `GET /applications/{application_id}/commands`: グローバルのコマンドの一覧。
 #[derive(Debug, Clone, Copy)]
@@ -493,13 +493,16 @@ impl Request for GetGuildApplicationCommandPermissions {
 /// サーバーでのコマンドの権限を書き換える。
 ///
 /// bot のトークンでは呼べない。権限のあるユーザーのアクセストークン
-/// (`applications.commands.permissions.update`) で [`crate::Bearer`] に包んで送る。
+/// (`applications.commands.permissions.update`) を `token` に渡す。仕様 (`OpenAPI`) は bot の
+/// トークンでもよいと書いているが、公式ドキュメント (application-commands.mdx の Permissions)
+/// は Bearer だけと書いているので、ドキュメントに従う。
 #[derive(Debug, Clone)]
 pub struct SetGuildApplicationCommandPermissions {
     pub application_id: ApplicationId,
     pub guild_id: GuildId,
     pub command_id: CommandId,
     pub body: EditCommandPermissions,
+    pub token: BearerToken,
 }
 
 impl SetGuildApplicationCommandPermissions {
@@ -509,12 +512,14 @@ impl SetGuildApplicationCommandPermissions {
         guild_id: GuildId,
         command_id: CommandId,
         body: EditCommandPermissions,
+        token: impl Into<BearerToken>,
     ) -> Self {
         Self {
             application_id,
             guild_id,
             command_id,
             body,
+            token: token.into(),
         }
     }
 }
@@ -533,5 +538,9 @@ impl Request for SetGuildApplicationCommandPermissions {
 
     fn body(&self) -> Result<Body, serde_json::Error> {
         Body::json(&self.body)
+    }
+
+    fn auth(&self) -> Auth<'_> {
+        Auth::Bearer(&self.token)
     }
 }

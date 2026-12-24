@@ -90,6 +90,7 @@ fn guild_commands(r: &mut Registry) {
             s.path("guild_id"),
             s.path("command_id"),
             s.body(),
+            "user-access-token",
         )
     });
 }
