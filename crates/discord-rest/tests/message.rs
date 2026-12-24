@@ -1,90 +1,26 @@
-//! 分野 message のエンドポイントを、手元に立てた偽の HTTP サーバーに送って確かめる。
+//! 分野: message (メッセージ・リアクション・検索)。偽の HTTP サーバーに送って確かめる。
 
-use std::time::Duration;
+mod common;
 
 use discord_model::{
-    BulkDeleteMessageIds, ChannelId, CreateMessage as CreateMessageBody, EmojiId, MessageId,
-    PartialEmoji, SearchResult, UserId,
+    self as model, BulkDeleteMessageIds, ChannelId, EmojiId, MessageId, PartialEmoji, SearchResult,
+    UserId,
 };
+use discord_rest::File;
 use discord_rest::endpoints::{
     AddMyMessageReaction, BulkDeleteMessages, CreateMessage, DeleteUserMessageReaction,
     ListMessages, ReactionEmoji, ThreadSearch,
 };
-use discord_rest::{File, Request, Rest};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
-use tokio::task::JoinHandle;
-use tokio::time::timeout;
 
-const WAIT: Duration = Duration::from_secs(5);
-
-/// 届いたリクエスト (先頭行とヘッダを小文字にしたもの、本文)。
-type Received = (String, Vec<u8>);
-
-/// 決めた応答 (状態と本文) を順に 1 件ずつ返す偽サーバー。
-async fn server(replies: Vec<(&'static str, &'static str)>) -> (Rest, JoinHandle<Vec<Received>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    let task = tokio::spawn(async move {
-        let mut received = Vec::new();
-        for (status, body) in replies {
-            let (mut tcp, _) = listener.accept().await.unwrap();
-            received.push(read_request(&mut tcp).await);
-            let mut res = format!("HTTP/1.1 {status}\r\nConnection: close\r\n");
-            if !status.starts_with("204") {
-                res += &format!(
-                    "Content-Type: application/json\r\nContent-Length: {}\r\n",
-                    body.len()
-                );
-            }
-            res += "\r\n";
-            res += body;
-            tcp.write_all(res.as_bytes()).await.unwrap();
-            tcp.shutdown().await.ok();
-        }
-        received
-    });
-    (Rest::with_base("token", base).unwrap(), task)
-}
-
-async fn read_request(tcp: &mut TcpStream) -> Received {
-    let mut buf = Vec::new();
-    let mut chunk = [0u8; 1024];
-    let head_end = loop {
-        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-            break i + 4;
-        }
-        let n = tcp.read(&mut chunk).await.unwrap();
-        assert!(n > 0, "connection closed before the request ended");
-        buf.extend_from_slice(&chunk[..n]);
-    };
-    let head = String::from_utf8_lossy(&buf[..head_end]).to_lowercase();
-    let length: usize = head
-        .lines()
-        .find_map(|l| l.strip_prefix("content-length: "))
-        .map_or(0, |v| v.trim().parse().unwrap());
-    while buf.len() < head_end + length {
-        let n = tcp.read(&mut chunk).await.unwrap();
-        assert!(n > 0, "connection closed before the body ended");
-        buf.extend_from_slice(&chunk[..n]);
-    }
-    (head, buf[head_end..head_end + length].to_vec())
-}
-
-async fn send<R: Request>(rest: &Rest, request: &R) -> R::Response {
-    timeout(WAIT, rest.send(request)).await.unwrap().unwrap()
-}
-
-async fn received(task: JoinHandle<Vec<Received>>) -> Vec<Received> {
-    timeout(WAIT, task).await.unwrap().unwrap()
-}
+use common::{Server, reply, rest, send};
 
 const MESSAGE: &str = r#"{"id":"2","channel_id":"1","author":{"id":"3","username":"rikka","discriminator":"0","global_name":null,"avatar":null},"content":"hi","timestamp":"2026-12-14T04:26:46.451000+00:00","edited_timestamp":null,"type":0}"#;
 
 #[tokio::test]
 async fn sends_a_message_with_a_file_as_multipart() {
-    let (rest, task) = server(vec![("200 OK", MESSAGE)]).await;
-    let body = CreateMessageBody {
+    let server = Server::start(vec![reply("200 OK", MESSAGE)]).await;
+    let rest = rest(&server.base);
+    let body = model::CreateMessage {
         content: Some("hi".into()),
         ..Default::default()
     };
@@ -96,7 +32,7 @@ async fn sends_a_message_with_a_file_as_multipart() {
     .await;
     assert_eq!(message.id, MessageId::new(2));
 
-    let (head, body) = received(task).await.remove(0);
+    let (head, body) = server.requests_with_bodies().await.remove(0);
     assert!(
         head.starts_with("post /channels/1/messages http/1.1"),
         "{head}"
@@ -124,21 +60,23 @@ async fn sends_a_message_with_a_file_as_multipart() {
 
 #[tokio::test]
 async fn sends_a_message_without_files_as_json() {
-    let (rest, task) = server(vec![("200 OK", MESSAGE)]).await;
-    let body = CreateMessageBody {
+    let server = Server::start(vec![reply("200 OK", MESSAGE)]).await;
+    let rest = rest(&server.base);
+    let body = model::CreateMessage {
         content: Some("hi".into()),
         ..Default::default()
     };
     send(&rest, &CreateMessage::new(ChannelId::new(1), body)).await;
 
-    let (head, body) = received(task).await.remove(0);
+    let (head, body) = server.requests_with_bodies().await.remove(0);
     assert!(head.contains("content-type: application/json"), "{head}");
     assert_eq!(body, br#"{"content":"hi"}"#);
 }
 
 #[tokio::test]
 async fn bulk_deletes_messages_with_a_reason() {
-    let (rest, task) = server(vec![("204 No Content", "")]).await;
+    let server = Server::start(vec![reply("204 No Content", "")]).await;
+    let rest = rest(&server.base);
     let body = BulkDeleteMessageIds {
         messages: vec![MessageId::new(2), MessageId::new(3)],
     };
@@ -148,7 +86,7 @@ async fn bulk_deletes_messages_with_a_reason() {
     )
     .await;
 
-    let (head, body) = received(task).await.remove(0);
+    let (head, body) = server.requests_with_bodies().await.remove(0);
     assert!(
         head.starts_with("post /channels/1/messages/bulk-delete http/1.1"),
         "{head}"
@@ -159,7 +97,12 @@ async fn bulk_deletes_messages_with_a_reason() {
 
 #[tokio::test]
 async fn url_encodes_reaction_emojis() {
-    let (rest, task) = server(vec![("204 No Content", ""), ("204 No Content", "")]).await;
+    let server = Server::start(vec![
+        reply("204 No Content", ""),
+        reply("204 No Content", ""),
+    ])
+    .await;
+    let rest = rest(&server.base);
     send(
         &rest,
         &AddMyMessageReaction::new(
@@ -180,7 +123,7 @@ async fn url_encodes_reaction_emojis() {
     )
     .await;
 
-    let heads: Vec<String> = received(task).await.into_iter().map(|(h, _)| h).collect();
+    let heads = server.requests().await;
     // 先頭行も小文字にしてある
     assert!(
         heads[0].starts_with("put /channels/1/messages/2/reactions/%f0%9f%91%8d/@me http/1.1"),
@@ -230,7 +173,8 @@ fn reads_reaction_emojis_from_text_and_partial_emojis() {
 
 #[tokio::test]
 async fn lists_messages_with_paging_queries() {
-    let (rest, task) = server(vec![("200 OK", "[]"), ("200 OK", "[]")]).await;
+    let server = Server::start(vec![reply("200 OK", "[]"), reply("200 OK", "[]")]).await;
+    let rest = rest(&server.base);
     let messages = send(
         &rest,
         &ListMessages::new(ChannelId::new(1))
@@ -247,7 +191,7 @@ async fn lists_messages_with_paging_queries() {
     )
     .await;
 
-    let heads: Vec<String> = received(task).await.into_iter().map(|(h, _)| h).collect();
+    let heads = server.requests().await;
     assert!(
         heads[0].starts_with("get /channels/1/messages?before=10&limit=50 http/1.1"),
         "{}",
@@ -262,17 +206,11 @@ async fn lists_messages_with_paging_queries() {
 
 #[tokio::test]
 async fn reads_search_results_and_index_not_ready() {
-    let (rest, task) = server(vec![
-        (
-            "200 OK",
-            r#"{"threads":[],"members":[],"has_more":false,"total_results":0}"#,
-        ),
-        (
-            "202 Accepted",
-            r#"{"message":"Index not yet available. Try again later","code":110000,"documents_indexed":0,"retry_after":2}"#,
-        ),
-    ])
-    .await;
+    let server = Server::start(vec![
+        reply("200 OK", r#"{"threads":[],"members":[],"has_more":false,"total_results":0}"#),
+        reply("202 Accepted", r#"{"message":"Index not yet available. Try again later","code":110000,"documents_indexed":0,"retry_after":2}"#),
+    ]).await;
+    let rest = rest(&server.base);
     let search = ThreadSearch::new(ChannelId::new(1)).name("rikka".into());
     let done = send(&rest, &search).await;
     assert!(
@@ -285,7 +223,7 @@ async fn reads_search_results_and_index_not_ready() {
         "{not_ready:?}"
     );
 
-    let heads: Vec<String> = received(task).await.into_iter().map(|(h, _)| h).collect();
+    let heads = server.requests().await;
     assert!(
         heads[0].starts_with("get /channels/1/threads/search?name=rikka http/1.1"),
         "{}",

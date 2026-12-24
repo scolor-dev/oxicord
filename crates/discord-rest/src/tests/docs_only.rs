@@ -1,5 +1,5 @@
-//! 仕様 (`OpenAPI`) になく、公式ドキュメントにだけあるエンドポイント
-//! (SKU の一覧・Social SDK のアプリの身元・自分のニックネーム)。
+//! 仕様 (`OpenAPI`) になく、公式ドキュメントから作るエンドポイント
+//! (SKU の一覧・Social SDK のアプリの身元・自分のニックネーム)。偽の HTTP サーバーに送って確かめる。
 
 use discord_model::{
     self as model, ApplicationId, DynamicField, EditCurrentUserNick, GuildId, Nullable,
@@ -37,7 +37,7 @@ const IDENTITIES: &str = r#"{
 fn bot_head(head: &str, start: &str) {
     assert!(head.starts_with(start), "{head}");
     assert!(
-        head.contains(&format!("authorization: bot {TOKEN}")),
+        head.contains(&format!("authorization: bot {BOT_TOKEN}")),
         "{head}"
     );
 }

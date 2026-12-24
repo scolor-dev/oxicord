@@ -1,127 +1,33 @@
 //! 手元に立てた偽の HTTP サーバーで、送信まわり ([`Rest::send`]) を確かめる。
 
+mod server;
+
+mod docs_only;
+mod guild_admin;
+mod guild_event;
+mod interaction;
+mod oauth2;
+
 use std::net::SocketAddr;
 use std::time::Duration;
 
 use reqwest::StatusCode;
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
-use tokio::task::JoinHandle;
+use tokio::net::TcpListener;
 use tokio::time::{Instant, timeout};
 
 use crate::route::route;
 use crate::*;
+use server::{Server, WAIT, reply};
 
-const WAIT: Duration = Duration::from_secs(5);
-const TOKEN: &str = "secret-bot-token";
+const BOT_TOKEN: &str = "secret-bot-token";
 /// テストでの再試行の待ち時間。本番の値だと遅いので短くする。
 const BACKOFF: Duration = Duration::from_millis(1);
 
-/// 偽サーバーが返す 1 件の応答。
-struct Reply {
-    status: &'static str,
-    headers: Vec<(&'static str, String)>,
-    body: String,
-}
-
-fn reply(status: &'static str, body: impl Into<String>) -> Reply {
-    Reply {
-        status,
-        headers: Vec::new(),
-        body: body.into(),
-    }
-}
-
-impl Reply {
-    fn header(mut self, name: &'static str, value: impl Into<String>) -> Self {
-        self.headers.push((name, value.into()));
-        self
-    }
-}
-
-/// 決めた応答を順に 1 件ずつ返す偽サーバー。返し終わったら閉じる (以降の接続は拒否される)。
-struct Server {
-    base: String,
-    task: JoinHandle<Vec<(String, Vec<u8>)>>,
-}
-
-impl Server {
-    async fn start(replies: Vec<Reply>) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        Self::on(listener, replies)
-    }
-
-    fn on(listener: TcpListener, replies: Vec<Reply>) -> Self {
-        let base = format!("http://{}", listener.local_addr().unwrap());
-        let task = tokio::spawn(async move {
-            let mut requests = Vec::new();
-            for reply in replies {
-                let (mut tcp, _) = listener.accept().await.unwrap();
-                requests.push(read_request(&mut tcp).await);
-                write_reply(&mut tcp, reply).await;
-            }
-            requests
-        });
-        Self { base, task }
-    }
-
-    /// 届いたリクエスト (先頭行とヘッダ。小文字にしたもの) を、届いた順に返す。
-    async fn requests(self) -> Vec<String> {
-        self.requests_with_bodies()
-            .await
-            .into_iter()
-            .map(|(head, _)| head)
-            .collect()
-    }
-
-    /// 届いたリクエストの、先頭行とヘッダ (小文字にしたもの) と本文。
-    async fn requests_with_bodies(self) -> Vec<(String, Vec<u8>)> {
-        timeout(WAIT, self.task).await.unwrap().unwrap()
-    }
-}
-
-async fn read_request(tcp: &mut TcpStream) -> (String, Vec<u8>) {
-    let mut buf = Vec::new();
-    let mut chunk = [0u8; 1024];
-    let head_end = loop {
-        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-            break i + 4;
-        }
-        let n = tcp.read(&mut chunk).await.unwrap();
-        assert!(n > 0, "connection closed before the request ended");
-        buf.extend_from_slice(&chunk[..n]);
-    };
-    let head = String::from_utf8_lossy(&buf[..head_end]).to_lowercase();
-    let length: usize = head
-        .lines()
-        .find_map(|l| l.strip_prefix("content-length: "))
-        .map_or(0, |v| v.trim().parse().unwrap());
-    while buf.len() < head_end + length {
-        let n = tcp.read(&mut chunk).await.unwrap();
-        assert!(n > 0, "connection closed before the body ended");
-        buf.extend_from_slice(&chunk[..n]);
-    }
-    (head, buf[head_end..head_end + length].to_vec())
-}
-
-async fn write_reply(tcp: &mut TcpStream, reply: Reply) {
-    let mut response = format!("HTTP/1.1 {}\r\nConnection: close\r\n", reply.status);
-    // 204 には Content-Length を付けない
-    if !reply.status.starts_with("204") {
-        response += &format!("Content-Length: {}\r\n", reply.body.len());
-    }
-    for (name, value) in reply.headers {
-        response += &format!("{name}: {value}\r\n");
-    }
-    response += "\r\n";
-    response += &reply.body;
-    tcp.write_all(response.as_bytes()).await.unwrap();
-    tcp.shutdown().await.ok();
-}
-
 fn rest(base: &str) -> Rest {
-    Rest::with_base(TOKEN, base).unwrap().with_backoff(BACKOFF)
+    Rest::with_base(BOT_TOKEN, base)
+        .unwrap()
+        .with_backoff(BACKOFF)
 }
 
 /// 何も待ち受けていないアドレス (接続は拒否される)。
@@ -237,7 +143,7 @@ async fn does_not_retry_post_on_server_error() {
 async fn retries_post_when_connection_is_refused() {
     // 接続できなかったならリクエストは届いていないので、POST でも送り直してよい
     let addr = closed_addr().await;
-    let rest = Rest::with_base(TOKEN, format!("http://{addr}"))
+    let rest = Rest::with_base(BOT_TOKEN, format!("http://{addr}"))
         .unwrap()
         .with_backoff(Duration::from_millis(300));
 
@@ -376,7 +282,7 @@ async fn sends_the_token_only_for_bot_auth() {
     send(&rest, &Get).await.unwrap();
     send(&rest, &ExecuteWebhook).await.unwrap();
     let requests = server.requests().await;
-    assert!(requests[0].contains(&format!("authorization: bot {TOKEN}")));
+    assert!(requests[0].contains(&format!("authorization: bot {BOT_TOKEN}")));
     assert!(!requests[1].contains("authorization"));
     assert!(requests[1].starts_with(&format!("post /webhooks/1/{WEBHOOK_TOKEN} ")));
 }
@@ -411,11 +317,11 @@ async fn errors_never_contain_the_token_or_url() {
     for err in &errors {
         let text = format!("{err} | {err:?} | {:?}", std::error::Error::source(err));
         assert!(text.contains("/webhooks/{webhook_id}/{webhook_token}") || text.contains("/test"));
-        for secret in [TOKEN, WEBHOOK_TOKEN, url.as_str(), "/webhooks/1/"] {
+        for secret in [BOT_TOKEN, WEBHOOK_TOKEN, url.as_str(), "/webhooks/1/"] {
             assert!(!text.contains(secret), "{secret} leaked: {text}");
         }
     }
-    assert!(!format!("{rest:?}").contains(TOKEN));
+    assert!(!format!("{rest:?}").contains(BOT_TOKEN));
 }
 
 /// クエリ・監査ログの理由・ユーザーのアクセストークンを付けるリクエスト。
@@ -473,7 +379,7 @@ async fn sends_query_audit_log_reason_and_bearer_token() {
         head.contains(&format!("authorization: bearer {USER_TOKEN}")),
         "{head}"
     );
-    assert!(!head.contains(TOKEN), "{head}");
+    assert!(!head.contains(BOT_TOKEN), "{head}");
 }
 
 #[tokio::test]
@@ -586,13 +492,3 @@ async fn reads_optional_bodies() {
     assert_eq!(send(&rest, &Maybe).await.unwrap(), None);
     server.requests().await;
 }
-
-mod interaction;
-
-mod guild_admin;
-
-mod guild_event;
-
-mod oauth2;
-
-mod docs_only;

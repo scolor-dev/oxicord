@@ -1,4 +1,4 @@
-//! 分野 `guild_event` (招待・イベント・サウンドボード) のエンドポイントを、偽サーバーで確かめる。
+//! 分野: `guild_event` (招待・イベント・サウンドボード)。偽の HTTP サーバーに送って確かめる。
 
 use discord_model::{self as model, GuildId, ScheduledEventId, SoundboardSoundId, UserId};
 

@@ -1,4 +1,4 @@
-//! `guild_admin` の分野のエンドポイントを、偽サーバーで確かめる。
+//! 分野: `guild_admin`。偽の HTTP サーバーに送って確かめる。
 
 use discord_model::{
     AuditLogEntryId, AuditLogEvent, BulkBan, GuildId, RoleId, UserId, WidgetStyle,

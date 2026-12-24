@@ -1,4 +1,5 @@
-//! `OAuth2` のトークンの URL (`application/x-www-form-urlencoded` の本文と Basic 認証)。
+//! 分野: application のうち `OAuth2` のトークンの URL (`application/x-www-form-urlencoded` の本文と
+//! Basic 認証)。偽の HTTP サーバーに送って確かめる。
 
 use discord_model::{ApplicationId, OAuth2Scope};
 
@@ -63,7 +64,7 @@ async fn exchanges_a_code_with_basic_auth() {
     let (head, body) = server.requests_with_bodies().await.remove(0);
     form_head(&head, "/oauth2/token");
     assert!(head.contains(BASIC), "{head}");
-    assert!(!head.contains(TOKEN), "{head}");
+    assert!(!head.contains(BOT_TOKEN), "{head}");
     assert_eq!(
         String::from_utf8(body).unwrap(),
         format!(
