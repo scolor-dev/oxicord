@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "Discord API types for oxicord: REST, Gateway, Voice Gateway, interactions and Webhook Events"
+keywords = ["discord", "bot", "api", "types", "serde"]
+categories = ["api-bindings", "encoding"]
 
 [lints]
 workspace = true

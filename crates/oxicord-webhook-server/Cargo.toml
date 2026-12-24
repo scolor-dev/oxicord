@@ -5,6 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "Receiver for Discord HTTP interactions and Webhook Events: Ed25519 verification, typed bodies and an optional server"
+keywords = ["discord", "bot", "interactions", "webhook", "ed25519"]
+categories = ["api-bindings", "web-programming::http-server"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true

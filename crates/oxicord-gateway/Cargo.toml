@@ -5,6 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "Discord Gateway client for oxicord: zlib-stream/zstd-stream compression, ETF and sharding"
+keywords = ["discord", "bot", "gateway", "websocket", "sharding"]
+categories = ["api-bindings", "asynchronous", "web-programming::websocket"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true

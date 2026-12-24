@@ -5,6 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "Discord voice connections for oxicord: Voice Gateway, RTP, transport encryption and DAVE E2EE"
+keywords = ["discord", "bot", "voice", "dave", "e2ee"]
+categories = ["api-bindings", "asynchronous", "multimedia::audio"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true
