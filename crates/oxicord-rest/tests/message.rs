@@ -1,4 +1,4 @@
-//! 分野: message (メッセージ・リアクション・検索)。偽の HTTP サーバーに送って確かめる。
+//! Area: message (messages, reactions, search). Checked by sending to a fake HTTP server.
 
 mod common;
 
@@ -124,7 +124,7 @@ async fn url_encodes_reaction_emojis() {
     .await;
 
     let heads = server.requests().await;
-    // 先頭行も小文字にしてある
+    // The request line is lowercased too
     assert!(
         heads[0].starts_with("put /channels/1/messages/2/reactions/%f0%9f%91%8d/@me http/1.1"),
         "{}",
@@ -147,7 +147,7 @@ fn reads_reaction_emojis_from_text_and_partial_emojis() {
         ReactionEmoji::from("👍"),
         ReactionEmoji::Unicode("👍".into())
     );
-    // `:` があっても ID でなければ Unicode のまま
+    // Even with a `:`, it stays Unicode if it is not an ID
     assert_eq!(
         ReactionEmoji::from("a:b"),
         ReactionEmoji::Unicode("a:b".into())

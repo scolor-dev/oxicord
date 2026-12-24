@@ -1,4 +1,4 @@
-# 仕様 (OpenAPI) になく、公式ドキュメントにだけあるエンドポイントのうち、まだ作っていないもの。
-# 1 行に 1 つ、`メソッド パス` (パスの値は `{}`) で書く。`#` から後ろは注釈。
-# 作ったら tests/endpoints/domains/*.rs に Registry::docs_only で登録し、ここから消す。
-# 作らないものは Registry::docs_only_exclude に理由を書く。
+# Endpoints not in the OpenAPI spec but only in the official docs, that are not built yet.
+# One per line, as `METHOD path` (path values as `{}`). Everything after `#` is a comment.
+# Once built, register them with Registry::docs_only in tests/endpoints/domains/*.rs and remove them from here.
+# For those not to be built, write the reason in Registry::docs_only_exclude.

@@ -1,4 +1,4 @@
-//! 分野: application (ロール連携・エンタイトルメント・添付・Social SDK)。偽の HTTP サーバーに送って確かめる。
+//! Area: application (role connections, entitlements, attachments, Social SDK). Checked by sending to a fake HTTP server.
 
 mod common;
 

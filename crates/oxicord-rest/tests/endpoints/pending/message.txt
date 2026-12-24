@@ -1,4 +1,4 @@
-# 分野: message (メッセージ・リアクション・ピン留め・スレッド・投票・検索)
-# まだエンドポイントの構造体で受け持っていない仕様の操作 (operationId)。
-# 受け持ったら、ここから消して domains/message.rs に登録する。
+# Area: message (messages, reactions, pins, threads, polls, search)
+# Spec operations (operationId) not yet covered by an endpoint struct.
+# Once covered, remove them from here and register them in domains/message.rs.
 

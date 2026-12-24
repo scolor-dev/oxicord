@@ -1,4 +1,4 @@
-# 分野: guild_admin (監査ログ・AutoMod・BAN・連携・prune・ウィジェット・ようこそ画面・オンボーディング・テンプレート・参加申請など)
-# まだエンドポイントの構造体で受け持っていない仕様の操作 (operationId)。
-# 受け持ったら、ここから消して domains/guild_admin.rs に登録する。
+# Area: guild_admin (audit log, AutoMod, bans, integrations, prune, widget, welcome screen, onboarding, templates, join requests, etc.)
+# Spec operations (operationId) not yet covered by an endpoint struct.
+# Once covered, remove them from here and register them in domains/guild_admin.rs.
 

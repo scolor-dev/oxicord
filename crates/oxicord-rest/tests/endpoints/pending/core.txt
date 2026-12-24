@@ -1,3 +1,3 @@
-# 分野: core (ユーザー・Gateway・サーバー・チャンネル・メンバー・ロール・絵文字・スタンプ・ボイス)
-# まだエンドポイントの構造体で受け持っていない仕様の操作 (operationId)。
-# 受け持ったら、ここから消して domains/core.rs に登録する。
+# Area: core (users, Gateway, guilds, channels, members, roles, emojis, stickers, voice)
+# Spec operations (operationId) not yet covered by an endpoint struct.
+# Once covered, remove them from here and register them in domains/core.rs.
