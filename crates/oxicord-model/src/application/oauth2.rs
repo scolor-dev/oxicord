@@ -1,9 +1,9 @@
-//! `OAuth2` と `OpenID` Connect、Social SDK の仮アカウントのトークン。
+//! `OAuth2` and `OpenID` Connect, and tokens for Social SDK provisional accounts.
 //!
-//! 項目と値は公式の仕様と公式ドキュメント (developers/topics/oauth2.mdx と、
-//! developers/discord-social-sdk/development-guides/provisional-accounts/*.mdx) から。
+//! Fields and values are from the `OpenAPI` spec and the official docs (developers/topics/oauth2.mdx and
+//! developers/discord-social-sdk/development-guides/provisional-accounts/*.mdx).
 //!
-//! トークンや秘密の文字列を持つ型は、ログに出さないよう Debug で伏せ字にする。
+//! Types holding tokens or secret strings redact them in `Debug` so they do not appear in logs.
 
 use serde::{Deserialize, Serialize};
 
@@ -12,113 +12,113 @@ use crate::{
     Webhook,
 };
 
-/// 今の認可の情報 (`GET /oauth2/@me`。Bearer トークンで使う)。
+/// The current authorization info (`GET /oauth2/@me`; used with a Bearer token).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CurrentAuthorization {
-    /// 認可されたアプリ (一部の項目だけ)。
+    /// The authorized app (partial).
     pub application: Application,
-    /// アクセストークンが切れる時刻。
+    /// When the access token expires.
     pub expires: Timestamp,
-    /// 認可されたスコープ。
+    /// The authorized scopes.
     pub scopes: Vec<OAuth2Scope>,
-    /// 認可した人 (`identify` のスコープがあるときだけ)。
+    /// The user who authorized it (only with the `identify` scope).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
 }
 
-/// `OpenID` Connect の ID トークンを確かめる公開鍵の一覧 (`GET /oauth2/keys`。JWK Set)。
+/// The public keys for verifying `OpenID` Connect ID tokens (`GET /oauth2/keys`; a JWK Set).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OAuth2Keys {
     pub keys: Vec<OAuth2Key>,
 }
 
-/// 公開鍵 (JWK。RFC 7517)。
+/// A public key (JWK; RFC 7517).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OAuth2Key {
-    /// 鍵の種類 (`RSA` など)。
+    /// The key type (such as `RSA`).
     pub kty: String,
-    /// 使い道 (`sig` など)。
+    /// The intended use (such as `sig`).
     #[serde(rename = "use")]
     pub usage: String,
-    /// 鍵の ID。
+    /// The key ID.
     pub kid: String,
-    /// RSA の法 (Base64url)。
+    /// The RSA modulus (Base64url).
     pub n: String,
-    /// RSA の公開指数 (Base64url)。
+    /// The RSA public exponent (Base64url).
     pub e: String,
-    /// 署名のアルゴリズム (`RS256` など)。
+    /// The signature algorithm (such as `RS256`).
     pub alg: String,
 }
 
-/// `OpenID` Connect のユーザー情報 (`GET /oauth2/userinfo`。`openid` のスコープが要る)。
+/// `OpenID` Connect user info (`GET /oauth2/userinfo`; requires the `openid` scope).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenIdUserInfo {
-    /// ユーザーの ID。
+    /// The user ID.
     pub sub: UserId,
-    /// メールアドレス (`email` のスコープがあるとき)。
+    /// The email address (with the `email` scope).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
-    /// メールアドレスを確認済みか。
+    /// Whether the email address is verified.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub email_verified: Option<bool>,
-    /// ユーザー名。
+    /// The username.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preferred_username: Option<String>,
-    /// 表示名。
+    /// The display name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nickname: Option<String>,
-    /// アバターの画像の URL。
+    /// The avatar image URL.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picture: Option<String>,
-    /// 言語。
+    /// The locale.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locale: Option<Locale>,
 }
 
-/// アクセストークンの応答。
+/// An access token response.
 ///
-/// `OAuth2` のトークンの URL (`POST /oauth2/token`) と、Social SDK の仮アカウントのトークン
-/// (`POST /partner-sdk/token`, `POST /partner-sdk/token/bot`) で届く。
+/// Arrives from the `OAuth2` token URL (`POST /oauth2/token`) and the Social SDK provisional account tokens
+/// (`POST /partner-sdk/token`, `POST /partner-sdk/token/bot`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AccessToken {
-    /// トークンの種類 (`Bearer`)。
+    /// The token type (`Bearer`).
     pub token_type: String,
     pub access_token: BearerToken,
-    /// 切れるまでの秒数。
+    /// Seconds until it expires.
     pub expires_in: u32,
-    /// 認可されたスコープ (空白区切り。`bot` は入らない)。
+    /// The authorized scopes (space-separated; `bot` is not included).
     pub scope: String,
-    /// アクセストークンを作り直すためのトークン。
+    /// A token for refreshing the access token.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refresh_token: Option<RefreshToken>,
-    /// `OpenID` Connect の ID トークン (`openid` のスコープのときと、仮アカウントのとき)。
+    /// The `OpenID` Connect ID token (with the `openid` scope, and for provisional accounts).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id_token: Option<IdToken>,
-    /// 認可されたスコープ (仕様の仮アカウントの応答にだけある)。
+    /// The authorized scopes (only in the `OpenAPI` spec's provisional account response).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scopes: Option<Vec<OAuth2Scope>>,
-    /// 切れる時刻 (Unix 時刻の秒。仕様の仮アカウントの応答にだけある)。
+    /// When it expires (Unix time in seconds; only in the `OpenAPI` spec's provisional account response).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expires_at_s: Option<i64>,
-    /// bot を入れたサーバー (`bot` のスコープで、認可コードの流れを使ったとき)。
+    /// The guild the bot was added to (with the `bot` scope, when using the authorization code flow).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild: Option<Box<Guild>>,
-    /// 作った Webhook (`webhook.incoming` のスコープのとき。トークンと URL が入る)。
+    /// The created webhook (with the `webhook.incoming` scope; includes the token and URL).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub webhook: Option<Box<Webhook>>,
 }
 
 secret_string! {
-    /// `OAuth2` のリフレッシュトークン (アクセストークンを作り直すためのもの)。
+    /// An `OAuth2` refresh token (for refreshing the access token).
     pub struct RefreshToken;
 }
 
 secret_string! {
-    /// `OpenID` Connect の ID トークン (JWT)。
+    /// An `OpenID` Connect ID token (JWT).
     pub struct IdToken;
 }
 
-/// トークンの応答から、そのアクセストークンで呼ぶエンドポイントにそのまま渡せるようにする。
+/// Lets a token response be passed as-is to endpoints called with its access token.
 impl From<&AccessToken> for BearerToken {
     fn from(token: &AccessToken) -> Self {
         token.access_token.clone()
@@ -126,7 +126,7 @@ impl From<&AccessToken> for BearerToken {
 }
 
 secret_string! {
-    /// `OAuth2` のクライアントの秘密 (`client_secret`)。
+    /// An `OAuth2` client secret (`client_secret`).
     pub struct ClientSecret;
 }
 
@@ -143,76 +143,76 @@ impl From<&ClientSecret> for ClientSecret {
 }
 
 secret_string! {
-    /// `OAuth2` の認可コード (戻り先に付いてくる `code`。トークンと交換する)。
+    /// An `OAuth2` authorization code (the `code` attached to the redirect; exchanged for a token).
     pub struct AuthorizationCode;
 }
 
 secret_string! {
-    /// PKCE (RFC 7636) の `code_verifier`。
+    /// A PKCE (RFC 7636) `code_verifier`.
     pub struct CodeVerifier;
 }
 
 secret_string! {
-    /// 仮アカウントに使う、外部の認証のトークン。
+    /// An external authentication token used for provisional accounts.
     pub struct ExternalAuthToken;
 }
 
 str_enum! {
-    /// 仮アカウントに使う、外部の認証の種類。
+    /// The kind of external authentication used for provisional accounts.
     ///
-    /// 値は公式の仕様と公式ドキュメント
-    /// (developers/discord-social-sdk/development-guides/provisional-accounts/identity-providers.mdx) から。
+    /// Values are from the `OpenAPI` spec and the official docs
+    /// (developers/discord-social-sdk/development-guides/provisional-accounts/identity-providers.mdx).
     pub enum ExternalAuthType {
-        /// `OpenID` Connect の ID トークン。
+        /// An `OpenID` Connect ID token.
         Oidc = "OIDC",
-        /// Epic Online Services のアクセストークン。
+        /// An Epic Online Services access token.
         EpicOnlineServicesAccessToken = "EPIC_ONLINE_SERVICES_ACCESS_TOKEN",
-        /// Epic Online Services の ID トークン。
+        /// An Epic Online Services ID token.
         EpicOnlineServicesIdToken = "EPIC_ONLINE_SERVICES_ID_TOKEN",
-        /// Steam のセッションのチケット。
+        /// A Steam session ticket.
         SteamSessionTicket = "STEAM_SESSION_TICKET",
-        /// Unity Services の ID トークン。
+        /// A Unity Services ID token.
         UnityServicesIdToken = "UNITY_SERVICES_ID_TOKEN",
-        /// bot のトークンのエンドポイントで認証したユーザーのアクセストークン。
+        /// The access token of a user authenticated via the bot token endpoint.
         DiscordBotIssuedAccessToken = "DISCORD_BOT_ISSUED_ACCESS_TOKEN",
-        /// Apple でサインインした ID トークン。
+        /// A Sign in with Apple ID token.
         AppleIdToken = "APPLE_ID_TOKEN",
-        /// `PlayStation` Network の ID トークン。
+        /// A `PlayStation` Network ID token.
         PlaystationNetworkIdToken = "PLAYSTATION_NETWORK_ID_TOKEN",
     }
 }
 
-/// 外部の認証で仮アカウントのトークンを得る (`POST /partner-sdk/token`)・仮アカウントを
-/// 切り離す (`POST /partner-sdk/provisional-accounts/unmerge`)。
+/// Gets a provisional account token via external authentication (`POST /partner-sdk/token`), or unmerges a
+/// provisional account (`POST /partner-sdk/provisional-accounts/unmerge`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProvisionalAccountToken {
-    /// アプリの ID (クライアント ID)。
+    /// The app ID (client ID).
     pub client_id: ApplicationId,
-    /// クライアントの秘密 (公開クライアントなら要らない)。
+    /// The client secret (not needed for public clients).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_secret: Option<ClientSecret>,
-    /// 外部の認証のトークン。
+    /// The external authentication token.
     pub external_auth_token: ExternalAuthToken,
     pub external_auth_type: ExternalAuthType,
 }
 
-/// bot のトークンで仮アカウントのトークンを得る (`POST /partner-sdk/token/bot`)。
+/// Gets a provisional account token with a bot token (`POST /partner-sdk/token/bot`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct BotProvisionalAccountToken {
-    /// 前に作った仮アカウント (仕様にだけある)。
+    /// A previously created provisional account (only in the `OpenAPI` spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provisional_user_id: Option<UserId>,
-    /// ゲームの側のユーザーの ID (1024 文字まで)。
+    /// The game-side user ID (up to 1024 characters).
     pub external_user_id: String,
-    /// 仮アカウントの表示名にしたい名前 (1-32 文字)。
+    /// The desired display name for the provisional account (1-32 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preferred_global_name: Option<String>,
 }
 
-/// bot のトークンで仮アカウントを切り離す (`POST /partner-sdk/provisional-accounts/unmerge/bot`)。
+/// Unmerges a provisional account with a bot token (`POST /partner-sdk/provisional-accounts/unmerge/bot`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct BotUnmergeProvisionalAccount {
-    /// ゲームの側のユーザーの ID (1024 文字まで)。
+    /// The game-side user ID (up to 1024 characters).
     pub external_user_id: String,
 }
 
@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_authorization_info() {
-        // 公式ドキュメントの Get Current Authorization Information の例
+        // The Get Current Authorization Information example from the official docs
         let info: CurrentAuthorization = serde_json::from_str(
             r#"{
               "application": {
@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn decodes_token_responses_and_hides_secrets() {
-        // 公式ドキュメントの Access Token Response の例
+        // The Access Token Response example from the official docs
         let token: AccessToken = serde_json::from_str(
             r#"{
               "access_token": "6qrZcUqja7812RVdnEKjpzOL4CvHBFG",
@@ -286,7 +286,7 @@ mod tests {
             "{shown}"
         );
 
-        // 仮アカウントのトークン (公式ドキュメントの例の形)
+        // A provisional account token (in the shape of the official docs' example)
         let provisional: AccessToken = serde_json::from_str(
             r#"{
               "access_token": "a",

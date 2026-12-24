@@ -1,77 +1,77 @@
-//! ユーザーが連携している外部のアカウント (`GET /users/@me/connections`)。
+//! External accounts a user has connected (`GET /users/@me/connections`).
 //!
-//! 項目と値は公式の仕様と公式ドキュメント (developers/resources/user.mdx の Connection) から。
-//! サーバーの連携 (`Integration`) と共通の部品 ([`IntegrationAccount`], [`IntegrationType`]) も
-//! ここに置く。
+//! Fields and values are from the `OpenAPI` spec and the official docs (Connection in developers/resources/user.mdx).
+//! The parts shared with guild integrations (`Integration`) ([`IntegrationAccount`], [`IntegrationType`])
+//! are also here.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{GuildId, IntegrationId};
 
-/// 連携している外部のアカウント。`connections` のスコープが要る。
+/// A connected external account. Requires the `connections` scope.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Connection {
-    /// 外部のアカウントの ID。
+    /// The external account's ID.
     pub id: String,
-    /// 外部のアカウントのユーザー名。
+    /// The external account's username.
     pub name: Option<String>,
-    /// サービス。
+    /// The service.
     #[serde(rename = "type")]
     pub kind: ConnectionService,
-    /// 取り消されたか。
+    /// Whether it has been revoked.
     #[serde(default)]
     pub revoked: bool,
-    /// このアカウントによるサーバーの連携 (一部の項目だけ)。
+    /// Guild integrations from this account (partial).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub integrations: Vec<ConnectionIntegration>,
-    /// 確認済みか。
+    /// Whether it is verified.
     pub verified: bool,
-    /// フレンドの同期が有効か。
+    /// Whether friend sync is enabled.
     pub friend_sync: bool,
-    /// このサービスのアクティビティをプレゼンスに出すか。
+    /// Whether activities from this service are shown in presence.
     pub show_activity: bool,
-    /// 外部のサービスの `OAuth2` トークンもあるか。
+    /// Whether there is also an `OAuth2` token for the external service.
     pub two_way_link: bool,
-    /// 誰に見せるか。
+    /// Who it is visible to.
     pub visibility: ConnectionVisibility,
 }
 
 str_enum! {
-    /// 連携先のサービス。
+    /// A connected service.
     ///
-    /// 値は公式の仕様と公式ドキュメント (Services) から (`amazon-music`, `crunchyroll` は
-    /// ドキュメントだけ、`battlenet`, `leagueoflegends`, `letterboxd`, `riotgames` は仕様だけにある)。
+    /// Values are from the `OpenAPI` spec and the official docs (Services) (`amazon-music` and `crunchyroll`
+    /// are only in the docs; `battlenet`, `leagueoflegends`, `letterboxd`, and `riotgames` only in the `OpenAPI` spec).
     pub enum ConnectionService {
         AmazonMusic = "amazon-music",
         BattleNet = "battlenet",
         Bluesky = "bluesky",
-        /// Bungie.net。
+        /// Bungie.net.
         Bungie = "bungie",
         Crunchyroll = "crunchyroll",
-        /// ドメイン。
+        /// Domain.
         Domain = "domain",
         Ebay = "ebay",
         EpicGames = "epicgames",
         Facebook = "facebook",
         GitHub = "github",
-        /// もう新しくは連携できない。
+        /// Can no longer be newly connected.
         Instagram = "instagram",
         LeagueOfLegends = "leagueoflegends",
         Letterboxd = "letterboxd",
         Mastodon = "mastodon",
         PayPal = "paypal",
-        /// `PlayStation` Network。
+        /// `PlayStation` Network.
         PlayStation = "playstation",
         Reddit = "reddit",
         RiotGames = "riotgames",
         Roblox = "roblox",
-        /// もう新しくは連携できない。
+        /// Can no longer be newly connected.
         Skype = "skype",
         Spotify = "spotify",
         Steam = "steam",
         TikTok = "tiktok",
         Twitch = "twitch",
-        /// X (Twitter)。
+        /// X (Twitter).
         Twitter = "twitter",
         Xbox = "xbox",
         YouTube = "youtube",
@@ -79,53 +79,53 @@ str_enum! {
 }
 
 int_enum! {
-    /// 連携しているアカウントを誰に見せるか。
+    /// Who a connected account is visible to.
     pub enum ConnectionVisibility: u8 {
-        /// 本人だけ。
+        /// Only the user.
         None = 0,
-        /// 誰にでも。
+        /// Everyone.
         Everyone = 1,
     }
 }
 
-/// 連携しているアカウントによるサーバーの連携 (一部の項目だけ)。
+/// A guild integration from a connected account (partial).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectionIntegration {
     pub id: IntegrationId,
     #[serde(rename = "type")]
     pub kind: IntegrationType,
-    /// 連携のアカウント。
+    /// The integration account.
     pub account: IntegrationAccount,
-    /// 連携しているサーバー。
+    /// The integrated guild.
     pub guild: ConnectionGuild,
 }
 
-/// 連携しているアカウントによるサーバーの連携の、サーバー (一部の項目だけ)。
+/// The guild of a guild integration from a connected account (partial).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectionGuild {
     pub id: GuildId,
     pub name: String,
-    /// アイコンの画像のハッシュ。
+    /// The icon image hash.
     pub icon: Option<String>,
 }
 
-/// サーバーの連携のアカウント (developers/resources/guild.mdx の Integration Account)。
+/// A guild integration account (Integration Account in developers/resources/guild.mdx).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IntegrationAccount {
-    /// 外部のアカウントの ID。
+    /// The external account's ID.
     pub id: String,
-    /// アカウントの名前。
+    /// The account name.
     pub name: Option<String>,
 }
 
 str_enum! {
-    /// サーバーの連携の種類 (developers/resources/guild.mdx の Integration)。
+    /// The type of a guild integration (Integration in developers/resources/guild.mdx).
     pub enum IntegrationType {
-        /// Discord のアプリ (bot)。
+        /// A Discord app (bot).
         Discord = "discord",
         Twitch = "twitch",
         YouTube = "youtube",
-        /// サーバーのサブスクリプション。
+        /// A guild subscription.
         GuildSubscription = "guild_subscription",
     }
 }

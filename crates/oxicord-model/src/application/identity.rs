@@ -1,82 +1,82 @@
-//! Social SDK のアプリの身元 (Application Identity) と、そのプロフィール (ゲームの成績)。
+//! Social SDK application identities (Application Identity) and their profiles (game stats).
 //!
-//! 公式の仕様にはないので、項目と値は公式ドキュメント
-//! (developers/resources/application-identity-profile.mdx) から。
-//! プロフィールは、Discord のユーザーのプロフィールに出す Game Stats Widgets に使われる。
+//! These are not in the `OpenAPI` spec, so fields and values are from the official docs
+//! (developers/resources/application-identity-profile.mdx).
+//! Profiles are used for the Game Stats Widgets shown on Discord user profiles.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::UserId;
 
-/// アプリの身元。外部のアカウント (ゲームの側のユーザー) と Discord のユーザーの結びつき。
+/// An application identity: the link between an external account (the game-side user) and a Discord user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApplicationIdentity {
     pub user_id: UserId,
-    /// 外部のアカウントの提供元の種類 (プロフィールだけのものは `NONE`)。
+    /// The kind of external account provider (`NONE` for profile-only ones).
     pub provider_type: String,
-    /// 同じ種類の提供元を見分ける ID (ないか空なら省かれる)。
+    /// An ID that distinguishes providers of the same kind (omitted if absent or empty).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider_id: Option<String>,
-    /// 外部のシステムでのユーザーの ID。
+    /// The user's ID in the external system.
     pub provider_issued_user_id: String,
 }
 
-/// アプリの身元の一覧 (`{"identities": [...]}`)。
+/// A list of application identities (`{"identities": [...]}`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ApplicationIdentities {
     pub identities: Vec<ApplicationIdentity>,
 }
 
-/// アプリの身元のプロフィール。
+/// An application identity profile.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ApplicationIdentityProfile {
-    /// 外部のシステムでのユーザー名。
+    /// The username in the external system.
     pub username: Option<String>,
-    /// ゲームが自由に使うデータ (Discord は使わない)。
+    /// Data for the game's own use (not used by Discord).
     pub metadata: Option<Value>,
-    /// ゲームの成績。
+    /// Game stats.
     pub data: Option<ProfileData>,
 }
 
-/// ゲームの成績。
+/// Game stats.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ProfileData {
-    /// 多くのゲームに共通の、決まった項目。
+    /// Fixed fields common to many games.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub primary: Option<PrimaryProfileData>,
-    /// ゲームごとの項目 (30 個まで)。
+    /// Per-game fields (up to 30).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dynamic: Option<Vec<DynamicField>>,
 }
 
-/// 多くのゲームに共通の、決まった項目 (すべて任意)。
+/// Fixed fields common to many games (all optional).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct PrimaryProfileData {
-    /// 今のシーズンの名前 (`Season 3` など)。
+    /// The name of the current season (such as `Season 3`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub season: Option<String>,
-    /// 今のランクの名前。
+    /// The name of the current rank.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rank_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rank_image: Option<ProfileMedia>,
-    /// これまでで一番高いランク。
+    /// The highest rank so far.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub highest_rank: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub highest_rank_image: Option<ProfileMedia>,
-    /// よく使うキャラクターの名前。
+    /// The name of the most-played character.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub featured_played_character: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub featured_played_character_image: Option<ProfileMedia>,
-    /// 遊んだ時間 (時間。小数も可)。
+    /// Time played (in hours; fractions allowed).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub playtime_hours: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_wins: Option<u64>,
-    /// 今の期間 (シーズンなど) の勝ち数。
+    /// Wins in the current period (such as a season).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current_period_wins: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -97,13 +97,13 @@ pub struct PrimaryProfileData {
     pub current_period_deaths: Option<u64>,
 }
 
-/// 画像 (公開されたインターネットから取れる URL)。
+/// An image (a URL reachable from the public internet).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProfileMedia {
     pub url: String,
 }
 
-/// ゲームごとの項目。`name` はウィジェットの編集画面で使う鍵 (プレイヤーには見えない)。
+/// A per-game field. `name` is the key used in the widget editor (not visible to players).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DynamicField {
     #[serde(rename = "type")]
@@ -113,7 +113,7 @@ pub struct DynamicField {
 }
 
 impl DynamicField {
-    /// 文字の項目。
+    /// A text field.
     #[must_use]
     pub fn string(name: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
@@ -123,7 +123,7 @@ impl DynamicField {
         }
     }
 
-    /// 数の項目。
+    /// A number field.
     #[must_use]
     pub fn number(name: impl Into<String>, value: f64) -> Self {
         Self {
@@ -133,7 +133,7 @@ impl DynamicField {
         }
     }
 
-    /// 画像の項目。
+    /// An image field.
     #[must_use]
     pub fn media(name: impl Into<String>, url: impl Into<String>) -> Self {
         Self {
@@ -145,18 +145,18 @@ impl DynamicField {
 }
 
 int_enum! {
-    /// ゲームごとの項目の種類。
+    /// The type of a per-game field.
     pub enum DynamicFieldType: u8 {
-        /// 文字。
+        /// Text.
         String = 1,
-        /// 数。
+        /// Number.
         Number = 2,
-        /// 画像。
+        /// Image.
         Media = 3,
     }
 }
 
-/// ゲームごとの項目の値 (形は種類で決まる)。
+/// The value of a per-game field (its shape depends on the type).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]
@@ -164,28 +164,28 @@ pub enum DynamicFieldValue {
     String(String),
     Number(f64),
     Media(ProfileMedia),
-    /// まだ知らない形。
+    /// A shape not known yet.
     Unknown(Value),
 }
 
-/// プロフィールを変える (`PATCH /applications/{application.id}/users/{user.id}/identities/{provider_issued_user_id}/profile`)。
+/// Updates a profile (`PATCH /applications/{application.id}/users/{user.id}/identities/{provider_issued_user_id}/profile`).
 ///
-/// `data` を入れると、前の `data` はまるごと置き換わる (省いた項目は消える)。
-/// `data` を省けば前のものが残る。
+/// If `data` is set, it replaces the previous `data` entirely (omitted fields are removed).
+/// If `data` is omitted, the previous one is kept.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct EditApplicationIdentityProfile {
-    /// 外部のシステムでのユーザー名 (1024 文字まで)。
+    /// The username in the external system (up to 1024 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
-    /// ゲームの成績 (JSON にして 10 KB まで)。
+    /// Game stats (up to 10 KB as JSON).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<ProfileData>,
 }
 
-/// アプリの身元を消すときの本文 (任意。`POST /users/{user.id}/application-identities/...` の `delete`)。
+/// The body for deleting an application identity (optional; `delete` of `POST /users/{user.id}/application-identities/...`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct DeleteApplicationIdentity {
-    /// 同じ種類の提供元を見分ける ID。
+    /// An ID that distinguishes providers of the same kind.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider_id: Option<String>,
 }
@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn decodes_the_documented_profile() {
-        // 公式ドキュメントの Example Application Identity Profile Object (一部)
+        // The Example Application Identity Profile Object from the official docs (partial)
         let profile: ApplicationIdentityProfile = serde_json::from_str(
             r#"{
               "username": "johndoe123",

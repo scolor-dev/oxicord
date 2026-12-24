@@ -1,8 +1,8 @@
-//! ロールの連携 (アプリが、ユーザーの外部のアカウントの情報をロールの条件に使えるようにする)。
+//! Role connections (let an app use info about a user's external account as role requirements).
 //!
-//! 項目と値は公式の仕様と公式ドキュメント
-//! (developers/resources/application-role-connection-metadata.mdx と
-//! developers/resources/user.mdx の Application Role Connection) から。
+//! Fields and values are from the `OpenAPI` spec and the official docs
+//! (developers/resources/application-role-connection-metadata.mdx and
+//! Application Role Connection in developers/resources/user.mdx).
 
 use std::collections::BTreeMap;
 
@@ -10,63 +10,63 @@ use serde::{Deserialize, Serialize};
 
 use crate::Localizations;
 
-/// ロールの連携の条件にする値の定義 (`GET` / `PUT /applications/{id}/role-connections/metadata`)。
+/// Definition of a value used as a role connection requirement (`GET` / `PUT /applications/{id}/role-connections/metadata`).
 ///
-/// 送るとき (`PUT` の本文。アプリごとに 5 つまで) も同じ型。
+/// The same type is used when sending (the `PUT` body; up to 5 per app).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApplicationRoleConnectionMetadata {
-    /// 値の比べ方。
+    /// How the value is compared.
     #[serde(rename = "type")]
     pub kind: ApplicationRoleConnectionMetadataType,
-    /// 値の鍵 (`a-z`, `0-9`, `_` で 1-50 文字)。
+    /// The value's key (1-50 characters of `a-z`, `0-9`, `_`).
     pub key: String,
-    /// 名前 (1-100 文字)。
+    /// The name (1-100 characters).
     pub name: String,
-    /// 言語ごとの名前。
+    /// Names per locale.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_localizations: Option<Localizations>,
-    /// 説明 (1-200 文字)。
+    /// The description (1-200 characters).
     pub description: String,
-    /// 言語ごとの説明。
+    /// Descriptions per locale.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description_localizations: Option<Localizations>,
 }
 
 int_enum! {
-    /// ロールの連携の値の比べ方 (ユーザーの値と、サーバーが決めた値を比べる)。
+    /// How a role connection value is compared (the user's value against the value the guild set).
     pub enum ApplicationRoleConnectionMetadataType: u8 {
-        /// 整数が、サーバーの値以下。
+        /// The integer is less than or equal to the guild's value.
         IntegerLessThanOrEqual = 1,
-        /// 整数が、サーバーの値以上。
+        /// The integer is greater than or equal to the guild's value.
         IntegerGreaterThanOrEqual = 2,
-        /// 整数が、サーバーの値と同じ。
+        /// The integer is equal to the guild's value.
         IntegerEqual = 3,
-        /// 整数が、サーバーの値と違う。
+        /// The integer is not equal to the guild's value.
         IntegerNotEqual = 4,
-        /// 日時 (ISO 8601) が、サーバーの値 (今日から何日前か) 以前。
+        /// The datetime (ISO 8601) is on or before the guild's value (a number of days before today).
         DatetimeLessThanOrEqual = 5,
-        /// 日時 (ISO 8601) が、サーバーの値 (今日から何日前か) 以後。
+        /// The datetime (ISO 8601) is on or after the guild's value (a number of days before today).
         DatetimeGreaterThanOrEqual = 6,
-        /// 真偽 (整数) が、サーバーの値 (1) と同じ。
+        /// The boolean (an integer) is equal to the guild's value (1).
         BooleanEqual = 7,
-        /// 真偽 (整数) が、サーバーの値 (1) と違う。
+        /// The boolean (an integer) is not equal to the guild's value (1).
         BooleanNotEqual = 8,
     }
 }
 
-/// ユーザーに付けたロールの連携
-/// (`GET` / `PUT /users/@me/applications/{id}/role-connection`)。
+/// The role connection attached to a user
+/// (`GET` / `PUT /users/@me/applications/{id}/role-connection`).
 ///
-/// 送るとき (`PUT` の本文) も同じ型。
+/// The same type is used when sending (the `PUT` body).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ApplicationRoleConnection {
-    /// 繋いだ先のサービスの名前 (50 文字まで)。
+    /// The name of the connected service (up to 50 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform_name: Option<String>,
-    /// 繋いだ先でのユーザー名 (100 文字まで)。
+    /// The username on the connected service (up to 100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform_username: Option<String>,
-    /// 定義の鍵ごとの値 (文字列にしたもの。100 文字まで)。
+    /// Values per definition key (as strings; up to 100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<BTreeMap<String, String>>,
 }

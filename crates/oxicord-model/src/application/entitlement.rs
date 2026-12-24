@@ -1,6 +1,6 @@
-//! エンタイトルメント (ユーザーやサーバーが、アプリの有料の SKU を使えること)。
+//! Entitlements (a user or guild having access to an app's paid SKU).
 //!
-//! 項目と値は公式の仕様と公式ドキュメント (developers/resources/entitlement.mdx) から。
+//! Fields and values are from the `OpenAPI` spec and the official docs (developers/resources/entitlement.mdx).
 
 use serde::{Deserialize, Serialize};
 
@@ -8,106 +8,106 @@ use crate::{
     ApplicationId, EntitlementId, GenericId, GuildId, SkuId, SubscriptionId, Timestamp, UserId,
 };
 
-/// エンタイトルメント。
+/// An entitlement.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entitlement {
     pub id: EntitlementId,
     pub sku_id: SkuId,
     pub application_id: ApplicationId,
-    /// 使えるユーザー。
+    /// The user with access.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_id: Option<UserId>,
-    /// 使えるサーバー。
+    /// The guild with access.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
     #[serde(rename = "type")]
     pub kind: EntitlementType,
-    /// 消されたか。
+    /// Whether it was deleted.
     #[serde(default)]
     pub deleted: bool,
-    /// 使えるようになる時刻。
+    /// When access starts.
     pub starts_at: Option<Timestamp>,
-    /// 使えなくなる時刻。
+    /// When access ends.
     pub ends_at: Option<Timestamp>,
-    /// 使い切るもののとき、使い切ったか。
+    /// For a consumable, whether it has been consumed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub consumed: Option<bool>,
-    /// 引き渡しが済んだ時刻 (公式ドキュメントにない)。
+    /// When fulfillment completed (not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fulfilled_at: Option<Timestamp>,
-    /// 引き渡しの状態 (公式ドキュメントにない)。
+    /// The fulfillment status (not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fulfillment_status: Option<EntitlementFulfillmentStatus>,
-    /// 贈ったユーザー (公式ドキュメントにない)。
+    /// The user who gifted it (not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gifter_user_id: Option<UserId>,
-    /// もとのエンタイトルメント (公式ドキュメントにない)。
+    /// The source entitlement (not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<EntitlementId>,
-    /// サブスクリプションのとき、そのサブスクリプション (公式ドキュメントの例にだけある)。
+    /// For a subscription, that subscription (only in the official docs' example).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subscription_id: Option<SubscriptionId>,
-    /// プロモーション (公式ドキュメントの例にだけある)。
+    /// The promotion (only in the official docs' example).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub promotion_id: Option<GenericId>,
-    /// ギフトコードのフラグ (公式ドキュメントの例にだけある。中身は書かれていない)。
+    /// Gift code flags (only in the official docs' example; contents not documented).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gift_code_flags: Option<u64>,
 }
 
 int_enum! {
-    /// エンタイトルメントの種類。
+    /// The type of an entitlement.
     ///
-    /// 値は公式の仕様と公式ドキュメント (Entitlement Types) から
-    /// (`QUEST_REWARD` は仕様だけ、1-7 はドキュメントだけにある)。
+    /// Values are from the `OpenAPI` spec and the official docs (Entitlement Types)
+    /// (`QUEST_REWARD` is only in the `OpenAPI` spec, 1-7 only in the docs).
     pub enum EntitlementType: u8 {
-        /// ユーザーが買った。
+        /// Purchased by the user.
         Purchase = 1,
-        /// Discord Nitro。
+        /// Discord Nitro.
         PremiumSubscription = 2,
-        /// 開発者が贈った。
+        /// Gifted by the developer.
         DeveloperGift = 3,
-        /// 開発者がテストモードで買った。
+        /// Purchased by the developer in test mode.
         TestModePurchase = 4,
-        /// SKU が無料のときに得た。
+        /// Granted because the SKU is free.
         FreePurchase = 5,
-        /// ほかのユーザーが贈った。
+        /// Gifted by another user.
         UserGift = 6,
-        /// Nitro の特典として無料で得た。
+        /// Claimed for free as a Nitro perk.
         PremiumPurchase = 7,
-        /// アプリのサブスクリプションで買った。
+        /// Purchased as an app subscription.
         ApplicationSubscription = 8,
-        /// クエストの報酬。
+        /// A quest reward.
         QuestReward = 10,
     }
 }
 
-/// テスト用のエンタイトルメントを作る (`POST /applications/{id}/entitlements`)。
+/// Creates a test entitlement (`POST /applications/{id}/entitlements`).
 ///
-/// 支払いなしで SKU を使えるようにする。
+/// Grants access to an SKU without payment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreateTestEntitlement {
-    /// 使えるようにする SKU。
+    /// The SKU to grant access to.
     pub sku_id: SkuId,
-    /// 使えるようにするサーバーかユーザー (`owner_type` で分かる)。
+    /// The guild or user to grant access to (indicated by `owner_type`).
     pub owner_id: GenericId,
     pub owner_type: EntitlementOwnerType,
 }
 
 int_enum! {
-    /// テスト用のエンタイトルメントを与える相手の種類。
+    /// The kind of owner a test entitlement is granted to.
     pub enum EntitlementOwnerType: u8 {
-        /// サーバー (サーバーのサブスクリプション)。
+        /// A guild (guild subscription).
         Guild = 1,
-        /// ユーザー (ユーザーのサブスクリプション)。
+        /// A user (user subscription).
         User = 2,
     }
 }
 
 int_enum! {
-    /// エンタイトルメントの引き渡しの状態 (公式ドキュメントにない)。
+    /// The fulfillment status of an entitlement (not in the official docs).
     pub enum EntitlementFulfillmentStatus: u8 {
-        /// 分からない (仕様では `UNKNOWN`)。
+        /// Unknown (`UNKNOWN` in the `OpenAPI` spec).
         Unspecified = 0,
         FulfillmentNotNeeded = 1,
         FulfillmentNeeded = 2,
@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントの Entitlement の例
+        // The Entitlement example from the official docs
         let e: Entitlement = serde_json::from_str(
             r#"{
               "id": "1019653849998299136",

@@ -1,74 +1,74 @@
-//! SKU (アプリが売る有料の商品)。
+//! SKUs (paid products an app sells).
 //!
-//! 公式の仕様には SKU の型がないので、項目と値は公式ドキュメント
-//! (developers/resources/sku.mdx) から。構造の表にない項目は、ドキュメントの例から足した。
+//! The `OpenAPI` spec has no SKU type, so fields and values are from the official docs
+//! (developers/resources/sku.mdx). Fields not in the structure table were added from the docs' example.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{ApplicationId, GenericId, SkuId};
 
-/// SKU (`GET /applications/{id}/skus`)。
+/// An SKU (`GET /applications/{id}/skus`).
 ///
-/// サブスクリプションには、`Subscription` と `SubscriptionGroup` の 2 つの SKU が見える。
-/// エンタイトルメントなどには `Subscription` の方を使う。
+/// A subscription shows two SKUs: `Subscription` and `SubscriptionGroup`.
+/// Use the `Subscription` one for entitlements and the like.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sku {
     pub id: SkuId,
     #[serde(rename = "type")]
     pub kind: SkuType,
-    /// 持ち主のアプリ。
+    /// The owning app.
     pub application_id: ApplicationId,
-    /// 買う人に見せる名前。
+    /// The name shown to buyers.
     pub name: String,
-    /// 名前から作られた URL の一部。
+    /// A URL slug generated from the name.
     pub slug: String,
     #[serde(default)]
     pub flags: SkuFlags,
-    /// 依存する SKU (ドキュメントの例にだけある)。
+    /// SKUs it depends on (only in the docs' example).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dependent_sku_id: Option<SkuId>,
-    /// ドキュメントの例にだけある項目 (意味は書かれていない)。
+    /// A field only in the docs' example (its meaning is not documented).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub manifest_labels: Option<Vec<GenericId>>,
-    /// ドキュメントの例にだけある項目 (意味は書かれていない)。
+    /// A field only in the docs' example (its meaning is not documented).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access_type: Option<u8>,
-    /// ドキュメントの例にだけある項目 (意味は書かれていない)。
+    /// A field only in the docs' example (its meaning is not documented).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<u32>,
-    /// 発売日 (ドキュメントの例にだけある)。
+    /// The release date (only in the docs' example).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub release_date: Option<String>,
-    /// ドキュメントの例にだけある項目 (意味は書かれていない)。
+    /// A field only in the docs' example (its meaning is not documented).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub premium: Option<bool>,
-    /// 年齢の確認を出すか (ドキュメントの例にだけある)。
+    /// Whether an age check is shown (only in the docs' example).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub show_age_gate: Option<bool>,
 }
 
 int_enum! {
-    /// SKU の種類。
+    /// The type of an SKU.
     pub enum SkuType: u8 {
-        /// 一度買えばずっと使えるもの。
+        /// A one-time purchase usable forever.
         Durable = 2,
-        /// 使い切るもの。
+        /// A consumable.
         Consumable = 3,
-        /// 定期的に払うサブスクリプション。
+        /// A recurring subscription.
         Subscription = 5,
-        /// サブスクリプションごとに自動で作られるグループ (今は使わない)。
+        /// A group generated automatically for each subscription (currently unused).
         SubscriptionGroup = 6,
     }
 }
 
 flags! {
-    /// SKU のフラグ。
+    /// SKU flags.
     pub struct SkuFlags: u64 {
-        /// 買える。
+        /// Available for purchase.
         const AVAILABLE = 1 << 2;
-        /// サーバーのサブスクリプション (買った人が 1 つのサーバーに適用し、そのサーバーの全員が使える)。
+        /// A guild subscription (the buyer applies it to one guild, and everyone in that guild can use it).
         const GUILD_SUBSCRIPTION = 1 << 7;
-        /// ユーザーのサブスクリプション (買った人がすべてのサーバーで使える)。
+        /// A user subscription (the buyer can use it in every guild).
         const USER_SUBSCRIPTION = 1 << 8;
     }
 }
@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントの SKU の例
+        // The SKU example from the official docs
         let sku: Sku = serde_json::from_str(
             r#"{
               "id": "1088510058284990888",

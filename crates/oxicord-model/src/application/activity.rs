@@ -1,51 +1,51 @@
-//! 埋め込みのアクティビティ (Discord の中で動くアプリ) の実行中のインスタンス。
+//! A running instance of an embedded activity (an app that runs inside Discord).
 //!
-//! 項目と値は公式の仕様と公式ドキュメント (developers/resources/application.mdx の
-//! Get Application Activity Instance) から。
+//! Fields and values are from the `OpenAPI` spec and the official docs (Get Application Activity
+//! Instance in developers/resources/application.mdx).
 
 use serde::{Deserialize, Serialize};
 
 use crate::{ApplicationId, ChannelId, GuildId, UserId};
 
-/// アクティビティのインスタンス (`GET /applications/{id}/activity-instances/{instance_id}`)。
+/// An activity instance (`GET /applications/{id}/activity-instances/{instance_id}`).
 ///
-/// interaction の応答で返る `CallbackActivityInstance` とは別のもの。
+/// Not the same as the `CallbackActivityInstance` returned in an interaction response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EmbeddedActivityInstance {
     pub application_id: ApplicationId,
-    /// インスタンスの ID。
+    /// The instance ID.
     pub instance_id: String,
-    /// 起動ごとの ID (公式ドキュメントでは Snowflake、仕様では文字列)。
+    /// The ID of this launch (a snowflake in the official docs, a string in the `OpenAPI` spec).
     pub launch_id: String,
-    /// 動いている場所。
+    /// Where it is running.
     pub location: ActivityLocation,
-    /// 繋がっているユーザー。
+    /// The connected users.
     pub users: Vec<UserId>,
 }
 
-/// アクティビティが動いている場所。
+/// The location an activity is running in.
 ///
-/// 仕様ではサーバーのチャンネル (`GuildChannelLocation`) と DM (`PrivateChannelLocation`) で
-/// 別の型だが、`guild_id` があるかだけが違うので 1 つの型にする。
+/// The `OpenAPI` spec has separate types for a guild channel (`GuildChannelLocation`) and a DM
+/// (`PrivateChannelLocation`), but they differ only in whether `guild_id` is present, so this is one type.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActivityLocation {
-    /// 場所の ID。
+    /// The location ID.
     pub id: String,
     pub kind: ActivityLocationKind,
     pub channel_id: ChannelId,
-    /// サーバーのチャンネルのとき、そのサーバー。
+    /// For a guild channel, its guild.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
 }
 
 str_enum! {
-    /// アクティビティが動いている場所の種類。
+    /// The kind of location an activity is running in.
     pub enum ActivityLocationKind {
-        /// サーバーのチャンネル。
+        /// A guild channel.
         GuildChannel = "gc",
-        /// DM かグループ DM。
+        /// A DM or group DM.
         PrivateChannel = "pc",
-        /// パーティー (仕様にだけある)。
+        /// A party (only in the `OpenAPI` spec).
         Party = "party",
     }
 }
@@ -56,7 +56,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントの Activity Instance の例 (末尾のカンマは除いた)
+        // The Activity Instance example from the official docs (trailing commas removed)
         let instance: EmbeddedActivityInstance = serde_json::from_str(
             r#"{
               "application_id": "1215413995645968394",

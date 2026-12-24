@@ -1,46 +1,46 @@
-//! サブスクリプション (SKU への定期的な支払い)。
+//! Subscriptions (recurring payments for an SKU).
 //!
-//! 項目と値は公式の仕様と公式ドキュメント (developers/resources/subscription.mdx) から。
+//! Fields and values are from the `OpenAPI` spec and the official docs (developers/resources/subscription.mdx).
 
 use serde::{Deserialize, Serialize};
 
 use crate::{EntitlementId, SkuId, SubscriptionId, Timestamp, UserId};
 
-/// サブスクリプション (`GET /skus/{id}/subscriptions`)。
+/// A subscription (`GET /skus/{id}/subscriptions`).
 ///
-/// 特典を与えるかどうかは `status` ではなく、エンタイトルメントで決める。
+/// Whether to grant benefits is decided by entitlements, not `status`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Subscription {
-    /// ID (始まった時刻もここから分かる)。
+    /// The ID (the start time can also be derived from it).
     pub id: SubscriptionId,
-    /// 払っているユーザー。
+    /// The paying user.
     pub user_id: UserId,
-    /// 払っている SKU。
+    /// The SKUs being paid for.
     pub sku_ids: Vec<SkuId>,
-    /// 更新のときに切り替わる SKU。
+    /// The SKUs it switches to on renewal.
     pub renewal_sku_ids: Option<Vec<SkuId>>,
-    /// このサブスクリプションで得たエンタイトルメント。
+    /// The entitlements granted by this subscription.
     pub entitlement_ids: Vec<EntitlementId>,
-    /// 今の期間の始まり。
+    /// The start of the current period.
     pub current_period_start: Timestamp,
-    /// 今の期間の終わり。
+    /// The end of the current period.
     pub current_period_end: Timestamp,
     pub status: SubscriptionStatus,
-    /// 解約した時刻。
+    /// When it was canceled.
     pub canceled_at: Option<Timestamp>,
-    /// 支払いに使ったものの国 (ISO 3166-1 alpha-2。限られた `OAuth2` のスコープで頼んだときだけ)。
+    /// The country of the payment source (ISO 3166-1 alpha-2; only when requested with a restricted `OAuth2` scope).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub country: Option<String>,
 }
 
 int_enum! {
-    /// サブスクリプションの状態。
+    /// A subscription status.
     pub enum SubscriptionStatus: u8 {
-        /// 有効で、更新される。
+        /// Active and will renew.
         Active = 0,
-        /// 有効でなく、請求もされない。
+        /// Not active and not being charged.
         Inactive = 1,
-        /// 有効だが、更新されない (解約した)。
+        /// Active but will not renew (canceled).
         Ending = 2,
     }
 }
@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントの Subscription の例
+        // The Subscription example from the official docs
         let sub: Subscription = serde_json::from_str(
             r#"{
               "id": "1278078770116427839",

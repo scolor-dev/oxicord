@@ -1,57 +1,57 @@
-//! 開発者のチーム。
+//! Developer teams.
 //!
-//! 項目と値は公式の仕様と公式ドキュメント (developers/topics/teams.mdx) から。
+//! Fields and values are from the `OpenAPI` spec and the official docs (developers/topics/teams.mdx).
 
 use serde::{Deserialize, Serialize};
 
 use crate::{TeamId, User, UserId};
 
-/// チーム (アプリの `team` で届く)。
+/// A team (arrives as an application's `team`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Team {
     pub id: TeamId,
-    /// アイコンの画像のハッシュ。
+    /// The icon image hash.
     pub icon: Option<String>,
     pub name: String,
-    /// 持ち主 (持ち主の役割は `TeamMember::role` には出ない)。
+    /// The owner (the owner's role does not appear in `TeamMember::role`).
     pub owner_user_id: UserId,
     pub members: Vec<TeamMember>,
 }
 
-/// チームのメンバー。
+/// A team member.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TeamMember {
-    /// メンバーのユーザー (一部の項目だけ)。
+    /// The member's user (partial).
     pub user: User,
     pub team_id: TeamId,
-    /// 招待中か、参加済みか。
+    /// Whether invited or joined.
     pub membership_state: TeamMembershipState,
-    /// 役割 (公式ドキュメントの例にはないので、省かれても読めるようにする)。
+    /// The role (not in the official docs' example, so it may be omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub role: Option<TeamMemberRole>,
-    /// 権限 (いつも `["*"]`。公式ドキュメントの例にだけある古い項目)。
+    /// Permissions (always `["*"]`; a legacy field only in the official docs' example).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub permissions: Vec<String>,
 }
 
 int_enum! {
-    /// チームへの参加の状態。
+    /// A team membership state.
     pub enum TeamMembershipState: u8 {
-        /// 招待されている。
+        /// Invited.
         Invited = 1,
-        /// 招待を受けた。
+        /// Accepted the invite.
         Accepted = 2,
     }
 }
 
 str_enum! {
-    /// チームのメンバーの役割 (持ち主はここに出ず、`Team::owner_user_id` で分かる)。
+    /// A team member's role (the owner does not appear here; see `Team::owner_user_id`).
     pub enum TeamMemberRole {
-        /// 管理者 (チームやアプリを消すなどの取り返しのつかない操作以外はできる)。
+        /// Admin (can do everything except irreversible actions such as deleting the team or apps).
         Admin = "admin",
-        /// 開発者 (アプリの秘密の情報を見たり、限られた設定を変えたりできる)。
+        /// Developer (can view the app's secrets and change limited settings).
         Developer = "developer",
-        /// 読むだけ。
+        /// Read-only.
         ReadOnly = "read_only",
     }
 }
@@ -62,7 +62,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントの Application の例の `team` (`role` は足した)
+        // The `team` from the Application example in the official docs (`role` added)
         let team: Team = serde_json::from_str(
             r#"{
               "name": "A team",

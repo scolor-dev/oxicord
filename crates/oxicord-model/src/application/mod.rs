@@ -1,17 +1,17 @@
-//! アプリケーションまわりの型。
+//! Application types.
 //!
-//! アプリ情報そのもの ([`Application`]) はこのファイルにある。
+//! The application itself ([`Application`]) is in this file.
 //!
-//! - `activity`: 埋め込みのアクティビティの実行中のインスタンス。
-//! - `connection`: ユーザーが連携している外部のアカウント。
-//! - `entitlement`: エンタイトルメント。
-//! - `identity`: Social SDK のアプリの身元と、そのプロフィール。
-//! - `lobby`: ロビー (Social SDK)。
-//! - `oauth2`: `OAuth2` と `OpenID` Connect、Social SDK の仮アカウントのトークン。
-//! - `role_connection`: ロールの連携。
-//! - `sku`: SKU (アプリが売る有料の商品)。
-//! - `subscription`: サブスクリプション。
-//! - `team`: 開発者のチーム。
+//! - `activity`: running instances of embedded activities.
+//! - `connection`: external accounts a user has connected.
+//! - `entitlement`: entitlements.
+//! - `identity`: Social SDK application identities and their profiles.
+//! - `lobby`: lobbies (Social SDK).
+//! - `oauth2`: `OAuth2` and `OpenID` Connect, and tokens for Social SDK provisional accounts.
+//! - `role_connection`: role connections.
+//! - `sku`: SKUs (paid products an app sells).
+//! - `subscription`: subscriptions.
+//! - `team`: developer teams.
 
 mod activity;
 mod connection;
@@ -64,141 +64,141 @@ use crate::{
     User,
 };
 
-/// アプリケーション。
+/// An application.
 ///
-/// `GET /applications/@me` / `GET /oauth2/applications/@me` (自分のアプリ。`owner` や `team`
-/// などの項目も入る)、`GET /oauth2/@me` の `application`、メッセージの `application`
-/// (一部の項目だけ)、添付 (クリップ) の `application` で届く。
+/// Arrives from `GET /applications/@me` / `GET /oauth2/applications/@me` (your own app; also includes
+/// fields such as `owner` and `team`), as `application` in `GET /oauth2/@me`, as a message's
+/// `application` (partial), and as an attachment's (clip's) `application`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Application {
     pub id: ApplicationId,
     pub name: String,
-    /// アイコンの画像のハッシュ。
+    /// The icon image hash.
     pub icon: Option<String>,
     pub description: String,
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub kind: Option<ApplicationType>,
-    /// Rich Presence の招待に出す画像のハッシュ。
+    /// The hash of the image shown in Rich Presence invites.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover_image: Option<String>,
-    /// Discord で売っているゲームのとき、その SKU。
+    /// For a game sold on Discord, its SKU.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub primary_sku_id: Option<SkuId>,
-    /// 公開されているフラグ (31 ビットまで。それより上は `flags_new` にだけ入る)。
+    /// The public flags (up to 31 bits; higher bits are only in `flags_new`).
     #[serde(default)]
     pub flags: ApplicationFlags,
-    /// すべてのフラグを数値の文字列にしたもの。[`Application::all_flags`] で読む。
+    /// All flags as a numeric string. Read with [`Application::all_flags`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags_new: Option<String>,
-    /// アプリケーションの bot。
+    /// The application's bot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bot: Option<User>,
-    /// Discord で売っているゲームのとき、ストアのページの URL の一部。
+    /// For a game sold on Discord, the URL slug of its store page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slug: Option<String>,
-    /// 公式ドキュメントにない項目。
+    /// Not in the official docs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conjure_project_id: Option<GenericId>,
-    /// 公式ドキュメントにない項目。
+    /// Not in the official docs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vibegrations_project_id: Option<GenericId>,
-    /// 結びつけたサーバー (サポートサーバーなど)。
+    /// The linked guild (such as a support server).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// RPC の接続元の URL (RPC を使うとき)。
+    /// RPC origin URLs (when using RPC).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rpc_origins: Vec<String>,
-    /// `false` なら、持ち主しかサーバーに入れられない。
+    /// If `false`, only the owner can add it to guilds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bot_public: Option<bool>,
-    /// `true` なら、OAuth2 の認可コードの流れを終えたときだけ bot がサーバーに入る。
+    /// If `true`, the bot joins a guild only after the full `OAuth2` authorization code flow.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bot_require_code_grant: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terms_of_service_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub privacy_policy_url: Option<String>,
-    /// 自前のインストール用 URL。
+    /// A custom install URL.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_install_url: Option<String>,
-    /// アプリ内のインストールのリンクの設定。
+    /// Settings for the in-app install link.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub install_params: Option<InstallParams>,
-    /// インストール先 (サーバー・ユーザー) ごとの既定のスコープと権限。
+    /// Default scopes and permissions per installation context (guild, user).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integration_types_config: Option<IntegrationTypesConfig>,
-    /// interaction の署名を確かめる公開鍵 (16 進)。
+    /// The public key (hex) for verifying interaction signatures.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verify_key: Option<String>,
-    /// アクティビティに参加できる人数の上限 (仕様では -1 も取りうる)。
+    /// The maximum number of participants in an activity (may be -1 in the `OpenAPI` spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_participants: Option<i32>,
-    /// アプリの内容を表すタグ (5 つまで)。
+    /// Tags describing the app's content (up to 5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
-    /// `OAuth2` のリダイレクト先。
+    /// `OAuth2` redirect URIs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub redirect_uris: Vec<String>,
-    /// interaction を HTTP で受け取る URL。
+    /// The URL that receives interactions over HTTP.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interactions_endpoint_url: Option<String>,
-    /// ロールの連携の確認に使う URL。
+    /// The URL used for role connection verification.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub role_connections_verification_url: Option<String>,
-    /// 持ち主 (一部の項目だけ)。
+    /// The owner (partial).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner: Option<User>,
-    /// チームが持つアプリなら、そのチーム。
+    /// If the app belongs to a team, that team.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team: Option<Team>,
-    /// 結びつけたサーバー (一部の項目だけ。公式ドキュメントにだけある)。
+    /// The linked guild (partial; only in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild: Option<ApplicationGuild>,
-    /// 入っているサーバーのおおよその数。
+    /// The approximate number of guilds it is in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approximate_guild_count: Option<u32>,
-    /// ユーザーにインストールした人のおおよその数。
+    /// The approximate number of users who installed it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approximate_user_install_count: Option<u32>,
-    /// `OAuth2` で認可した人のおおよその数。
+    /// The approximate number of users who authorized it via `OAuth2`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approximate_user_authorization_count: Option<u32>,
-    /// Webhook のイベントを受け取る URL。
+    /// The URL that receives webhook events.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_webhooks_url: Option<String>,
-    /// Webhook のイベントが有効か。
+    /// Whether webhook events are enabled.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_webhooks_status: Option<ApplicationEventWebhookStatus>,
-    /// 受け取る Webhook のイベントの種類。
+    /// The webhook event types to receive.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub event_webhooks_types: Vec<WebhookEventType>,
-    /// interaction の中身を調べるか (公式ドキュメントにない)。
+    /// Whether interaction contents are inspected (not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub explicit_content_filter: Option<ApplicationExplicitContentFilter>,
-    /// このアプリが求められる `OAuth2` のスコープ (公式ドキュメントにない)。
+    /// The `OAuth2` scopes this app may request (not in the official docs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub eligible_oauth2_scopes: Vec<OAuth2Scope>,
-    /// 公式ドキュメントの `GET /oauth2/@me` の例にだけある項目 (意味は書かれていない)。
+    /// A field only in the `GET /oauth2/@me` example in the official docs (its meaning is not documented).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hook: Option<bool>,
 }
 
-/// アプリに結びつけたサーバー (一部の項目だけ)。
+/// A guild linked to an app (partial).
 ///
-/// 公式ドキュメントは「一部の項目だけのサーバー」とだけ書き、どの項目が入るかは書いていない。
-/// どのサーバーの形にもある項目だけを読む。
+/// The official docs only say "a partial guild" and do not say which fields are included.
+/// Only fields present in every guild shape are read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApplicationGuild {
     pub id: GuildId,
     pub name: String,
-    /// アイコンの画像のハッシュ。
+    /// The icon image hash.
     pub icon: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// 招待の背景の画像のハッシュ。
+    /// The invite splash image hash.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub splash: Option<String>,
-    /// バナーの画像のハッシュ。
+    /// The banner image hash.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub banner: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -206,139 +206,139 @@ pub struct ApplicationGuild {
 }
 
 int_enum! {
-    /// Webhook のイベントが有効か。
+    /// Whether webhook events are enabled.
     pub enum ApplicationEventWebhookStatus: u8 {
-        /// 開発者が無効にした (既定)。
+        /// Disabled by the developer (default).
         Disabled = 1,
-        /// 開発者が有効にした。
+        /// Enabled by the developer.
         Enabled = 2,
-        /// Discord が無効にした (使われていないときなど)。
+        /// Disabled by Discord (for example, when unused).
         DisabledByDiscord = 3,
     }
 }
 
 int_enum! {
-    /// interaction の中身を調べるか (公式ドキュメントにない)。
+    /// Whether interaction contents are inspected (not in the official docs).
     pub enum ApplicationExplicitContentFilter: u8 {
-        /// サーバーの設定に従う。
+        /// Follows the guild's settings.
         Inherit = 0,
-        /// いつも調べる。
+        /// Always inspected.
         Always = 1,
     }
 }
 
 str_enum! {
-    /// Webhook で受け取るイベントの種類。
+    /// The kind of event received via webhook.
     ///
-    /// 値は公式の仕様と公式ドキュメント (developers/events/webhook-events.mdx の Event Types) から。
+    /// Values are from the `OpenAPI` spec and the official docs (Event Types in developers/events/webhook-events.mdx).
     pub enum WebhookEventType {
-        /// アプリが認可された。
+        /// The app was authorized.
         ApplicationAuthorized = "APPLICATION_AUTHORIZED",
-        /// アプリの認可が取り消された。
+        /// The app's authorization was revoked.
         ApplicationDeauthorized = "APPLICATION_DEAUTHORIZED",
-        /// エンタイトルメントができた。
+        /// An entitlement was created.
         EntitlementCreate = "ENTITLEMENT_CREATE",
-        /// エンタイトルメントが変わった。
+        /// An entitlement was updated.
         EntitlementUpdate = "ENTITLEMENT_UPDATE",
-        /// エンタイトルメントが消された。
+        /// An entitlement was deleted.
         EntitlementDelete = "ENTITLEMENT_DELETE",
-        /// クエストに参加した (今は使えない)。
+        /// A user enrolled in a quest (currently unavailable).
         QuestUserEnrollment = "QUEST_USER_ENROLLMENT",
-        /// ロビーでメッセージが送られた。
+        /// A message was sent in a lobby.
         LobbyMessageCreate = "LOBBY_MESSAGE_CREATE",
-        /// ロビーのメッセージが変わった。
+        /// A lobby message was updated.
         LobbyMessageUpdate = "LOBBY_MESSAGE_UPDATE",
-        /// ロビーのメッセージが消された。
+        /// A lobby message was deleted.
         LobbyMessageDelete = "LOBBY_MESSAGE_DELETE",
-        /// Social SDK の使用中に DM が送られた。
+        /// A DM was sent while using the Social SDK.
         GameDirectMessageCreate = "GAME_DIRECT_MESSAGE_CREATE",
-        /// Social SDK の使用中に DM が変わった。
+        /// A DM was updated while using the Social SDK.
         GameDirectMessageUpdate = "GAME_DIRECT_MESSAGE_UPDATE",
-        /// Social SDK の使用中に DM が消された。
+        /// A DM was deleted while using the Social SDK.
         GameDirectMessageDelete = "GAME_DIRECT_MESSAGE_DELETE",
     }
 }
 
-/// アプリの設定を変える (`PATCH /applications/@me`)。
+/// Edits the app's settings (`PATCH /applications/@me`).
 ///
-/// 送った項目だけが変わる。
+/// Only the fields sent are changed.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditApplication {
-    /// 説明。
+    /// The description.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<EditApplicationDescription>,
-    /// アイコン (data URI。null で消す)。
+    /// The icon (a data URI; null removes it).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub icon: Nullable<String>,
-    /// Rich Presence の招待に出す画像 (data URI。null で消す)。
+    /// The image shown in Rich Presence invites (a data URI; null removes it).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub cover_image: Nullable<String>,
-    /// アプリを持つチーム (公式ドキュメントにない)。
+    /// The team that owns the app (not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team_id: Option<TeamId>,
-    /// フラグ (変えられるのは `GATEWAY_PRESENCE_LIMITED`, `GATEWAY_GUILD_MEMBERS_LIMITED`,
-    /// `GATEWAY_MESSAGE_CONTENT_LIMITED` だけ)。
+    /// Flags (only `GATEWAY_PRESENCE_LIMITED`, `GATEWAY_GUILD_MEMBERS_LIMITED`, and
+    /// `GATEWAY_MESSAGE_CONTENT_LIMITED` can be changed).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<ApplicationFlags>,
-    /// interaction を HTTP で受け取る URL。
+    /// The URL that receives interactions over HTTP.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub interactions_endpoint_url: Nullable<String>,
-    /// interaction の中身を調べるか (公式ドキュメントにない)。
+    /// Whether interaction contents are inspected (not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub explicit_content_filter: Option<ApplicationExplicitContentFilter>,
-    /// アクティビティに参加できる人数の上限 (公式ドキュメントにない。-1 も取りうる)。
+    /// The maximum number of participants in an activity (not in the official docs; may be -1).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_participants: Option<i32>,
-    /// 種類 (公式ドキュメントにない)。
+    /// The type (not in the official docs).
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub kind: Option<ApplicationType>,
-    /// アプリの内容を表すタグ (1 つ 20 文字まで、5 つまで)。
+    /// Tags describing the app's content (up to 20 characters each, up to 5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
-    /// 自前のインストール用 URL。
+    /// A custom install URL.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub custom_install_url: Nullable<String>,
-    /// アプリ内のインストールのリンクの設定。
+    /// Settings for the in-app install link.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub install_params: Nullable<InstallParams>,
-    /// ロールの連携の確認に使う URL。
+    /// The URL used for role connection verification.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub role_connections_verification_url: Nullable<String>,
-    /// インストール先ごとの既定のスコープと権限。
+    /// Default scopes and permissions per installation context.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integration_types_config: Option<IntegrationTypesConfig>,
-    /// Webhook のイベントを有効にするか (`Disabled` か `Enabled` だけ)。
+    /// Whether to enable webhook events (only `Disabled` or `Enabled`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_webhooks_status: Option<ApplicationEventWebhookStatus>,
-    /// Webhook のイベントを受け取る URL。
+    /// The URL that receives webhook events.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub event_webhooks_url: Nullable<String>,
-    /// 受け取る Webhook のイベントの種類。
+    /// The webhook event types to receive.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_webhooks_types: Option<Vec<WebhookEventType>>,
 }
 
-/// アプリの説明 (変えるとき)。
+/// An app description (when editing).
 ///
-/// 公式ドキュメントでは文字列、仕様では言語ごとの訳つきのオブジェクト。どちらでも送れる。
+/// A string in the official docs, an object with per-locale translations in the `OpenAPI` spec. Either can be sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]
 pub enum EditApplicationDescription {
-    /// 文字列だけ。
+    /// A plain string.
     Plain(String),
-    /// 言語ごとの訳つき (仕様にだけある形)。
+    /// With per-locale translations (a shape only in the `OpenAPI` spec).
     Localized {
-        /// 既定の説明 (400 文字まで)。
+        /// The default description (up to 400 characters).
         default: String,
-        /// 言語ごとの説明。
+        /// Descriptions per locale.
         #[serde(skip_serializing_if = "Option::is_none")]
         localizations: Option<HashMap<Locale, String>>,
     },
 }
 
 impl Application {
-    /// すべてのフラグ。`flags_new` があればそれを、なければ `flags` を使う。
+    /// Returns all flags: `flags_new` if present, otherwise `flags`.
     #[must_use]
     pub fn all_flags(&self) -> ApplicationFlags {
         self.flags_new
@@ -349,167 +349,167 @@ impl Application {
 }
 
 int_enum! {
-    /// アプリケーションの種類。
+    /// The type of an application.
     pub enum ApplicationType: u8 {
-        /// サーバーのロールのサブスクリプション。
+        /// A guild role subscription.
         GuildRoleSubscriptions = 4,
     }
 }
 
 flags! {
-    /// アプリケーションのフラグ。
+    /// Application flags.
     ///
-    /// ビットは公式ドキュメント (developers/resources/application.mdx の Application Flags) から。
+    /// Bits are from the official docs (Application Flags in developers/resources/application.mdx).
     pub struct ApplicationFlags: u64 {
-        /// 自動モデレーションの API を使っている。
+        /// Uses the auto moderation API.
         const APPLICATION_AUTO_MODERATION_RULE_CREATE_BADGE = 1 << 6;
-        /// プレゼンスの intent (100 サーバー以上)。
+        /// The presence intent (100 or more guilds).
         const GATEWAY_PRESENCE = 1 << 12;
-        /// プレゼンスの intent (100 サーバー未満)。
+        /// The presence intent (fewer than 100 guilds).
         const GATEWAY_PRESENCE_LIMITED = 1 << 13;
-        /// メンバーの intent (100 サーバー以上)。
+        /// The guild members intent (100 or more guilds).
         const GATEWAY_GUILD_MEMBERS = 1 << 14;
-        /// メンバーの intent (100 サーバー未満)。
+        /// The guild members intent (fewer than 100 guilds).
         const GATEWAY_GUILD_MEMBERS_LIMITED = 1 << 15;
-        /// 急に増えたため認証が止まっている。
+        /// Verification is paused due to unusually rapid growth.
         const VERIFICATION_PENDING_GUILD_LIMIT = 1 << 16;
-        /// Discord の中に埋め込まれるアプリ。
+        /// An app embedded in Discord.
         const EMBEDDED = 1 << 17;
-        /// メッセージの内容の intent (100 サーバー以上)。
+        /// The message content intent (100 or more guilds).
         const GATEWAY_MESSAGE_CONTENT = 1 << 18;
-        /// メッセージの内容の intent (100 サーバー未満)。
+        /// The message content intent (fewer than 100 guilds).
         const GATEWAY_MESSAGE_CONTENT_LIMITED = 1 << 19;
-        /// グローバルなコマンドを登録している。
+        /// Has registered global commands.
         const APPLICATION_COMMAND_BADGE = 1 << 23;
     }
 }
 
-/// アプリ内のインストールのリンクの設定。
+/// Settings for the in-app install link.
 ///
-/// 送るとき (仕様では、どちらの項目も省ける) も同じ型。
+/// The same type is used when sending (in the `OpenAPI` spec, both fields may be omitted).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct InstallParams {
-    /// サーバーに入れるときのスコープ (送るときは `applications.commands` と `bot` だけ)。
+    /// Scopes for adding it to a guild (when sending, only `applications.commands` and `bot`).
     #[serde(default)]
     pub scopes: Vec<OAuth2Scope>,
-    /// bot のロールに求める権限。
+    /// The permissions requested for the bot's role.
     #[serde(default)]
     pub permissions: Permissions,
 }
 
 int_enum! {
-    /// アプリのインストール先。
+    /// Where an app is installed.
     pub enum ApplicationIntegrationType: u8 {
-        /// サーバー。
+        /// A guild.
         GuildInstall = 0,
-        /// ユーザー。
+        /// A user.
         UserInstall = 1,
     }
 }
 
-/// インストール先ごとの設定 (JSON ではインストール先の値 `"0"` / `"1"` を鍵にした辞書)。
+/// Settings per installation context (in JSON, a map keyed by the installation context value `"0"` / `"1"`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct IntegrationTypesConfig {
-    /// サーバーへのインストール (`"0"`)。
+    /// Guild installation (`"0"`).
     #[serde(rename = "0", skip_serializing_if = "Option::is_none")]
     pub guild_install: Option<IntegrationTypeConfig>,
-    /// ユーザーへのインストール (`"1"`)。
+    /// User installation (`"1"`).
     #[serde(rename = "1", skip_serializing_if = "Option::is_none")]
     pub user_install: Option<IntegrationTypeConfig>,
-    /// まだ知らないインストール先。
+    /// Installation contexts not known yet.
     #[serde(flatten)]
     pub other: BTreeMap<String, IntegrationTypeConfig>,
 }
 
-/// 1 つのインストール先の設定。
+/// Settings for one installation context.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct IntegrationTypeConfig {
-    /// アプリ内のインストールのリンクの設定。
+    /// Settings for the in-app install link.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub oauth2_install_params: Option<InstallParams>,
 }
 
 str_enum! {
-    /// `OAuth2` のスコープ。
+    /// An `OAuth2` scope.
     ///
-    /// 値は公式の仕様と公式ドキュメント (developers/topics/oauth2.mdx の `OAuth2` Scopes) から
-    /// (`identify.premium` と `sdk.*` はドキュメントだけにある)。
+    /// Values are from the `OpenAPI` spec and the official docs (`OAuth2` Scopes in developers/topics/oauth2.mdx)
+    /// (`identify.premium` and `sdk.*` are only in the docs).
     pub enum OAuth2Scope {
-        /// 「最近遊んだもの」を読む。
+        /// Reads "recently played".
         ActivitiesRead = "activities.read",
-        /// アクティビティを変える。
+        /// Updates activities.
         ActivitiesWrite = "activities.write",
-        /// アクティビティの招待を送る。
+        /// Sends activity invites.
         ActivitiesInvitesWrite = "activities.invites.write",
-        /// アプリのビルドを読む。
+        /// Reads app builds.
         ApplicationsBuildsRead = "applications.builds.read",
-        /// アプリのビルドを上げる。
+        /// Uploads app builds.
         ApplicationsBuildsUpload = "applications.builds.upload",
-        /// サーバーでコマンドを使う。
+        /// Uses commands in guilds.
         ApplicationsCommands = "applications.commands",
-        /// コマンドの権限を変える。
+        /// Updates command permissions.
         ApplicationsCommandsPermissionsUpdate = "applications.commands.permissions.update",
-        /// Bearer トークンでコマンドを変える (client credentials のときだけ)。
+        /// Updates commands with a Bearer token (client credentials only).
         ApplicationsCommandsUpdate = "applications.commands.update",
-        /// エンタイトルメントを読む。
+        /// Reads entitlements.
         ApplicationsEntitlements = "applications.entitlements",
-        /// ストアの情報を読み書きする。
+        /// Reads and updates store data.
         ApplicationsStoreUpdate = "applications.store.update",
-        /// bot をサーバーに入れる。
+        /// Adds a bot to a guild.
         Bot = "bot",
-        /// 連携しているアカウントを読む。
+        /// Reads connected accounts.
         Connections = "connections",
-        /// DM とグループ DM の情報を読む。
+        /// Reads DM and group DM info.
         DmChannelsRead = "dm_channels.read",
-        /// メールアドレスを読む。
+        /// Reads the email address.
         Email = "email",
-        /// グループ DM に入れる。
+        /// Joins group DMs.
         GdmJoin = "gdm.join",
-        /// 参加しているサーバーを読む。
+        /// Reads the guilds the user is in.
         Guilds = "guilds",
-        /// サーバーに入れる。
+        /// Joins guilds.
         GuildsJoin = "guilds.join",
-        /// サーバーでのメンバー情報を読む。
+        /// Reads guild member info.
         GuildsMembersRead = "guilds.members.read",
-        /// `/users/@me` を読む (メールアドレスは除く)。
+        /// Reads `/users/@me` (excluding the email address).
         Identify = "identify",
-        /// Nitro の種類を読む。
+        /// Reads the Nitro type.
         IdentifyPremium = "identify.premium",
-        /// ローカルの RPC で、すべてのメッセージを読む。
+        /// Reads all messages over local RPC.
         MessagesRead = "messages.read",
-        /// `OpenID` Connect。
+        /// `OpenID` Connect.
         Openid = "openid",
-        /// フレンドなどの関係を読む。
+        /// Reads relationships such as friends.
         RelationshipsRead = "relationships.read",
-        /// ロールの連携の情報を書く。
+        /// Writes role connection info.
         RoleConnectionsWrite = "role_connections.write",
-        /// ローカルの RPC でクライアントを操作する。
+        /// Controls the client over local RPC.
         Rpc = "rpc",
-        /// ローカルの RPC でアクティビティを変える。
+        /// Updates activities over local RPC.
         RpcActivitiesWrite = "rpc.activities.write",
-        /// ローカルの RPC で通知を受け取る。
+        /// Receives notifications over local RPC.
         RpcNotificationsRead = "rpc.notifications.read",
-        /// ローカルの RPC で画面共有の状態を読む。
+        /// Reads screen share status over local RPC.
         RpcScreenshareRead = "rpc.screenshare.read",
-        /// ローカルの RPC で画面共有の設定を変える。
+        /// Updates screen share settings over local RPC.
         RpcScreenshareWrite = "rpc.screenshare.write",
-        /// ローカルの RPC でカメラの状態を読む。
+        /// Reads camera status over local RPC.
         RpcVideoRead = "rpc.video.read",
-        /// ローカルの RPC でカメラの設定を変える。
+        /// Updates camera settings over local RPC.
         RpcVideoWrite = "rpc.video.write",
-        /// ローカルの RPC でボイスの設定を読む。
+        /// Reads voice settings over local RPC.
         RpcVoiceRead = "rpc.voice.read",
-        /// ローカルの RPC でボイスの設定を変える。
+        /// Updates voice settings over local RPC.
         RpcVoiceWrite = "rpc.voice.write",
-        /// ユーザーの代わりにボイスに繋ぐ。
+        /// Connects to voice on the user's behalf.
         Voice = "voice",
-        /// Webhook を作る (トークンの応答で返る)。
+        /// Creates a webhook (returned in the token response).
         WebhookIncoming = "webhook.incoming",
-        /// Social SDK のプレゼンス・フレンドの機能 (公式ドキュメントの Social SDK の
-        /// developers/discord-social-sdk/core-concepts/oauth2-scopes.mdx にだけある)。
+        /// Social SDK presence and friends features (only in the Social SDK part of the official docs,
+        /// developers/discord-social-sdk/core-concepts/oauth2-scopes.mdx).
         SdkSocialLayerPresence = "sdk.social_layer_presence",
-        /// Social SDK の通信の機能 (ロビー・メッセージなど。`sdk.social_layer_presence` を含む。
-        /// 公式ドキュメントの Social SDK にだけある)。
+        /// Social SDK communication features (lobbies, messages, and so on; includes `sdk.social_layer_presence`;
+        /// only in the Social SDK part of the official docs).
         SdkSocialLayer = "sdk.social_layer",
     }
 }
@@ -520,7 +520,7 @@ mod tests {
 
     #[test]
     fn decodes_integration_types_config() {
-        // 公式ドキュメントの Application の例の一部
+        // Part of the Application example from the official docs
         let config: IntegrationTypesConfig = serde_json::from_str(
             r#"{
               "0": {"oauth2_install_params": {"scopes": ["applications.commands", "bot"], "permissions": "2048"}},
@@ -540,7 +540,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_full_application() {
-        // 公式ドキュメントの Application の例 (`install_params` と、チームのメンバーの `role` は足した)
+        // The Application example from the official docs (`install_params` and the team members' `role` added)
         let app: Application = serde_json::from_str(
             r#"{
               "bot_public": true,

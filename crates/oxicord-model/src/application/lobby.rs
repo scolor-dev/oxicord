@@ -1,6 +1,6 @@
-//! ロビー (Social SDK で、ゲームの中のチャットなどに使う集まり)。
+//! Lobbies (groups in the Social SDK used for things such as in-game chat).
 //!
-//! 項目と値は公式の仕様と公式ドキュメント (developers/resources/lobby.mdx) から。
+//! Fields and values are from the `OpenAPI` spec and the official docs (developers/resources/lobby.mdx).
 
 use std::collections::BTreeMap;
 
@@ -12,123 +12,123 @@ use crate::{
     Nonce, Nullable, SharedClientTheme, StickerId, Timestamp, User, UserId,
 };
 
-/// ロビー。
+/// A lobby.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lobby {
     pub id: LobbyId,
-    /// ロビーを作ったアプリ。
+    /// The app that created the lobby.
     pub application_id: ApplicationId,
-    /// 自由に使える文字列の組 (合わせて 1000 文字まで)。
+    /// Free-form string pairs (up to 1000 characters in total).
     pub metadata: Option<BTreeMap<String, String>>,
     pub members: Vec<LobbyMember>,
-    /// 繋いだサーバーのチャンネル。
+    /// The linked guild channel.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub linked_channel: Option<Box<Channel>>,
-    /// フラグ (仕様にだけあり、ビットの意味は書かれていない)。
+    /// Flags (only in the `OpenAPI` spec; the meaning of the bits is not documented).
     #[serde(default)]
     pub flags: u32,
-    /// このロビーのイベントを送る Webhook の URL (仕様にだけある)。
+    /// The URL of the webhook that receives this lobby's events (only in the `OpenAPI` spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub override_event_webhooks_url: Option<String>,
 }
 
-/// ロビーのメンバー。
+/// A lobby member.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LobbyMember {
-    /// ユーザー。
+    /// The user.
     pub id: UserId,
-    /// 自由に使える文字列の組 (合わせて 1000 文字まで)。
+    /// Free-form string pairs (up to 1000 characters in total).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<BTreeMap<String, String>>,
     #[serde(default)]
     pub flags: LobbyMemberFlags,
-    /// 追加の表示名 (ゲームのキャラクターの名前など。1-80 文字)。
+    /// An additional display name (such as a game character's name; 1-80 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_name: Option<String>,
 }
 
 flags! {
-    /// ロビーのメンバーのフラグ。
+    /// Lobby member flags.
     pub struct LobbyMemberFlags: u32 {
-        /// テキストチャンネルをロビーに繋げる (`CanLinkLobby`)。
+        /// Can link a text channel to the lobby (`CanLinkLobby`).
         const CAN_LINK_LOBBY = 1 << 0;
     }
 }
 
-/// ロビーのメンバーを足す・変える・外す。
+/// Adds, updates, or removes a lobby member.
 ///
-/// `POST /lobbies` と `PATCH /lobbies/{id}` の `members`、`POST /lobbies/{id}/members/bulk` の
-/// 要素、`PUT /lobbies/{id}/members/{user_id}` の本文 (このときは `id` を入れない) に使う。
+/// Used for `members` in `POST /lobbies` and `PATCH /lobbies/{id}`, the elements of
+/// `POST /lobbies/{id}/members/bulk`, and the body of `PUT /lobbies/{id}/members/{user_id}` (without `id` there).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditLobbyMember {
-    /// ユーザー (`PUT /lobbies/{id}/members/{user_id}` 以外では必須)。
+    /// The user (required except for `PUT /lobbies/{id}/members/{user_id}`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<UserId>,
-    /// 自由に使える文字列の組 (25 個まで、値は 1024 文字まで)。
+    /// Free-form string pairs (up to 25, values up to 1024 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<LobbyMemberFlags>,
-    /// 追加の表示名 (1-80 文字)。送らなければそのまま、null で消す。
+    /// An additional display name (1-80 characters). Unchanged if not sent; null removes it.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub additional_name: Nullable<String>,
-    /// `true` ならロビーから外す (`POST /lobbies/{id}/members/bulk` だけ。既定は `false`)。
+    /// If `true`, removes the member from the lobby (only `POST /lobbies/{id}/members/bulk`; default `false`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remove_member: Option<bool>,
 }
 
-/// ロビーを作る (`POST /lobbies`)・変える (`PATCH /lobbies/{id}`)。
+/// Creates (`POST /lobbies`) or updates (`PATCH /lobbies/{id}`) a lobby.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditLobby {
-    /// 自由に使える文字列の組 (変えるときは置き換わる)。
+    /// Free-form string pairs (replaced when updating).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<BTreeMap<String, String>>,
-    /// メンバー (25 人まで。変えるときは、ここにいないメンバーは外れる)。
+    /// Members (up to 25; when updating, members not listed here are removed).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub members: Option<Vec<EditLobbyMember>>,
-    /// 誰もいなくなってから閉じるまでの秒数 (5-604800)。
+    /// Seconds from when it becomes empty until it closes (5-604800).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub idle_timeout_seconds: Option<u32>,
-    /// フラグ (仕様にだけあり、1 だけ取りうる。意味は書かれていない)。
+    /// Flags (only in the `OpenAPI` spec; only 1 is possible; the meaning is not documented).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<u32>,
-    /// このロビーのイベントを送る Webhook の URL (仕様にだけある)。
+    /// The URL of the webhook that receives this lobby's events (only in the `OpenAPI` spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub override_event_webhooks_url: Option<String>,
-    /// 名前 (1-100 文字。仕様にだけある)。
+    /// The name (1-100 characters; only in the `OpenAPI` spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
 
 secret_string! {
-    /// ロビーを見分ける秘密の文字列 (250 文字まで)。Debug は伏せ字にする。
+    /// A secret string identifying the lobby (up to 250 characters). Redacted in `Debug`.
     pub struct LobbySecret;
 }
 
-/// 秘密の文字列でロビーを作るか、あれば入る (`PUT /lobbies`。Bearer トークンで使う)。
+/// Creates a lobby by secret string, or joins it if it exists (`PUT /lobbies`; used with a Bearer token).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreateOrJoinLobby {
-    /// ロビーを見分ける秘密の文字列 (250 文字まで)。
+    /// A secret string identifying the lobby (up to 250 characters).
     pub secret: LobbySecret,
-    /// 誰もいなくなってから閉じるまでの秒数 (5-604800)。
+    /// Seconds from when it becomes empty until it closes (5-604800).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub idle_timeout_seconds: Option<u32>,
-    /// ロビーに付ける文字列の組 (今のものを置き換える)。
+    /// String pairs for the lobby (replaces the current ones).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lobby_metadata: Option<BTreeMap<String, String>>,
-    /// 自分のメンバーに付ける文字列の組。
+    /// String pairs for your own member.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member_metadata: Option<BTreeMap<String, String>>,
-    /// フラグ (仕様にだけあり、1 だけ取りうる。意味は書かれていない)。
+    /// Flags (only in the `OpenAPI` spec; only 1 is possible; the meaning is not documented).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<u32>,
-    /// 名前 (1-100 文字。仕様にだけある)。
+    /// The name (1-100 characters; only in the `OpenAPI` spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
 
 impl CreateOrJoinLobby {
-    /// 秘密の文字列だけを入れて作る (ほかの項目は `None`)。
+    /// Creates one with only the secret string set (other fields `None`).
     #[must_use]
     pub fn new(secret: impl Into<LobbySecret>) -> Self {
         Self {
@@ -142,29 +142,29 @@ impl CreateOrJoinLobby {
     }
 }
 
-/// ロビーにチャンネルを繋ぐ・外す (`PATCH /lobbies/{id}/channel-linking`)。
+/// Links or unlinks a channel to a lobby (`PATCH /lobbies/{id}/channel-linking`).
 ///
-/// `channel_id` がなければ (空の本文)、繋いでいるチャンネルを外す。
+/// Without `channel_id` (an empty body), the linked channel is unlinked.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct LinkLobbyChannel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,
 }
 
-/// ロビーにメッセージを送る (`POST /lobbies/{id}/messages`)。
+/// Sends a message to a lobby (`POST /lobbies/{id}/messages`).
 ///
-/// 公式ドキュメントにあるのは `content`・`metadata`・`flags` だけ。ほかの項目は仕様にだけある
-/// (チャンネルへのメッセージと同じ形)。
+/// The official docs only have `content`, `metadata`, and `flags`. The other fields are only in the `OpenAPI` spec
+/// (the same shape as a channel message).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct CreateLobbyMessage {
-    /// 本文 (空にはできない。仕様では 4000 文字まで)。
+    /// The content (cannot be empty; up to 4000 characters in the `OpenAPI` spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
-    /// メッセージと一緒に Social SDK に届く文字列の組 (公式ドキュメントにだけある。
-    /// 繋いだチャンネルのメッセージには残らない)。
+    /// String pairs delivered to the Social SDK with the message (only in the official docs;
+    /// not kept on messages in the linked channel).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<BTreeMap<String, String>>,
-    /// フラグ (Social SDK で付けられるものだけ)。
+    /// Flags (only those settable in the Social SDK).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<MessageFlags>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -191,44 +191,44 @@ pub struct CreateLobbyMessage {
     pub tts: Option<bool>,
 }
 
-/// ロビーのメッセージ (`GET` / `POST /lobbies/{id}/messages`)。
+/// A lobby message (`GET` / `POST /lobbies/{id}/messages`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LobbyMessage {
     pub id: MessageId,
     #[serde(rename = "type")]
     pub kind: MessageType,
     pub content: String,
-    /// 送り先のロビー。
+    /// The destination lobby.
     pub lobby_id: LobbyId,
-    /// メッセージの形に合わせるためのもの (`lobby_id` と同じ)。
+    /// For matching the message shape (same as `lobby_id`).
     pub channel_id: ChannelId,
-    /// 送った人。
+    /// The sender.
     pub author: User,
-    /// 送ったときの、送った人の追加の表示名 (なければ省かれる)。
+    /// The sender's additional display name at the time of sending (omitted if absent).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lobby_member: Option<MessageLobbyMember>,
-    /// メッセージと一緒に Social SDK に届く文字列の組。
+    /// String pairs delivered to the Social SDK with the message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<BTreeMap<String, String>>,
-    /// モデレーションの情報。
+    /// Moderation info.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moderation_metadata: Option<BTreeMap<String, String>>,
     pub flags: MessageFlags,
-    /// 送ったアプリ。
+    /// The app that sent it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application_id: Option<ApplicationId>,
-    /// 送った時刻 (Webhook Events の `LOBBY_MESSAGE_UPDATE` の例にだけある)。
+    /// When it was sent (only in the `LOBBY_MESSAGE_UPDATE` example in Webhook Events).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<Timestamp>,
-    /// 編集した時刻 (Webhook Events の `LOBBY_MESSAGE_UPDATE` の例にだけある)。
+    /// When it was edited (only in the `LOBBY_MESSAGE_UPDATE` example in Webhook Events).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edited_timestamp: Option<Timestamp>,
 }
 
-/// ロビーに繋いだチャンネルへの招待 (1 回だけ使え、1 時間で切れる)。
+/// An invite to a channel linked to a lobby (single-use, expires in 1 hour).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LobbyInvite {
-    /// 招待のコード。
+    /// The invite code.
     pub code: String,
 }
 
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントの Lobby の例
+        // The Lobby example from the official docs
         let lobby: Lobby = serde_json::from_str(
             r#"{
               "id": "96008815106887111",
