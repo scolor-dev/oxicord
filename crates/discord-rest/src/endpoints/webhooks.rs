@@ -5,7 +5,7 @@ use discord_model::{
 use serde::de::IgnoredAny;
 
 use crate::route::route;
-use crate::{Auth, Body, File, Query, Request, Route};
+use crate::{Auth, Body, File, Query, RawResponse, Request, Route};
 
 /// `GET /channels/{channel_id}/webhooks`: チャンネルの Webhook (`MANAGE_WEBHOOKS`)。
 #[derive(Debug, Clone, Copy)]
@@ -359,6 +359,9 @@ impl Request for ExecuteWebhook {
 }
 
 /// `POST /webhooks/{webhook_id}/{webhook_token}/slack`: Slack と同じ形の本文で Webhook に送る。
+///
+/// 仕様は応答を JSON の文字列 (か null) と書いているが、Discord は `ok` を JSON でない形
+/// (`text/html` など) で返すことがある。どちらでも読めるように、本文はそのまま受け取る。
 #[derive(Debug, Clone)]
 pub struct ExecuteSlackCompatibleWebhook {
     pub webhook_id: WebhookId,
@@ -389,7 +392,7 @@ query_setters!(ExecuteSlackCompatibleWebhook {
 });
 
 impl Request for ExecuteSlackCompatibleWebhook {
-    type Response = Option<String>;
+    type Response = RawResponse;
 
     fn route(&self) -> Route {
         route!(

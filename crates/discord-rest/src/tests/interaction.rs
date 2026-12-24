@@ -1,12 +1,14 @@
-//! interaction への応答と Webhook のエンドポイント。
+//! 分野: interaction (interaction への応答と Webhook)。偽の HTTP サーバーに送って確かめる。
 
 use discord_model::{
-    ApplicationId, ExecuteWebhook as ExecuteWebhookBody, InteractionId, InteractionMessage,
-    InteractionResponse, InteractionToken, WebhookId, WebhookToken,
+    self as model, ApplicationId, InteractionId, InteractionMessage, InteractionResponse,
+    InteractionToken, SlackWebhook, WebhookId, WebhookToken,
 };
 
 use super::*;
-use crate::endpoints::{CreateInteractionResponse, ExecuteWebhook, GetWebhookByToken};
+use crate::endpoints::{
+    CreateInteractionResponse, ExecuteSlackCompatibleWebhook, ExecuteWebhook, GetWebhookByToken,
+};
 
 const INTERACTION_TOKEN: &str = "secret-interaction-token";
 
@@ -31,8 +33,8 @@ fn message_json() -> String {
 }
 
 fn execute(wait: bool) -> ExecuteWebhook {
-    let body = ExecuteWebhookBody {
-        message: discord_model::CreateMessage {
+    let body = model::ExecuteWebhook {
+        message: model::CreateMessage {
             content: Some("hi".into()),
             ..Default::default()
         },
@@ -127,7 +129,7 @@ async fn followup_with_a_file_is_multipart() {
     let followup = ExecuteWebhook::new(
         ApplicationId::new(7).cast(),
         WebhookToken::from(&token),
-        ExecuteWebhookBody::default(),
+        model::ExecuteWebhook::default(),
     )
     .files(vec![File::new("a.txt", b"hello".to_vec())])
     .wait(true);
@@ -180,4 +182,41 @@ async fn webhook_tokens_never_appear_in_errors_or_debug() {
     for secret in [WEBHOOK_TOKEN, INTERACTION_TOKEN] {
         assert!(!text.contains(secret), "{secret} leaked: {text}");
     }
+}
+
+#[tokio::test]
+async fn reads_a_non_json_reply_from_the_slack_compatible_webhook() {
+    // 仕様は JSON の文字列と書いているが、Discord は `ok` を JSON でない形で返すことがある
+    let server = Server::start(vec![
+        reply("200 OK", "ok").header("content-type", "text/plain; charset=utf-8"),
+        reply("200 OK", r#""ok""#).header("content-type", "application/json"),
+    ])
+    .await;
+    let rest = rest(&server.base);
+    let body = SlackWebhook {
+        text: Some("hi".into()),
+        ..Default::default()
+    };
+    let request = ExecuteSlackCompatibleWebhook::new(
+        WebhookId::new(1),
+        WebhookToken::new(WEBHOOK_TOKEN),
+        body,
+    );
+
+    let text = send(&rest, &request).await.unwrap();
+    assert_eq!(text.bytes, b"ok");
+    assert_eq!(
+        text.content_type.as_deref(),
+        Some("text/plain; charset=utf-8")
+    );
+    let json = send(&rest, &request).await.unwrap();
+    assert_eq!(json.bytes, br#""ok""#);
+
+    let (head, sent) = server.requests_with_bodies().await.remove(0);
+    assert!(
+        head.starts_with(&format!("post /webhooks/1/{WEBHOOK_TOKEN}/slack http/1.1")),
+        "{head}"
+    );
+    assert!(!head.contains("authorization:"), "{head}");
+    assert_eq!(sent, br#"{"text":"hi"}"#);
 }

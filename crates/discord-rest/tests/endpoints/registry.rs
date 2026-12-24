@@ -68,6 +68,18 @@ impl Registry {
         ));
     }
 
+    /// 仕様は JSON を返すと書いているが、実際の Discord は JSON でない本文も返す操作
+    /// (`R::Response` が [`RawResponse`])。応答の形は確かめない (どんな本文でも読めるため)。
+    pub fn raw_any<R>(&mut self, id: &'static str, build: fn(&mut Sampler) -> R)
+    where
+        R: Request<Response = RawResponse> + 'static,
+    {
+        self.checks.push((
+            id,
+            Box::new(move |op| check::<R>(op, build, ResponseKind::RawAny)),
+        ));
+    }
+
     /// 仕様になくドキュメントにだけあるエンドポイント `route` (`POST /oauth2/token` の形。
     /// パスの値は `{}`) を、`build` が作るエンドポイント `R` で受け持つ。`auth` はドキュメントが
     /// 書いている認証。
@@ -131,7 +143,10 @@ impl Registry {
 enum ResponseKind {
     /// JSON の値 (本文がなければ None) を読み、問題を返す。
     Json(fn(Option<&Value>) -> Vec<String>),
+    /// JSON でない本文 ([`RawResponse`])。仕様も JSON でない形を書いていなければならない。
     Raw,
+    /// どんな本文でも受け取る ([`RawResponse`])。仕様の形は見ない ([`Registry::raw_any`])。
+    RawAny,
 }
 
 /// 例の値を作り、使われたものを覚えておく。
@@ -604,7 +619,7 @@ fn check_response(op: &Op, kind: &ResponseKind, problems: &mut Vec<String>) {
                     "response {code} is JSON or empty; register with Registry::op"
                 ));
             }
-            (ResponseKind::Raw, Some(_)) => {}
+            (ResponseKind::Raw, Some(_)) | (ResponseKind::RawAny, _) => {}
         }
     }
 }
