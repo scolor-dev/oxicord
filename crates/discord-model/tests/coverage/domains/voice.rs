@@ -262,7 +262,7 @@ fn binary_frame(_: &Sampler, table: &Table) -> Vec<String> {
 /// whitepaper の op コードの節 (`## 名前 (番号)`) が、知っている op コードで、
 /// JSON かバイナリかが [`VoiceOpcode::binary`] と同じか。
 #[test]
-fn whitepaper_opcodes_match() {
+fn matches_whitepaper_opcodes() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../spec/dave-protocol/protocol.md"

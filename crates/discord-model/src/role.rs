@@ -155,7 +155,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_null_tags_as_true() {
+    fn decodes_null_tags_as_true() {
         let tags: RoleTags =
             serde_json::from_str(r#"{"premium_subscriber":null,"integration_id":"5"}"#).unwrap();
         assert!(tags.premium_subscriber);
@@ -168,7 +168,7 @@ mod tests {
     }
 
     #[test]
-    fn edit_role_sends_only_what_is_set() {
+    fn encodes_only_what_is_set_in_edit_role() {
         let edit = EditRole {
             name: Some("mod".into()),
             icon: Nullable::Null,

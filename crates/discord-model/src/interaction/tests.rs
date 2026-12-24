@@ -379,7 +379,7 @@ fn decodes_ping_without_data() {
 }
 
 #[test]
-fn interaction_token_is_redacted_in_debug() {
+fn hides_interaction_token_in_debug() {
     let token = InteractionToken::new("secret-token");
     assert_eq!(format!("{token:?}"), "InteractionToken(<redacted>)");
     assert_eq!(serde_json::to_value(&token).unwrap(), json!("secret-token"));
@@ -492,7 +492,7 @@ fn encodes_command_definition() {
 }
 
 #[test]
-fn edit_command_tells_absent_and_null_apart() {
+fn tells_absent_and_null_apart_in_edit_command() {
     let patch = EditCommand {
         default_member_permissions: Nullable::Null,
         ..EditCommand::default()
@@ -555,7 +555,7 @@ fn decodes_localized_command() {
 }
 
 #[test]
-fn command_permissions() {
+fn decodes_command_permissions() {
     let guild = GuildId::new(290_926_798_626_357_999);
     let body = EditCommandPermissions {
         permissions: vec![
@@ -663,7 +663,7 @@ fn encodes_callback_responses() {
 }
 
 #[test]
-fn modal_response_round_trips() {
+fn round_trips_modal_response() {
     let raw = json!({
         "type": 9,
         "data": {
@@ -695,7 +695,7 @@ fn modal_response_round_trips() {
 }
 
 #[test]
-fn unknown_callback_type_is_kept() {
+fn keeps_unknown_callback_type() {
     let raw = json!({ "type": 99, "data": { "x": 1 } });
     let response: InteractionResponse = decode(raw.clone());
     assert_eq!(response.kind(), Some(InteractionCallbackType::Unknown(99)));

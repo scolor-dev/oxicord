@@ -73,7 +73,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_discord_timestamps() {
+    fn decodes_discord_timestamps() {
         for text in [
             r#""2026-12-14T04:26:46.451000+00:00""#,
             r#""2026-12-14T04:26:46+00:00""#,
@@ -86,7 +86,7 @@ mod tests {
     }
 
     #[test]
-    fn round_trips() {
+    fn round_trips_timestamps() {
         let t = Timestamp::from_unix_millis(1_797_222_406_451).unwrap();
         let json = serde_json::to_string(&t).unwrap();
         assert_eq!(serde_json::from_str::<Timestamp>(&json).unwrap(), t);

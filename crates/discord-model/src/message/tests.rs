@@ -306,7 +306,7 @@ fn decodes_components_v2_message() {
 }
 
 #[test]
-fn serializes_components_v2_request() {
+fn encodes_components_v2_request() {
     // 公式ドキュメントの Container の例 (送る形)
     let request = CreateMessage {
         flags: Some(MessageFlags::IS_COMPONENTS_V2),
@@ -365,7 +365,7 @@ fn serializes_components_v2_request() {
 }
 
 #[test]
-fn serializes_create_message() {
+fn encodes_create_message() {
     // 公式ドキュメントの Create Message の例に、返信とメンションの設定を足したもの
     let request = CreateMessage {
         content: Some("Hello, World!".into()),
@@ -400,7 +400,7 @@ fn serializes_create_message() {
 }
 
 #[test]
-fn serializes_edit_message_clearing_content() {
+fn encodes_edit_message_clearing_content() {
     // 部品だけのメッセージに変えるときは content と poll を null、embeds を空にする
     let edit = EditMessage {
         content: Nullable::Null,
@@ -454,7 +454,7 @@ fn decodes_poll() {
 }
 
 #[test]
-fn serializes_create_poll() {
+fn encodes_create_poll() {
     let poll = CreatePoll {
         question: PollMedia {
             text: Some("What is your favorite color?".into()),
@@ -536,7 +536,7 @@ fn decodes_null_resolved_maps() {
 }
 
 #[test]
-fn component_without_type_is_an_error() {
+fn rejects_component_without_type() {
     assert!(serde_json::from_value::<Component>(json!({"id": 1})).is_err());
 }
 

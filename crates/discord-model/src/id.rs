@@ -260,7 +260,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn deserializes_string_and_number() {
+    fn decodes_string_and_number() {
         let a: GuildId = serde_json::from_str(r#""175928847299117063""#).unwrap();
         let b: GuildId = serde_json::from_str("175928847299117063").unwrap();
         assert_eq!(a, GuildId::new(175928847299117063));
@@ -269,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    fn serializes_as_string() {
+    fn encodes_as_string() {
         assert_eq!(serde_json::to_string(&UserId::new(42)).unwrap(), r#""42""#);
     }
 
@@ -288,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_and_casts() {
+    fn parses_and_casts_ids() {
         let guild: GuildId = "99".parse().unwrap();
         assert_eq!(guild.get(), 99);
         let as_channel: ChannelId = guild.cast();

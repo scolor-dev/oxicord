@@ -87,7 +87,7 @@ fn read_pending(dir: &str) -> Vec<(String, String)> {
 }
 
 #[test]
-fn every_spec_type_is_accounted_for() {
+fn accounts_for_every_spec_type() {
     let r = registry();
     let mut seen: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for (name, _) in &r.checks {
@@ -124,7 +124,7 @@ fn every_spec_type_is_accounted_for() {
 }
 
 #[test]
-fn checked_types_match_the_spec() {
+fn matches_checked_types_to_the_spec() {
     let r = registry();
     let mut report = Vec::new();
     for (name, check) in &r.checks {
@@ -190,7 +190,7 @@ fn progress() {
 }
 
 #[test]
-fn every_docs_item_is_accounted_for() {
+fn accounts_for_every_docs_item() {
     let r = docs_registry();
     let mut seen: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for (name, _) in &r.tables {
@@ -267,7 +267,7 @@ fn every_docs_item_is_accounted_for() {
 }
 
 #[test]
-fn checked_docs_items_match_the_docs() {
+fn matches_checked_docs_items_to_the_docs() {
     let r = docs_registry();
     let mut report = Vec::new();
     for (name, check) in &r.tables {

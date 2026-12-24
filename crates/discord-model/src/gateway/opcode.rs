@@ -181,13 +181,13 @@ mod tests {
     }
 
     #[test]
-    fn debug_lists_intent_names() {
+    fn lists_intent_names_in_debug() {
         let i = Intents::GUILDS | Intents::MESSAGE_CONTENT | Intents::from_bits(1 << 40);
         assert_eq!(format!("{i:?}"), "{GUILDS, MESSAGE_CONTENT, 0x10000000000}");
     }
 
     #[test]
-    fn close_codes_tell_whether_to_reconnect() {
+    fn tells_whether_close_codes_allow_reconnect() {
         assert!(CloseCode::from(4000).reconnect());
         assert!(CloseCode::from(4009).reconnect());
         assert!(!CloseCode::from(4004).reconnect());

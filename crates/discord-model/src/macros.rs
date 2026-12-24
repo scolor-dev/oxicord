@@ -383,7 +383,7 @@ mod tests {
     }
 
     #[test]
-    fn int_enum_round_trips_and_keeps_unknown() {
+    fn round_trips_int_enum_and_keeps_unknown() {
         let b: Kind = serde_json::from_str("5").unwrap();
         assert_eq!(b, Kind::B);
         assert!(b.is_known());
@@ -395,7 +395,7 @@ mod tests {
     }
 
     #[test]
-    fn str_enum_round_trips_and_keeps_unknown() {
+    fn round_trips_str_enum_and_keeps_unknown() {
         let w: Word = serde_json::from_str(r#""HELLO""#).unwrap();
         assert_eq!(w, Word::Hello);
         let u: Word = serde_json::from_str(r#""NEW_THING""#).unwrap();
@@ -404,7 +404,7 @@ mod tests {
     }
 
     #[test]
-    fn flags_keep_unknown_bits() {
+    fn keeps_unknown_flag_bits() {
         let f: Bits = serde_json::from_str("13").unwrap();
         assert!(f.contains(Bits::X | Bits::Y));
         assert_eq!(f.unknown_bits(), 4);
@@ -414,7 +414,7 @@ mod tests {
     }
 
     #[test]
-    fn string_flags_are_strings() {
+    fn encodes_string_flags_as_strings() {
         let f: StrBits = serde_json::from_str(r#""1099511627776""#).unwrap();
         assert!(f.contains(StrBits::X));
         assert_eq!(serde_json::to_string(&f).unwrap(), r#""1099511627776""#);

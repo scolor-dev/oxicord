@@ -397,7 +397,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_gateway_event_name_has_a_type() {
+    fn has_a_type_for_every_gateway_event_name() {
         // 知っているイベント名は、中身を読もうとする (Unknown にならない)。
         // 中身が null なので、型のあるイベントは読めずにエラーになり、Unknown にはならない。
         // イベント名を足して DispatchEvent に足し忘れると、ここで Unknown になって分かる
@@ -416,7 +416,7 @@ mod tests {
     }
 
     #[test]
-    fn name_round_trips() {
+    fn round_trips_event_names() {
         let event =
             DispatchEvent::from_json("GUILD_ROLE_DELETE", r#"{"guild_id":"1","role_id":"2"}"#)
                 .unwrap();

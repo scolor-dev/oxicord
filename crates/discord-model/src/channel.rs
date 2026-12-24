@@ -647,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn update_channel_tells_clear_from_untouched() {
+    fn tells_clear_from_untouched_in_update_channel() {
         let update = UpdateChannel {
             name: Some("雑談".into()),
             parent_id: Nullable::Null,
@@ -660,7 +660,7 @@ mod tests {
     }
 
     #[test]
-    fn overwrite_reads_string_and_number_bits() {
+    fn decodes_overwrite_bits_from_string_and_number() {
         let o: PermissionOverwrite =
             serde_json::from_str(r#"{"id":"1","type":0,"allow":"1024","deny":0}"#).unwrap();
         assert!(o.allow.contains(Permissions::VIEW_CHANNEL));

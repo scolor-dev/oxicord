@@ -82,14 +82,14 @@ mod tests {
     }
 
     #[test]
-    fn json_is_the_bare_token() {
+    fn encodes_the_bare_token() {
         let token: Token = serde_json::from_str(r#""Bot secret-token""#).unwrap();
         assert_eq!(token.expose(), "secret-token");
         assert_eq!(serde_json::to_string(&token).unwrap(), r#""secret-token""#);
     }
 
     #[test]
-    fn debug_hides_the_token() {
+    fn hides_the_token_in_debug() {
         let token = Token::new("secret-token");
         assert_eq!(format!("{token:?}"), "Token(<redacted>)");
         assert!(!format!("{:?}", Some(token)).contains("secret"));

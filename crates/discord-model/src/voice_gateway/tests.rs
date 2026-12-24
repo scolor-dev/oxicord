@@ -5,7 +5,7 @@ use crate::{Known, UserId};
 
 /// whitepaper の形どおりに手で組んだバイト列を読み、同じバイト列に書き戻せる。
 #[test]
-fn binary_messages_from_the_server_round_trip() {
+fn round_trips_binary_messages_from_the_server() {
     let cases: Vec<(Vec<u8>, DaveBinaryMessage)> = vec![
         (
             // seq=1, op=25, ExternalSender (署名の公開鍵と資格情報。中身はそのまま)
@@ -56,7 +56,7 @@ fn binary_messages_from_the_server_round_trip() {
 }
 
 #[test]
-fn binary_messages_to_the_server_have_no_seq() {
+fn encodes_binary_messages_to_the_server_without_seq() {
     let key_package = DaveBinaryMessage::KeyPackage(vec![0x00, 0x01, 0x02]);
     assert_eq!(key_package.encode_to_server(), vec![26, 0x00, 0x01, 0x02]);
     let commit = DaveBinaryMessage::CommitWelcome(vec![0x10, 0x20]);
@@ -100,7 +100,7 @@ fn rejects_broken_binary_messages() {
 }
 
 #[test]
-fn binary_debug_hides_the_bytes() {
+fn hides_binary_bytes_in_debug() {
     let m = DaveBinaryMessage::Welcome {
         transition_id: 1,
         welcome: vec![0x42; 5],
@@ -111,7 +111,7 @@ fn binary_debug_hides_the_bytes() {
 }
 
 #[test]
-fn secret_key_is_32_bytes_and_hidden() {
+fn hides_the_32_byte_secret_key() {
     let key: Vec<u8> = (0..32).collect();
     let d: SessionDescription = serde_json::from_value(json!({
         "mode": "aead_aes256_gcm_rtpsize", "secret_key": key, "dave_protocol_version": 1
@@ -129,7 +129,7 @@ fn secret_key_is_32_bytes_and_hidden() {
 }
 
 #[test]
-fn seq_ack_reads_minus_one_as_none() {
+fn decodes_minus_one_seq_ack_as_none() {
     let h: VoiceHeartbeat = serde_json::from_value(json!({"t": 1, "seq_ack": -1})).unwrap();
     assert_eq!(h.seq_ack, None);
     assert_eq!(serde_json::to_value(h).unwrap(), json!({"t": 1}));
@@ -144,7 +144,7 @@ fn seq_ack_reads_minus_one_as_none() {
 }
 
 #[test]
-fn media_sink_wants_uses_ssrc_keys() {
+fn encodes_media_sink_wants_with_ssrc_keys() {
     let mut wants = MediaSinkWants {
         any: Some(0),
         ..MediaSinkWants::default()
@@ -160,7 +160,7 @@ fn media_sink_wants_uses_ssrc_keys() {
 }
 
 #[test]
-fn speaking_for_sending_has_zero_delay() {
+fn encodes_speaking_with_zero_delay() {
     let s = Speaking::new(SpeakingFlags::MICROPHONE, 7);
     assert_eq!(
         serde_json::to_value(s).unwrap(),
@@ -169,7 +169,7 @@ fn speaking_for_sending_has_zero_delay() {
 }
 
 #[test]
-fn server_messages_are_picked_by_opcode() {
+fn picks_server_messages_by_opcode() {
     let m = VoiceServerMessage::from_value(
         5,
         json!({"user_id": "104694319306248192", "ssrc": 2, "speaking": 1}),
@@ -193,7 +193,7 @@ fn server_messages_are_picked_by_opcode() {
 }
 
 #[test]
-fn close_codes_decide_resume_and_reconnect() {
+fn tells_whether_close_codes_allow_resume_and_reconnect() {
     assert!(VoiceCloseCode::VoiceServerCrashed.resume());
     assert!(VoiceCloseCode::from(1006).resume());
     assert!(!VoiceCloseCode::SessionNoLongerValid.resume());
@@ -204,7 +204,7 @@ fn close_codes_decide_resume_and_reconnect() {
 }
 
 #[test]
-fn opcode_directions() {
+fn knows_opcode_directions() {
     assert!(VoiceOpcode::Speaking.sent_by_client() && VoiceOpcode::Speaking.sent_by_server());
     assert!(VoiceOpcode::Ready.sent_by_server() && !VoiceOpcode::Ready.sent_by_client());
     assert!(VoiceOpcode::Identify.sent_by_client() && !VoiceOpcode::Identify.sent_by_server());
@@ -212,7 +212,7 @@ fn opcode_directions() {
 }
 
 #[test]
-fn deprecated_encryption_modes() {
+fn knows_deprecated_encryption_modes() {
     assert!(!EncryptionMode::AeadAes256GcmRtpsize.deprecated());
     assert!(!EncryptionMode::AeadXChaCha20Poly1305Rtpsize.deprecated());
     assert!(EncryptionMode::XSalsa20Poly1305.deprecated());

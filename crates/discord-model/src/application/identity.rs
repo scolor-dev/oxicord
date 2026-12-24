@@ -228,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn writes_only_given_fields() {
+    fn encodes_only_given_fields() {
         let body = UpdateApplicationIdentityProfile {
             username: Some("a".into()),
             data: None,

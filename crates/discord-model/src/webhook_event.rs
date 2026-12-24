@@ -251,7 +251,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_ping() {
+    fn decodes_the_ping() {
         let payload: WebhookEventPayload = serde_json::from_value(json!({
             "version": 1, "application_id": "2", "type": 0
         }))
@@ -290,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn unknown_types_keep_the_raw_data() {
+    fn keeps_raw_data_of_unknown_types() {
         let event = WebhookEvent::from_value("SOMETHING_NEW", json!({"x": 1})).unwrap();
         assert!(!event.is_known());
         assert_eq!(event.name(), WebhookEventType::from("SOMETHING_NEW"));
@@ -300,7 +300,7 @@ mod tests {
     }
 
     #[test]
-    fn game_direct_messages_keep_untyped_fields() {
+    fn keeps_untyped_fields_of_game_direct_messages() {
         let event = WebhookEvent::from_value(
             "GAME_DIRECT_MESSAGE_CREATE",
             json!({

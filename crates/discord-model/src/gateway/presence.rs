@@ -364,7 +364,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn status_round_trips_as_lowercase() {
+    fn round_trips_status_as_lowercase() {
         for (status, json) in [
             (Status::Online, r#""online""#),
             (Status::Idle, r#""idle""#),
@@ -382,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn activity_kind_is_a_number() {
+    fn encodes_activity_kind_as_a_number() {
         for n in 0..=5u8 {
             let kind: ActivityKind = serde_json::from_str(&n.to_string()).unwrap();
             assert!(!matches!(kind, ActivityKind::Unknown(_)));
@@ -393,7 +393,7 @@ mod tests {
     }
 
     #[test]
-    fn activity_round_trips() {
+    fn round_trips_activity() {
         let a = Activity::custom("おやすみ中");
         let json = serde_json::to_string(&a).unwrap();
         assert_eq!(
@@ -411,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn buttons_are_labels_when_received_and_objects_when_sent() {
+    fn decodes_button_labels_and_encodes_button_objects() {
         let received: Vec<ActivityButton> = serde_json::from_str(r#"["見る"]"#).unwrap();
         assert_eq!(received[0].label, "見る");
         assert_eq!(received[0].url, None);
@@ -427,7 +427,7 @@ mod tests {
     }
 
     #[test]
-    fn secrets_are_hidden_in_debug() {
+    fn hides_secrets_in_debug() {
         let s = ActivitySecrets {
             join: Some("secret-join".into()),
             ..ActivitySecrets::default()
@@ -436,7 +436,7 @@ mod tests {
     }
 
     #[test]
-    fn presence_user_keeps_partial_fields() {
+    fn keeps_partial_fields_of_presence_user() {
         let p: Presence = serde_json::from_str(
             r#"{"user":{"id":"1","username":"rikka"},"status":"idle","activities":[],
                 "client_status":{"desktop":"idle"}}"#,

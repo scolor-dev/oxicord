@@ -631,7 +631,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_flags_new() {
+    fn decodes_flags_new() {
         let app: Application = serde_json::from_str(
             r#"{"id":"1","name":"a","icon":null,"description":"","type":null,
                 "flags":8192,"flags_new":"8192"}"#,
