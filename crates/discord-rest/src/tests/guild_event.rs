@@ -1,6 +1,6 @@
 //! 分野 `guild_event` (招待・イベント・サウンドボード) のエンドポイントを、偽サーバーで確かめる。
 
-use discord_model::{GuildId, ScheduledEventId, SoundboardSoundId, UserId};
+use discord_model::{self as model, GuildId, ScheduledEventId, SoundboardSoundId, UserId};
 
 use super::*;
 use crate::endpoints::{
@@ -114,7 +114,7 @@ async fn creates_a_soundboard_sound() {
         r#"{"name":"ding","sound_id":"7","volume":0.5,"emoji_id":null,"emoji_name":"🔔","guild_id":"1"}"#,
     )])
     .await;
-    let body = discord_model::CreateSoundboardSound {
+    let body = model::CreateSoundboardSound {
         name: "ding".into(),
         sound: "data:audio/ogg;base64,AAAA".into(),
         volume: Some(0.5),

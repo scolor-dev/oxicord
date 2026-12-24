@@ -1,7 +1,7 @@
 use discord_model::{
     self as model, AddGroupDmRecipient, Channel, ChannelId, ChannelPosition, ComputedPermissions,
-    CreateGuildChannel as CreateGuildChannelBody, EditChannelPermissions, EditVoiceChannelStatus,
-    FollowedChannel, GenericId, GuildId, RoleId, UserId,
+    EditChannelPermissions, EditVoiceChannelStatus, FollowedChannel, GenericId, GuildId, RoleId,
+    UserId,
 };
 use serde::de::IgnoredAny;
 
@@ -122,13 +122,13 @@ impl Request for ListGuildChannels {
 #[derive(Debug, Clone)]
 pub struct CreateGuildChannel {
     pub guild_id: GuildId,
-    pub body: CreateGuildChannelBody,
+    pub body: model::CreateGuildChannel,
     pub reason: Option<String>,
 }
 
 impl CreateGuildChannel {
     #[must_use]
-    pub fn new(guild_id: GuildId, body: CreateGuildChannelBody) -> Self {
+    pub fn new(guild_id: GuildId, body: model::CreateGuildChannel) -> Self {
         Self {
             guild_id,
             body,

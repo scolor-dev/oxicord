@@ -114,9 +114,9 @@ impl TokenGrant {
     #[must_use]
     pub fn grant_type(&self) -> &'static str {
         match self {
-            TokenGrant::AuthorizationCode { .. } => "authorization_code",
-            TokenGrant::RefreshToken { .. } => "refresh_token",
-            TokenGrant::ClientCredentials { .. } => "client_credentials",
+            Self::AuthorizationCode { .. } => "authorization_code",
+            Self::RefreshToken { .. } => "refresh_token",
+            Self::ClientCredentials { .. } => "client_credentials",
         }
     }
 }
@@ -237,8 +237,8 @@ impl TokenTypeHint {
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
-            TokenTypeHint::AccessToken => "access_token",
-            TokenTypeHint::RefreshToken => "refresh_token",
+            Self::AccessToken => "access_token",
+            Self::RefreshToken => "refresh_token",
         }
     }
 }

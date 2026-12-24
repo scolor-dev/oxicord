@@ -277,7 +277,7 @@ pub struct UpdateMyGuildMemberNick {
     pub reason: Option<String>,
 }
 
-#[allow(deprecated)]
+#[expect(deprecated, reason = "the deprecated endpoint is still implemented")]
 impl UpdateMyGuildMemberNick {
     #[must_use]
     pub fn new(guild_id: GuildId, body: EditCurrentUserNick) -> Self {
@@ -296,7 +296,7 @@ impl UpdateMyGuildMemberNick {
     }
 }
 
-#[allow(deprecated)]
+#[expect(deprecated, reason = "the deprecated endpoint is still implemented")]
 impl Request for UpdateMyGuildMemberNick {
     /// 変えたあとのニックネーム (`{"nick": ...}`)。
     type Response = EditCurrentUserNick;

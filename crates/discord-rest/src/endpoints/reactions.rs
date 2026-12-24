@@ -17,7 +17,12 @@ pub enum ReactionEmoji {
     /// Unicode の絵文字 (`👍` など)。
     Unicode(String),
     /// カスタム絵文字。
-    Custom { name: String, id: EmojiId },
+    Custom {
+        /// 絵文字の名前。
+        name: String,
+        /// 絵文字の ID。
+        id: EmojiId,
+    },
 }
 
 impl ReactionEmoji {

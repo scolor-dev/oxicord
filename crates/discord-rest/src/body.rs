@@ -23,7 +23,7 @@ pub enum Body {
 
 impl Body {
     pub fn json<T: Serialize + ?Sized>(value: &T) -> Result<Self, serde_json::Error> {
-        serde_json::to_vec(value).map(Body::Json)
+        serde_json::to_vec(value).map(Self::Json)
     }
 
     /// ファイルがなければ JSON、あれば `payload_json` と `files[n]` の multipart にする
@@ -37,7 +37,7 @@ impl Body {
         if files.is_empty() {
             return Self::json(value);
         }
-        Ok(Body::Multipart(
+        Ok(Self::Multipart(
             Form::new().json("payload_json", value)?.files(files),
         ))
     }
@@ -301,8 +301,9 @@ fn escape_quoted(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use serde_json::json;
+
+    use super::*;
 
     #[test]
     fn sends_json_without_files_and_multipart_with_files() {

@@ -131,7 +131,7 @@ fn members(r: &mut Registry) {
         UpdateMyGuildMember::new(s.path("guild_id"), s.body()).reason(s.reason())
     });
     // 仕様になく、guild.mdx にだけある (非推奨)
-    #[allow(deprecated)]
+    #[expect(deprecated, reason = "the deprecated endpoint is still registered")]
     r.docs_only("PATCH /guilds/{}/members/@me/nick", DocsAuth::Bot, || {
         UpdateMyGuildMemberNick::new(discord_model::GuildId::new(1), Default::default())
             .reason("理由")

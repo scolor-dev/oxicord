@@ -186,8 +186,8 @@ impl ResponseType {
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
-            ResponseType::Code => "code",
-            ResponseType::Token => "token",
+            Self::Code => "code",
+            Self::Token => "token",
         }
     }
 }
@@ -206,8 +206,8 @@ impl Prompt {
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
-            Prompt::Consent => "consent",
-            Prompt::None => "none",
+            Self::Consent => "consent",
+            Self::None => "none",
         }
     }
 }
@@ -421,6 +421,11 @@ pub struct Pkce {
     challenge: String,
 }
 
+/// `code_verifier` の長さの下限 (RFC 7636 の 4.1)。
+const VERIFIER_MIN_LEN: usize = 43;
+/// `code_verifier` の長さの上限 (RFC 7636 の 4.1)。
+const VERIFIER_MAX_LEN: usize = 128;
+
 /// [`Pkce`] を作れなかった。
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -445,7 +450,7 @@ impl Pkce {
     pub fn from_verifier(verifier: impl Into<Secret>) -> Result<Self, PkceError> {
         let verifier = verifier.into();
         let v = verifier.expose();
-        let valid = (43..=128).contains(&v.len())
+        let valid = (VERIFIER_MIN_LEN..=VERIFIER_MAX_LEN).contains(&v.len())
             && v.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~'));
         if !valid {

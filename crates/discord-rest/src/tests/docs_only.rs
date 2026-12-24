@@ -2,8 +2,8 @@
 //! (SKU の一覧・Social SDK のアプリの身元・自分のニックネーム)。
 
 use discord_model::{
-    ApplicationId, DynamicField, EditCurrentUserNick, GuildId, Nullable, PrimaryProfileData,
-    ProfileData, SkuType, UpdateApplicationIdentityProfile as ProfileBody, UserId,
+    self as model, ApplicationId, DynamicField, EditCurrentUserNick, GuildId, Nullable,
+    PrimaryProfileData, ProfileData, SkuType, UserId,
 };
 
 use super::*;
@@ -75,7 +75,7 @@ async fn updates_and_reads_identity_profiles() {
     ])
     .await;
     let rest = rest(&server.base);
-    let body = ProfileBody {
+    let body = model::UpdateApplicationIdentityProfile {
         username: Some("johndoe123".into()),
         data: Some(ProfileData {
             primary: Some(PrimaryProfileData {
@@ -164,7 +164,7 @@ async fn finds_and_deletes_identities() {
 }
 
 #[tokio::test]
-#[allow(deprecated)]
+#[expect(deprecated, reason = "tests the deprecated endpoint")]
 async fn sets_the_nick_with_the_deprecated_endpoint() {
     use crate::endpoints::UpdateMyGuildMemberNick;
 

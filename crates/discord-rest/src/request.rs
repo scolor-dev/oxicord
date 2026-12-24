@@ -62,10 +62,10 @@ pub enum Auth<'a> {
 impl fmt::Debug for Auth<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Auth::Bot => f.write_str("Bot"),
-            Auth::None => f.write_str("None"),
-            Auth::Bearer(_) => f.write_str("Bearer(<redacted>)"),
-            Auth::Basic { client_id, .. } => write!(f, "Basic({client_id}:<redacted>)"),
+            Self::Bot => f.write_str("Bot"),
+            Self::None => f.write_str("None"),
+            Self::Bearer(_) => f.write_str("Bearer(<redacted>)"),
+            Self::Basic { client_id, .. } => write!(f, "Basic({client_id}:<redacted>)"),
         }
     }
 }
@@ -295,8 +295,9 @@ pub(crate) fn percent_encode(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use discord_model::{RoleId, UserId};
+
+    use super::*;
 
     #[test]
     fn encodes_values_like_discord_expects() {

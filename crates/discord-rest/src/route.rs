@@ -1,3 +1,7 @@
+//! [`Route`] (行き先とレート制限の区分) と、それを作る `route!`。
+
+use std::fmt;
+
 use reqwest::Method;
 
 /// 主要パラメータになる部分。template の中でこれと同じ区切りにある値を、
@@ -109,9 +113,9 @@ fn major_of(template: &str, path: &str) -> String {
         .join("/")
 }
 
-// path にトークンが入ることがあるので、Debug には template だけを出す。
-impl std::fmt::Debug for Route {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+// path にトークンが入ることがあるので、template だけを出す。
+impl fmt::Debug for Route {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} {}", self.method, self.template)
     }
 }
@@ -153,11 +157,11 @@ mod tests {
 
         // followup は application_id ではなく interaction token で区切られる
         let r = route!(
-            PATCH "/webhooks/{application_id}/{interaction_token}/messages/@original",
-            application_id = 3,
-            interaction_token = "tok",
+            PATCH "/webhooks/{webhook_id}/{webhook_token}/messages/@original",
+            webhook_id = 3,
+            webhook_token = "tok",
         );
-        assert_eq!(r.major, "tok");
+        assert_eq!(r.major, "3/tok");
 
         let r = Route::new(
             Method::GET,

@@ -62,7 +62,8 @@ impl fmt::Debug for Rest {
 pub enum BuildError {
     #[error("token contains characters that cannot be sent in a header")]
     InvalidToken,
-    #[error("failed to build http client")]
+    /// HTTP のクライアントを作れなかった。
+    #[error("failed to build HTTP client")]
     Http(#[from] reqwest::Error),
 }
 
@@ -283,7 +284,7 @@ impl Rest {
                             tracing::warn!(
                                 route = ?route,
                                 error = e as &dyn std::error::Error,
-                                "http error, retrying"
+                                "HTTP error, retrying"
                             );
                         }
                     }

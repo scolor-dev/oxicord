@@ -3,6 +3,7 @@ use discord_model::{
     EditApplication, EditEmoji, EmbeddedActivityInstance, Emoji, EmojiId,
 };
 
+use crate::request::percent_encode;
 use crate::route::route;
 use crate::{Body, File, Form, Request, Route};
 
@@ -118,7 +119,7 @@ impl Request for ApplicationsGetActivityInstance {
         route!(
             GET "/applications/{application_id}/activity-instances/{instance_id}",
             application_id = self.application_id,
-            instance_id = crate::request::percent_encode(&self.instance_id),
+            instance_id = percent_encode(&self.instance_id),
         )
     }
 }

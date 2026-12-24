@@ -114,7 +114,10 @@ pub use gateway::{GetBotGateway, GetGateway};
 pub use guilds::{
     GetGuild, GetGuildMemberPermissions, GetGuildPreview, GetGuildRolePermissions, UpdateGuild,
 };
-#[allow(deprecated)]
+#[expect(
+    deprecated,
+    reason = "the deprecated endpoint is still exported for callers that need it"
+)]
 pub use members::UpdateMyGuildMemberNick;
 pub use members::{
     AddGuildMember, AddGuildMemberRole, DeleteGuildMember, DeleteGuildMemberRole, GetGuildMember,

@@ -250,7 +250,7 @@ async fn reports_oauth2_errors_without_secrets() {
     assert_eq!(invalid_grant.status(), Some(StatusCode::BAD_REQUEST));
     assert_eq!(
         invalid_grant.to_string(),
-        "/oauth2/token: discord returned 400 Bad Request: invalid_grant: Invalid \"code\" in request."
+        "/oauth2/token: Discord returned 400 Bad Request: invalid_grant: Invalid \"code\" in request."
     );
     assert!(invalid_client.is_unauthorized());
     assert!(invalid_client.to_string().ends_with(": invalid_client"));

@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use discord_model::{
-    EditLobbyMember, LinkLobbyChannel, Lobby, LobbyId, LobbyMember, LobbyMessage, MessageId, UserId,
+    self as model, EditLobbyMember, LinkLobbyChannel, Lobby, LobbyId, LobbyMember, LobbyMessage,
+    MessageId, UserId,
 };
 
 use crate::route::route;
@@ -10,12 +11,12 @@ use crate::{Body, Query, Request, Route};
 /// `POST /lobbies`: ロビーを作る (`members` を入れれば、その人も入れる。25 人まで)。
 #[derive(Debug, Clone)]
 pub struct CreateLobby {
-    pub body: discord_model::EditLobby,
+    pub body: model::EditLobby,
 }
 
 impl CreateLobby {
     #[must_use]
-    pub fn new(body: discord_model::EditLobby) -> Self {
+    pub fn new(body: model::EditLobby) -> Self {
         Self { body }
     }
 }
@@ -36,12 +37,12 @@ impl Request for CreateLobby {
 /// (ふつうは [`crate::Bearer`] で包んでユーザーとして呼ぶ。`sdk.social_layer` スコープ)。
 #[derive(Debug, Clone)]
 pub struct CreateOrJoinLobby {
-    pub body: discord_model::CreateOrJoinLobby,
+    pub body: model::CreateOrJoinLobby,
 }
 
 impl CreateOrJoinLobby {
     #[must_use]
-    pub fn new(body: discord_model::CreateOrJoinLobby) -> Self {
+    pub fn new(body: model::CreateOrJoinLobby) -> Self {
         Self { body }
     }
 }
@@ -83,12 +84,12 @@ impl Request for GetLobby {
 #[derive(Debug, Clone)]
 pub struct EditLobby {
     pub lobby_id: LobbyId,
-    pub body: discord_model::EditLobby,
+    pub body: model::EditLobby,
 }
 
 impl EditLobby {
     #[must_use]
-    pub fn new(lobby_id: LobbyId, body: discord_model::EditLobby) -> Self {
+    pub fn new(lobby_id: LobbyId, body: model::EditLobby) -> Self {
         Self { lobby_id, body }
     }
 }
@@ -301,12 +302,12 @@ impl Request for GetLobbyMessages {
 #[derive(Debug, Clone)]
 pub struct CreateLobbyMessage {
     pub lobby_id: LobbyId,
-    pub body: discord_model::CreateLobbyMessage,
+    pub body: model::CreateLobbyMessage,
 }
 
 impl CreateLobbyMessage {
     #[must_use]
-    pub fn new(lobby_id: LobbyId, body: discord_model::CreateLobbyMessage) -> Self {
+    pub fn new(lobby_id: LobbyId, body: model::CreateLobbyMessage) -> Self {
         Self { lobby_id, body }
     }
 }

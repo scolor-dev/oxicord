@@ -13,7 +13,7 @@ use serde::Deserialize;
 #[non_exhaustive]
 pub enum Error {
     /// Discord がエラーを返した。
-    #[error("{route}: discord returned {status}{}: {message}", code.map(|c| format!(" (code {c})")).unwrap_or_default())]
+    #[error("{route}: Discord returned {status}{}: {message}", code.map(|c| format!(" (code {c})")).unwrap_or_default())]
     Discord {
         route: &'static str,
         status: StatusCode,
@@ -36,7 +36,7 @@ pub enum Error {
     InvalidRequestLimit { resets_in: Duration },
 
     /// 通信のエラー (接続できない、タイムアウトなど)。
-    #[error("{route}: http request failed")]
+    #[error("{route}: HTTP request failed")]
     Http {
         route: &'static str,
         #[source]
@@ -77,7 +77,7 @@ impl Error {
     #[must_use]
     pub fn code(&self) -> Option<u64> {
         match self {
-            Error::Discord { code, .. } => *code,
+            Self::Discord { code, .. } => *code,
             _ => None,
         }
     }
@@ -85,7 +85,7 @@ impl Error {
     #[must_use]
     pub fn status(&self) -> Option<StatusCode> {
         match self {
-            Error::Discord { status, .. } => Some(*status),
+            Self::Discord { status, .. } => Some(*status),
             _ => None,
         }
     }
@@ -98,7 +98,7 @@ impl Error {
 
     pub(crate) fn http(route: &'static str, source: reqwest::Error) -> Self {
         // reqwest のエラーは URL を含み、URL には interaction token が入ることがある
-        Error::Http {
+        Self::Http {
             route,
             source: source.without_url(),
         }
@@ -130,7 +130,7 @@ impl Error {
                     },
                     _ => e.message,
                 };
-                Error::Discord {
+                Self::Discord {
                     route,
                     status,
                     code: e.code,
@@ -139,7 +139,7 @@ impl Error {
                 }
             }
             // Cloudflare の HTML などは中身を出さない
-            Err(_) => Error::Discord {
+            Err(_) => Self::Discord {
                 route,
                 status,
                 code: None,
