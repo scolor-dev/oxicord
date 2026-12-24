@@ -1,4 +1,4 @@
-//! サーバーのメンバー。
+//! Guild members.
 
 use oxicord_model::{
     self as model, EditCurrentMember, EditCurrentUserNick, EditMember, GuildId, Member, RoleId,
@@ -8,13 +8,14 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Body, Query, Request, Route};
 
-/// `GET /guilds/{guild_id}/members`: サーバーのメンバー (ID 順。`GUILD_MEMBERS` の intent が要る)。
+/// `GET /guilds/{guild_id}/members`: Lists the guild's members (ordered by ID; requires the
+/// `GUILD_MEMBERS` intent).
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildMembers {
     pub guild_id: GuildId,
-    /// 件数 (1-1000。既定は 1)。
+    /// Number of results (1-1000, default 1).
     pub limit: Option<u32>,
-    /// この ID より後のユーザー。
+    /// Users after this ID.
     pub after: Option<UserId>,
 }
 
@@ -47,13 +48,14 @@ impl Request for ListGuildMembers {
     }
 }
 
-/// `GET /guilds/{guild_id}/members/search`: ユーザー名・ニックネームの先頭が一致するメンバー。
+/// `GET /guilds/{guild_id}/members/search`: Searches for members whose username or nickname starts
+/// with the query.
 #[derive(Debug, Clone)]
 pub struct SearchGuildMembers {
     pub guild_id: GuildId,
-    /// 名前の先頭。
+    /// Prefix of the name.
     pub query: String,
-    /// 件数 (1-1000。既定は 1)。
+    /// Number of results (1-1000, default 1).
     pub limit: Option<u32>,
 }
 
@@ -83,7 +85,7 @@ impl Request for SearchGuildMembers {
     }
 }
 
-/// `GET /guilds/{guild_id}/members/{user_id}`: メンバーの情報。
+/// `GET /guilds/{guild_id}/members/{user_id}`: Gets a member.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildMember {
     pub guild_id: GuildId,
@@ -109,10 +111,10 @@ impl Request for GetGuildMember {
     }
 }
 
-/// `PUT /guilds/{guild_id}/members/{user_id}`: ユーザーの `OAuth2` のアクセストークン
-/// (`guilds.join`) で、サーバーに入れる (`CREATE_INSTANT_INVITE`)。
+/// `PUT /guilds/{guild_id}/members/{user_id}`: Adds a user to the guild with their `OAuth2`
+/// access token (`guilds.join`; requires `CREATE_INSTANT_INVITE`).
 ///
-/// 入れたら `Some(メンバー)`、すでに入っていたら None (204)。
+/// Returns `Some(member)` if the user was added, or `None` (204) if they were already a member.
 #[derive(Debug, Clone)]
 pub struct AddGuildMember {
     pub guild_id: GuildId,
@@ -147,10 +149,10 @@ impl Request for AddGuildMember {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/members/{user_id}`: メンバーのニックネーム・ロール・
-/// ボイス・タイムアウトなどを変える。
+/// `PATCH /guilds/{guild_id}/members/{user_id}`: Updates a member's nickname, roles, voice
+/// state, timeout, and so on.
 ///
-/// 変えたメンバーを返す (仕様では 204 のこともあり、そのときは None)。
+/// Returns the updated member (the `OpenAPI` spec also allows 204, which becomes `None`).
 #[derive(Debug, Clone)]
 pub struct UpdateGuildMember {
     pub guild_id: GuildId,
@@ -193,7 +195,7 @@ impl Request for UpdateGuildMember {
     }
 }
 
-/// `DELETE /guilds/{guild_id}/members/{user_id}`: メンバーをキックする (`KICK_MEMBERS`)。
+/// `DELETE /guilds/{guild_id}/members/{user_id}`: Kicks a member (requires `KICK_MEMBERS`).
 #[derive(Debug, Clone)]
 pub struct DeleteGuildMember {
     pub guild_id: GuildId,
@@ -230,7 +232,7 @@ impl Request for DeleteGuildMember {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/members/@me`: 自分のニックネームなどを変える。
+/// `PATCH /guilds/{guild_id}/members/@me`: Updates the current member's nickname and so on.
 #[derive(Debug, Clone)]
 pub struct UpdateMyGuildMember {
     pub guild_id: GuildId,
@@ -267,11 +269,11 @@ impl Request for UpdateMyGuildMember {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/members/@me/nick`: 自分のニックネームを変える (非推奨)。
+/// `PATCH /guilds/{guild_id}/members/@me/nick`: Updates the current member's nickname (deprecated).
 ///
-/// 仕様 (`OpenAPI`) になく、公式ドキュメント (guild.mdx の Modify Current User Nick) から作る。
-/// 公式ドキュメントは [`UpdateMyGuildMember`] (`PATCH /guilds/{guild_id}/members/@me`) を使うよう書いている。
-/// 変えたあとのニックネーム (`{"nick": ...}`) を返す。
+/// Not in the `OpenAPI` spec; built from the official docs (guild.mdx, Modify Current User Nick).
+/// The official docs say to use [`UpdateMyGuildMember`] (`PATCH /guilds/{guild_id}/members/@me`)
+/// instead. Returns the updated nickname (`{"nick": ...}`).
 #[deprecated(note = "use UpdateMyGuildMember (PATCH /guilds/{guild_id}/members/@me) instead")]
 #[derive(Debug, Clone)]
 pub struct UpdateMyGuildMemberNick {
@@ -291,7 +293,7 @@ impl UpdateMyGuildMemberNick {
         }
     }
 
-    /// 監査ログに残す理由 (`X-Audit-Log-Reason`)。
+    /// Audit log reason (`X-Audit-Log-Reason`).
     #[must_use]
     pub fn reason(mut self, reason: impl Into<String>) -> Self {
         self.reason = Some(reason.into());
@@ -316,8 +318,8 @@ impl Request for UpdateMyGuildMemberNick {
     }
 }
 
-/// `PUT /guilds/{guild_id}/members/{user_id}/roles/{role_id}`: メンバーにロールを付ける
-/// (`MANAGE_ROLES`)。
+/// `PUT /guilds/{guild_id}/members/{user_id}/roles/{role_id}`: Adds a role to a member
+/// (requires `MANAGE_ROLES`).
 #[derive(Debug, Clone)]
 pub struct AddGuildMemberRole {
     pub guild_id: GuildId,
@@ -357,8 +359,8 @@ impl Request for AddGuildMemberRole {
     }
 }
 
-/// `DELETE /guilds/{guild_id}/members/{user_id}/roles/{role_id}`: メンバーからロールを外す
-/// (`MANAGE_ROLES`)。
+/// `DELETE /guilds/{guild_id}/members/{user_id}/roles/{role_id}`: Removes a role from a
+/// member (requires `MANAGE_ROLES`).
 #[derive(Debug, Clone)]
 pub struct DeleteGuildMemberRole {
     pub guild_id: GuildId,

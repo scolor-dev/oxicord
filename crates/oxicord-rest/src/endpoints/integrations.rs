@@ -1,11 +1,12 @@
-//! サーバーの連携。
+//! Guild integrations.
 
 use oxicord_model::{GuildId, Integration, IntegrationId};
 
 use crate::route::route;
 use crate::{Request, Route};
 
-/// `GET /guilds/{guild_id}/integrations`: サーバーの連携 (50 個まで。`MANAGE_GUILD`)。
+/// `GET /guilds/{guild_id}/integrations`: Lists the guild's integrations (up to 50; requires
+/// `MANAGE_GUILD`).
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildIntegrations {
     pub guild_id: GuildId,
@@ -26,8 +27,8 @@ impl Request for ListGuildIntegrations {
     }
 }
 
-/// `DELETE /guilds/{guild_id}/integrations/{integration_id}`: 連携を外す
-/// (bot なら bot も抜ける。`MANAGE_GUILD`)。
+/// `DELETE /guilds/{guild_id}/integrations/{integration_id}`: Removes an integration
+/// (for a bot, the bot also leaves; requires `MANAGE_GUILD`).
 #[derive(Debug, Clone)]
 pub struct DeleteGuildIntegration {
     pub guild_id: GuildId,

@@ -1,11 +1,12 @@
-//! Social SDK のアプリの身元 (Application Identity) とプロフィール。
+//! Social SDK application identities and their profiles.
 //!
-//! どれも仕様 (`OpenAPI`) になく、公式ドキュメント (application-identity-profile.mdx) から作る。
-//! どれも bot のトークンで呼ぶ (自分のアプリの身元だけ)。相手のユーザーは、
-//! `application_identities.write` のスコープでアプリを認可している必要がある。
+//! None of these are in the `OpenAPI` spec; they are built from the official docs
+//! (application-identity-profile.mdx). All are called with the bot token (for the bot's own
+//! application's identities only). The target user must have authorized the application with the
+//! `application_identities.write` scope.
 //!
-//! パスの `provider_type` と `provider_issued_user_id` は外部のシステムの文字列なので、
-//! URL に入れるときに `%XX` にする。
+//! `provider_type` and `provider_issued_user_id` in the path are strings from an external
+//! system, so they are percent-encoded (`%XX`) when put into the URL.
 
 use oxicord_model::{
     self as model, ApplicationId, ApplicationIdentities, ApplicationIdentityProfile, UserId,
@@ -16,11 +17,11 @@ use crate::route::route;
 use crate::{Body, Query, Request, Route};
 
 /// `PATCH /applications/{application_id}/users/{user_id}/identities/{provider_issued_user_id}/profile`:
-/// ユーザーのアプリの身元のプロフィール (ゲームの成績) を変える。
+/// Updates the profile (game stats) of a user's application identity.
 ///
-/// 身元がまだなければ、プロバイダーの種類が `NONE` の身元を作る (応答は 201 とプロフィール)。
-/// あれば変える (応答は 204 で本文がない。None になる)。
-/// 本文の `data` を入れると、前の `data` はまるごと置き換わる。
+/// If the identity does not exist yet, creates an identity whose provider type is `NONE` (the
+/// response is 201 with the profile). If it exists, updates it (the response is 204 with no body,
+/// which becomes `None`). Setting `data` in the body replaces the previous `data` entirely.
 #[derive(Debug, Clone)]
 pub struct UpdateApplicationIdentityProfile {
     pub application_id: ApplicationId,
@@ -64,7 +65,7 @@ impl Request for UpdateApplicationIdentityProfile {
 }
 
 /// `GET /applications/{application_id}/users/{user_id}/identities/{provider_issued_user_id}/profile`:
-/// ユーザーのアプリの身元のプロフィール。
+/// Gets the profile of a user's application identity.
 #[derive(Debug, Clone)]
 pub struct GetApplicationIdentityProfile {
     pub application_id: ApplicationId,
@@ -100,8 +101,8 @@ impl Request for GetApplicationIdentityProfile {
     }
 }
 
-/// `GET /users/{user_id}/application-identities/{application_id}`: ユーザーのアプリの身元の一覧
-/// (外部の ID を調べる。プロフィールは入らない)。
+/// `GET /users/{user_id}/application-identities/{application_id}`: Lists a user's
+/// application identities (to look up external IDs; profiles are not included).
 #[derive(Debug, Clone, Copy)]
 pub struct GetApplicationIdentitiesByUserId {
     pub user_id: UserId,
@@ -131,14 +132,14 @@ impl Request for GetApplicationIdentitiesByUserId {
 }
 
 /// `GET /applications/{application_id}/application-identities/{provider_type}/{provider_issued_user_id}`:
-/// 外部の ID から、アプリの身元の一覧を引く (Discord のユーザーの ID を知るため)。
-/// 合うものがなければ `identities` は空。
+/// Looks up application identities by external ID (to find the Discord user ID).
+/// `identities` is empty if nothing matches.
 #[derive(Debug, Clone)]
 pub struct GetApplicationIdentitiesByExternalId {
     pub application_id: ApplicationId,
     pub provider_type: String,
     pub provider_issued_user_id: String,
-    /// 同じ種類の提供元を見分ける ID。
+    /// ID that distinguishes providers of the same type.
     pub provider_id: Option<String>,
 }
 
@@ -180,16 +181,18 @@ impl Request for GetApplicationIdentitiesByExternalId {
 }
 
 /// `POST /users/{user_id}/application-identities/{application_id}/{provider_type}/{provider_issued_user_id}/delete`:
-/// アプリの身元を 1 つと、そのプロフィールを消す。
+/// Deletes one application identity and its profile.
 ///
-/// アカウントを結びつける最後の身元は消せない。プロフィールだけの `NONE` の身元は消せる。
+/// The last identity linking the account cannot be deleted. A profile-only `NONE` identity can be
+/// deleted.
 #[derive(Debug, Clone)]
 pub struct DeleteApplicationIdentity {
     pub user_id: UserId,
     pub application_id: ApplicationId,
     pub provider_type: String,
     pub provider_issued_user_id: String,
-    /// 同じ種類の提供元を見分ける ID (本文の `provider_id`。None なら本文を送らない)。
+    /// ID that distinguishes providers of the same type (`provider_id` in the body; if `None`, no
+    /// body is sent).
     pub provider_id: Option<String>,
 }
 

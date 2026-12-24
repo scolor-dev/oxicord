@@ -1,4 +1,4 @@
-//! 招待と、招待の対象のユーザー。
+//! Invites and their target users.
 
 use oxicord_model::{
     ChannelId, CreateInvite, GuildId, Invite, InviteTargetUsers, LobbyId, LobbyInvite, MessageId,
@@ -9,7 +9,7 @@ use crate::request::percent_encode;
 use crate::route::route;
 use crate::{Body, File, Form, Query, RawResponse, Request, Route};
 
-/// `GET /channels/{channel_id}/invites`: チャンネルの招待 (`MANAGE_CHANNELS`)。
+/// `GET /channels/{channel_id}/invites`: Lists the channel's invites (requires `MANAGE_CHANNELS`).
 #[derive(Debug, Clone, Copy)]
 pub struct ListChannelInvites {
     pub channel_id: ChannelId,
@@ -30,16 +30,17 @@ impl Request for ListChannelInvites {
     }
 }
 
-/// `POST /channels/{channel_id}/invites`: チャンネルの招待を作る (`CREATE_INSTANT_INVITE`)。
+/// `POST /channels/{channel_id}/invites`: Creates a channel invite (requires
+/// `CREATE_INSTANT_INVITE`).
 ///
-/// 招待を受けられる人を CSV で渡すときは `target_users_file` を入れる
-/// (`multipart/form-data` で送る。本文の `target_user_ids` とは一緒に使えない)。
-/// 仕様では本文なし (204) の応答もあるので `Option`。
+/// To pass the users who may accept the invite as a CSV, set `target_users_file` (sent as
+/// `multipart/form-data`; cannot be combined with `target_user_ids` in the body). The `OpenAPI`
+/// spec also has a response with no body (204), hence `Option`.
 #[derive(Debug, Clone)]
 pub struct CreateChannelInvite {
     pub channel_id: ChannelId,
     pub body: CreateInvite,
-    /// 招待を受けられる人の CSV (ユーザー ID の 1 列)。
+    /// CSV of the users who may accept the invite (a single column of user IDs).
     pub target_users_file: Option<File>,
     pub reason: Option<String>,
 }
@@ -55,7 +56,7 @@ impl CreateChannelInvite {
         }
     }
 
-    /// 招待を受けられる人の CSV (ユーザー ID の 1 列)。
+    /// CSV of the users who may accept the invite (a single column of user IDs).
     #[must_use]
     pub fn target_users_file(mut self, file: File) -> Self {
         self.target_users_file = Some(file);
@@ -88,7 +89,8 @@ impl Request for CreateChannelInvite {
     }
 }
 
-/// `GET /guilds/{guild_id}/invites`: サーバーの招待 (`MANAGE_GUILD` か `VIEW_AUDIT_LOG`)。
+/// `GET /guilds/{guild_id}/invites`: Lists the guild's invites (requires `MANAGE_GUILD` or
+/// `VIEW_AUDIT_LOG`).
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildInvites {
     pub guild_id: GuildId,
@@ -109,17 +111,17 @@ impl Request for ListGuildInvites {
     }
 }
 
-/// `GET /invites/{code}`: 招待の情報。
+/// `GET /invites/{code}`: Gets an invite.
 #[derive(Debug, Clone)]
 pub struct InviteResolve {
     pub code: String,
-    /// おおよその人数 (`approximate_member_count` など) を入れるか。
+    /// Whether to include approximate counts (`approximate_member_count` and so on).
     pub with_counts: Option<bool>,
-    /// 招待にイベントの情報を入れる。
+    /// Includes the scheduled event in the invite.
     pub guild_scheduled_event_id: Option<ScheduledEventId>,
-    /// 招待の対象のチャンネル。
+    /// The target channel of the invite.
     pub target_channel_id: Option<ChannelId>,
-    /// 招待の対象のメッセージ。
+    /// The target message of the invite.
     pub target_message_id: Option<MessageId>,
 }
 
@@ -158,7 +160,8 @@ impl Request for InviteResolve {
     }
 }
 
-/// `DELETE /invites/{code}`: 招待を消す (`MANAGE_CHANNELS` か `MANAGE_GUILD`)。消した招待を返す。
+/// `DELETE /invites/{code}`: Deletes an invite (requires `MANAGE_CHANNELS` or `MANAGE_GUILD`).
+/// Returns the deleted invite.
 #[derive(Debug, Clone)]
 pub struct InviteRevoke {
     pub code: String,
@@ -189,7 +192,7 @@ impl Request for InviteRevoke {
     }
 }
 
-/// `GET /invites/{code}/target-users`: 招待を受けられる人 (CSV)。
+/// `GET /invites/{code}/target-users`: Gets the users who may accept the invite (CSV).
 #[derive(Debug, Clone)]
 pub struct GetInviteTargetUsers {
     pub code: String,
@@ -210,11 +213,11 @@ impl Request for GetInviteTargetUsers {
     }
 }
 
-/// `PUT /invites/{code}/target-users`: 招待を受けられる人を CSV で置き換える。
+/// `PUT /invites/{code}/target-users`: Replaces the users who may accept the invite with a CSV.
 #[derive(Debug, Clone)]
 pub struct UpdateInviteTargetUsers {
     pub code: String,
-    /// ユーザー ID の 1 列の CSV。
+    /// CSV with a single column of user IDs.
     pub target_users_file: File,
 }
 
@@ -242,7 +245,7 @@ impl Request for UpdateInviteTargetUsers {
     }
 }
 
-/// `POST /invites/{code}/target-users/bulk-add`: 招待を受けられる人を足す。
+/// `POST /invites/{code}/target-users/bulk-add`: Adds users who may accept the invite.
 #[derive(Debug, Clone)]
 pub struct BulkAddInviteTargetUsers {
     pub code: String,
@@ -274,7 +277,7 @@ impl Request for BulkAddInviteTargetUsers {
     }
 }
 
-/// `POST /invites/{code}/target-users/bulk-delete`: 招待を受けられる人を外す。
+/// `POST /invites/{code}/target-users/bulk-delete`: Removes users who may accept the invite.
 #[derive(Debug, Clone)]
 pub struct BulkRemoveInviteTargetUsers {
     pub code: String,
@@ -306,7 +309,8 @@ impl Request for BulkRemoveInviteTargetUsers {
     }
 }
 
-/// `GET /invites/{code}/target-users/job-status`: 招待を受けられる人の CSV を読み込む処理の状態。
+/// `GET /invites/{code}/target-users/job-status`: Gets the status of the job that processes the CSV
+/// of users who may accept the invite.
 #[derive(Debug, Clone)]
 pub struct GetInviteTargetUsersJobStatus {
     pub code: String,
@@ -330,7 +334,7 @@ impl Request for GetInviteTargetUsersJobStatus {
     }
 }
 
-/// `PUT /invites/{code}/target-users/{user_id}`: 招待を受けられる人を 1 人足す。
+/// `PUT /invites/{code}/target-users/{user_id}`: Adds one user who may accept the invite.
 #[derive(Debug, Clone)]
 pub struct AddInviteTargetUser {
     pub code: String,
@@ -359,7 +363,8 @@ impl Request for AddInviteTargetUser {
     }
 }
 
-/// `DELETE /invites/{code}/target-users/{user_id}`: 招待を受けられる人から 1 人外す。
+/// `DELETE /invites/{code}/target-users/{user_id}`: Removes one user from those who may accept the
+/// invite.
 #[derive(Debug, Clone)]
 pub struct RemoveInviteTargetUser {
     pub code: String,
@@ -388,8 +393,8 @@ impl Request for RemoveInviteTargetUser {
     }
 }
 
-/// `POST /lobbies/{lobby_id}/members/@me/invites`: ロビーに繋いだチャンネルへの、
-/// 自分用の招待を作る。
+/// `POST /lobbies/{lobby_id}/members/@me/invites`: Creates an invite for oneself to the
+/// channel linked to the lobby.
 #[derive(Debug, Clone, Copy)]
 pub struct CreateLinkedLobbyGuildInviteForSelf {
     pub lobby_id: LobbyId,
@@ -410,8 +415,8 @@ impl Request for CreateLinkedLobbyGuildInviteForSelf {
     }
 }
 
-/// `POST /lobbies/{lobby_id}/members/{user_id}/invites`: ロビーに繋いだチャンネルへの、
-/// メンバー用の招待を作る。
+/// `POST /lobbies/{lobby_id}/members/{user_id}/invites`: Creates an invite for a member to
+/// the channel linked to the lobby.
 #[derive(Debug, Clone, Copy)]
 pub struct CreateLinkedLobbyGuildInviteForUser {
     pub lobby_id: LobbyId,

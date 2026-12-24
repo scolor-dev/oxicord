@@ -1,4 +1,4 @@
-//! interaction への応答。
+//! Responses to interactions.
 
 use oxicord_model::{
     InteractionCallbackResponse, InteractionId, InteractionResponse, InteractionToken,
@@ -7,22 +7,24 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Auth, Body, File, Query, Request, Route};
 
-/// `POST /interactions/{interaction_id}/{interaction_token}/callback`: interaction に応答する。
+/// `POST /interactions/{interaction_id}/{interaction_token}/callback`: Responds to an interaction.
 ///
-/// URL の token で認証する (bot のトークンは送らず、グローバルのレート制限も受けない)。
-/// 応答のあとのメッセージの取得・編集・削除と followup は、Webhook のエンドポイント
-/// ([`crate::endpoints::GetOriginalWebhookMessage`], [`crate::endpoints::ExecuteWebhook`] など) に、
-/// アプリケーションの ID と interaction のトークンを渡して使う。
+/// Authenticates with the token in the URL (the bot token is not sent, and the global rate
+/// limit does not apply). To get, edit, or delete the response message afterwards, and to send
+/// followups, use the webhook endpoints ([`crate::endpoints::GetOriginalWebhookMessage`],
+/// [`crate::endpoints::ExecuteWebhook`], and so on) with the application ID and the interaction
+/// token.
 ///
-/// 返ってくるのは `with_response=true` のときだけ (ほかは 204 で None)。
+/// Returns a body only when `with_response=true` (otherwise 204, which becomes `None`).
 #[derive(Debug, Clone)]
 pub struct CreateInteractionResponse {
     pub interaction_id: InteractionId,
     pub interaction_token: InteractionToken,
     pub body: InteractionResponse,
-    /// 添付するファイル (メッセージで応答するとき)。本文の `attachments` の `id` は位置。
+    /// Files to attach (when responding with a message). The `id` in the body's `attachments` is
+    /// the index.
     pub files: Vec<File>,
-    /// 応答の結果 (作られたメッセージなど) を返してもらうか。
+    /// Whether to return the result of the response (the created message and so on).
     pub with_response: Option<bool>,
 }
 
@@ -42,7 +44,7 @@ impl CreateInteractionResponse {
         }
     }
 
-    /// 添付するファイル。
+    /// Files to attach.
     #[must_use]
     pub fn files(mut self, files: Vec<File>) -> Self {
         self.files = files;

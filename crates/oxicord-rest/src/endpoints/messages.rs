@@ -1,4 +1,4 @@
-//! メッセージとピン留め。
+//! Messages and pins.
 
 use oxicord_model::{
     self as model, AuthorType, BulkDeleteMessageIds, ChannelId, EditMessage, GuildId, Message,
@@ -9,20 +9,20 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Body, File, Query, Request, Route};
 
-/// `GET /channels/{channel_id}/messages`: チャンネルのメッセージ (新しい順)。
+/// `GET /channels/{channel_id}/messages`: Lists the channel's messages (newest first).
 ///
-/// `around` / `before` / `after` はどれか 1 つだけ使える。
-/// 仕様では応答が null のこともあるので、`Option` で返す。
+/// Only one of `around` / `before` / `after` may be used. The `OpenAPI` spec says the
+/// response may be null, so this returns an `Option`.
 #[derive(Debug, Clone, Copy)]
 pub struct ListMessages {
     pub channel_id: ChannelId,
-    /// このメッセージの前後。
+    /// Messages around this message.
     pub around: Option<MessageId>,
-    /// このメッセージより前。
+    /// Messages before this message.
     pub before: Option<MessageId>,
-    /// このメッセージより後。
+    /// Messages after this message.
     pub after: Option<MessageId>,
-    /// 数 (1-100。既定は 50)。
+    /// Number of results (1-100, default 50).
     pub limit: Option<u32>,
 }
 
@@ -61,10 +61,10 @@ impl Request for ListMessages {
     }
 }
 
-/// `POST /channels/{channel_id}/messages`: メッセージを送る。
+/// `POST /channels/{channel_id}/messages`: Sends a message.
 ///
-/// ファイルは `files` に入れる (`files[n]` で送る)。本文の `attachments` の `id` には
-/// `files` の中の位置を入れる。
+/// Put files in `files` (sent as `files[n]`). Set the `id` in the body's `attachments` to the
+/// index in `files`.
 #[derive(Debug, Clone)]
 pub struct CreateMessage {
     pub channel_id: ChannelId,
@@ -82,7 +82,7 @@ impl CreateMessage {
         }
     }
 
-    /// 送るファイル。
+    /// Files to send.
     #[must_use]
     pub fn files(mut self, files: Vec<File>) -> Self {
         self.files = files;
@@ -102,7 +102,7 @@ impl Request for CreateMessage {
     }
 }
 
-/// `GET /channels/{channel_id}/messages/{message_id}`: メッセージ 1 つ。
+/// `GET /channels/{channel_id}/messages/{message_id}`: Gets a single message.
 #[derive(Debug, Clone, Copy)]
 pub struct GetMessage {
     pub channel_id: ChannelId,
@@ -131,10 +131,10 @@ impl Request for GetMessage {
     }
 }
 
-/// `PATCH /channels/{channel_id}/messages/{message_id}`: メッセージを編集する。
+/// `PATCH /channels/{channel_id}/messages/{message_id}`: Edits a message.
 ///
-/// 新しいファイルは `files` に入れる。本文の `attachments` には、残すものと新しいものを
-/// すべて入れる。
+/// Put new files in `files`. The body's `attachments` must list all attachments, both the
+/// ones to keep and the new ones.
 #[derive(Debug, Clone)]
 pub struct UpdateMessage {
     pub channel_id: ChannelId,
@@ -154,7 +154,7 @@ impl UpdateMessage {
         }
     }
 
-    /// 新しく送るファイル。
+    /// New files to send.
     #[must_use]
     pub fn files(mut self, files: Vec<File>) -> Self {
         self.files = files;
@@ -178,8 +178,8 @@ impl Request for UpdateMessage {
     }
 }
 
-/// `DELETE /channels/{channel_id}/messages/{message_id}`: メッセージを消す
-/// (ほかの人のものは `MANAGE_MESSAGES`)。
+/// `DELETE /channels/{channel_id}/messages/{message_id}`: Deletes a message
+/// (requires `MANAGE_MESSAGES` for other users' messages).
 #[derive(Debug, Clone, Copy)]
 pub struct DeleteMessage {
     pub channel_id: ChannelId,
@@ -208,8 +208,8 @@ impl Request for DeleteMessage {
     }
 }
 
-/// `POST /channels/{channel_id}/messages/bulk-delete`: メッセージをまとめて消す
-/// (`MANAGE_MESSAGES`。2-100 個、14 日以内のもの)。
+/// `POST /channels/{channel_id}/messages/bulk-delete`: Deletes messages in bulk
+/// (requires `MANAGE_MESSAGES`; 2-100 messages, no older than 14 days).
 #[derive(Debug, Clone)]
 pub struct BulkDeleteMessages {
     pub channel_id: ChannelId,
@@ -246,8 +246,8 @@ impl Request for BulkDeleteMessages {
     }
 }
 
-/// `POST /channels/{channel_id}/messages/{message_id}/crosspost`: アナウンスチャンネルの
-/// メッセージを、フォローしているチャンネルに配る。
+/// `POST /channels/{channel_id}/messages/{message_id}/crosspost`: Crossposts a message in an
+/// announcement channel to the following channels.
 #[derive(Debug, Clone, Copy)]
 pub struct CrosspostMessage {
     pub channel_id: ChannelId,
@@ -276,13 +276,13 @@ impl Request for CrosspostMessage {
     }
 }
 
-/// `GET /channels/{channel_id}/messages/pins`: ピン留めされたメッセージ (新しい順)。
+/// `GET /channels/{channel_id}/messages/pins`: Lists pinned messages (newest first).
 #[derive(Debug, Clone, Copy)]
 pub struct ListPins {
     pub channel_id: ChannelId,
-    /// この時刻より前にピン留めされたもの。
+    /// Messages pinned before this time.
     pub before: Option<Timestamp>,
-    /// 数 (1-50。既定は 50)。
+    /// Number of results (1-50, default 50).
     pub limit: Option<u32>,
 }
 
@@ -315,8 +315,8 @@ impl Request for ListPins {
     }
 }
 
-/// `PUT /channels/{channel_id}/messages/pins/{message_id}`: メッセージをピン留めする
-/// (`PIN_MESSAGES`)。
+/// `PUT /channels/{channel_id}/messages/pins/{message_id}`: Pins a message
+/// (requires `PIN_MESSAGES`).
 #[derive(Debug, Clone)]
 pub struct CreatePin {
     pub channel_id: ChannelId,
@@ -353,8 +353,8 @@ impl Request for CreatePin {
     }
 }
 
-/// `DELETE /channels/{channel_id}/messages/pins/{message_id}`: ピン留めを外す
-/// (`PIN_MESSAGES`)。
+/// `DELETE /channels/{channel_id}/messages/pins/{message_id}`: Unpins a message
+/// (requires `PIN_MESSAGES`).
 #[derive(Debug, Clone)]
 pub struct DeletePin {
     pub channel_id: ChannelId,
@@ -391,9 +391,9 @@ impl Request for DeletePin {
     }
 }
 
-/// `GET /channels/{channel_id}/pins`: ピン留めされたメッセージ (古い形。[`ListPins`] を使う)。
+/// `GET /channels/{channel_id}/pins`: Lists pinned messages (legacy form; use [`ListPins`]).
 ///
-/// 仕様では応答が null のこともあるので、`Option` で返す。
+/// The `OpenAPI` spec says the response may be null, so this returns an `Option`.
 #[derive(Debug, Clone, Copy)]
 pub struct DeprecatedListPins {
     pub channel_id: ChannelId,
@@ -414,8 +414,8 @@ impl Request for DeprecatedListPins {
     }
 }
 
-/// `PUT /channels/{channel_id}/pins/{message_id}`: メッセージをピン留めする
-/// (古い形。[`CreatePin`] を使う)。
+/// `PUT /channels/{channel_id}/pins/{message_id}`: Pins a message
+/// (legacy form; use [`CreatePin`]).
 #[derive(Debug, Clone, Copy)]
 pub struct DeprecatedCreatePin {
     pub channel_id: ChannelId,
@@ -444,8 +444,8 @@ impl Request for DeprecatedCreatePin {
     }
 }
 
-/// `DELETE /channels/{channel_id}/pins/{message_id}`: ピン留めを外す
-/// (古い形。[`DeletePin`] を使う)。
+/// `DELETE /channels/{channel_id}/pins/{message_id}`: Unpins a message
+/// (legacy form; use [`DeletePin`]).
 #[derive(Debug, Clone, Copy)]
 pub struct DeprecatedDeletePin {
     pub channel_id: ChannelId,
@@ -474,61 +474,61 @@ impl Request for DeprecatedDeletePin {
     }
 }
 
-/// `GET /guilds/{guild_id}/messages/search`: サーバーのメッセージを検索する
-/// (`READ_MESSAGE_HISTORY`)。
+/// `GET /guilds/{guild_id}/messages/search`: Searches the guild's messages
+/// (requires `READ_MESSAGE_HISTORY`).
 ///
-/// 索引ができていなければ [`SearchResult::IndexNotReady`] (202) が返る。
-/// 配列の条件は同じ名前を繰り返して送る (`?author_id=1&author_id=2`)。
+/// Returns [`SearchResult::IndexNotReady`] (202) if the index is not ready yet. Array
+/// filters are sent by repeating the same name (`?author_id=1&author_id=2`).
 #[derive(Debug, Clone)]
 pub struct GuildSearch {
     pub guild_id: GuildId,
-    /// 並べ方 (既定は新しい順)。
+    /// Sort order (default newest first).
     pub sort_by: Option<SortingMode>,
-    /// 昇順か降順か。
+    /// Ascending or descending.
     pub sort_order: Option<SortingOrder>,
-    /// 本文に含む語 (1024 文字まで)。
+    /// Words the content contains (up to 1024 characters).
     pub content: Option<String>,
-    /// 語と語の間にはさまってよい語の数 (0-100)。
+    /// Number of words allowed between the search words (0-100).
     pub slop: Option<u32>,
-    /// 送った人。
+    /// Message authors.
     pub author_id: Option<Vec<UserId>>,
-    /// 送った人の種類。
+    /// Types of message authors.
     pub author_type: Option<Vec<AuthorType>>,
-    /// メンションされたユーザー。
+    /// Mentioned users.
     pub mentions: Option<Vec<UserId>>,
-    /// メンションされたロール。
+    /// Mentioned roles.
     pub mentions_role_id: Option<Vec<RoleId>>,
-    /// 返信先の送り主。
+    /// Authors of the replied-to messages.
     pub replied_to_user_id: Option<Vec<UserId>>,
-    /// 返信先のメッセージ。
+    /// Replied-to messages.
     pub replied_to_message_id: Option<Vec<MessageId>>,
-    /// @everyone を含むか。
+    /// Whether the message mentions @everyone.
     pub mention_everyone: Option<bool>,
-    /// このメッセージより後。
+    /// Messages after this message.
     pub min_id: Option<MessageId>,
-    /// このメッセージより前。
+    /// Messages before this message.
     pub max_id: Option<MessageId>,
-    /// 数 (1-25。既定は 25)。
+    /// Number of results (1-25, default 25).
     pub limit: Option<u32>,
-    /// 飛ばす数 (0-9975)。
+    /// Number of results to skip (0-9975).
     pub offset: Option<u32>,
-    /// メッセージにあるもの。
+    /// Things the message has.
     pub has: Option<Vec<SearchHas>>,
-    /// リンクのホスト名。
+    /// Host names of links.
     pub link_hostname: Option<Vec<String>>,
-    /// 埋め込みの提供元。
+    /// Providers of embeds.
     pub embed_provider: Option<Vec<String>>,
-    /// 埋め込みの種類。
+    /// Types of embeds.
     pub embed_type: Option<Vec<SearchEmbedType>>,
-    /// 添付ファイルの拡張子。
+    /// File extensions of attachments.
     pub attachment_extension: Option<Vec<String>>,
-    /// 添付ファイルの名前。
+    /// File names of attachments.
     pub attachment_filename: Option<Vec<String>>,
-    /// ピン留めされているか。
+    /// Whether the message is pinned.
     pub pinned: Option<bool>,
-    /// 年齢制限のあるチャンネルも入れるか。
+    /// Whether to include age-restricted channels.
     pub include_nsfw: Option<bool>,
-    /// 探すチャンネル (500 個まで)。
+    /// Channels to search (up to 500).
     pub channel_id: Option<Vec<ChannelId>>,
 }
 

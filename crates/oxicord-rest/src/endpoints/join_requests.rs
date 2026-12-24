@@ -1,4 +1,4 @@
-//! サーバーへの参加申請。
+//! Guild join requests.
 
 use oxicord_model::{
     ActionJoinRequest, GuildId, JoinRequest, JoinRequestId, JoinRequestStatus, JoinRequests,
@@ -7,17 +7,17 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Body, Query, Request, Route};
 
-/// `GET /guilds/{guild_id}/requests`: 参加申請 (仕様にだけある)。
+/// `GET /guilds/{guild_id}/requests`: Lists join requests (only in the `OpenAPI` spec).
 #[derive(Debug, Clone)]
 pub struct GetGuildJoinRequests {
     pub guild_id: GuildId,
-    /// この状態の申請だけ。
+    /// Only requests with this status.
     pub status: Option<JoinRequestStatus>,
-    /// 件数 (1-100)。
+    /// Number of results (1-100).
     pub limit: Option<u32>,
-    /// この ID より前の申請。
+    /// Requests before this ID.
     pub before: Option<JoinRequestId>,
-    /// この ID より後の申請。
+    /// Requests after this ID.
     pub after: Option<JoinRequestId>,
 }
 
@@ -56,7 +56,8 @@ impl Request for GetGuildJoinRequests {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/requests/{request_id}`: 参加申請を認める・断る (仕様にだけある)。
+/// `PATCH /guilds/{guild_id}/requests/{request_id}`: Approves or rejects a join request (only in
+/// the `OpenAPI` spec).
 #[derive(Debug, Clone)]
 pub struct ActionGuildJoinRequest {
     pub guild_id: GuildId,
