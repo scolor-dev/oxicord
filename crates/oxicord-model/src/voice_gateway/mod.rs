@@ -1,18 +1,18 @@
-//! Voice Gateway (ボイスの WebSocket) でやり取りする中身の型。
+//! Types for the payloads exchanged over the Voice Gateway (the voice WebSocket).
 //!
-//! 項目は公式ドキュメント (developers/topics/voice-connections.mdx と
-//! developers/topics/opcodes-and-status-codes.mdx) と、DAVE (E2EE) のバイナリのメッセージは whitepaper
-//! (spec/dave-protocol/protocol.md) から。
+//! Fields come from the official docs (developers/topics/voice-connections.mdx and
+//! developers/topics/opcodes-and-status-codes.mdx), and the DAVE (E2EE) binary messages from the whitepaper
+//! (spec/dave-protocol/protocol.md).
 //!
-//! - `opcode`: op コード・close code・暗号化モード・Speaking のフラグ・バージョン。
-//! - `payload`: JSON の中身 (`d`)。送るもの ([`VoiceCommand`]) と受け取るもの。
-//! - `message`: 受け取った JSON を op コードで振り分ける [`VoiceServerMessage`]。
-//! - `binary`: DAVE のバイナリのメッセージ (op 25-30) の読み書き。
+//! - `opcode`: opcodes, close codes, encryption modes, Speaking flags, and versions.
+//! - `payload`: the JSON payloads (`d`). What is sent ([`VoiceCommand`]) and what is received.
+//! - `message`: [`VoiceServerMessage`], which dispatches received JSON by opcode.
+//! - `binary`: reading and writing DAVE binary messages (op 25-30).
 //!
-//! 通信 (接続・ハートビート・再接続)、`{ op, d, seq }` の封筒、UDP の音声 (RTP・暗号化・
-//! IP Discovery)、MLS と音声のフレームの E2EE は oxicord-voice が持つ。
-//! 映像まわりは、公式ドキュメントにある項目 (Speaking の `SOUNDSHARE`、Media Sink Wants の
-//! 画質の値) だけを型にしている。
+//! Communication (connecting, heartbeats, reconnection), the `{ op, d, seq }` envelope, UDP audio (RTP, encryption,
+//! IP Discovery), and the E2EE of MLS and audio frames belong to oxicord-voice.
+//! For video, only the fields in the official docs (Speaking's `SOUNDSHARE` and the quality values of
+//! Media Sink Wants) are typed.
 
 mod binary;
 mod message;

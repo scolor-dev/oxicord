@@ -1,58 +1,58 @@
-//! Voice Gateway のバイナリのメッセージ (DAVE の op 25-30)。
+//! Voice Gateway binary messages (DAVE op 25-30).
 //!
-//! 形は公式ドキュメント (developers/topics/voice-connections.mdx の Binary Websocket Messages) と、
-//! DAVE の whitepaper (spec/dave-protocol/protocol.md の Voice Gateway Opcodes) から。
+//! The format comes from the official docs (Binary Websocket Messages in developers/topics/voice-connections.mdx) and
+//! the DAVE whitepaper (Voice Gateway Opcodes in spec/dave-protocol/protocol.md).
 //!
 //! ```text
-//! サーバー → クライアント: [シーケンス番号 (u16, ビッグエンディアン)] [op コード (u8)] [中身]
-//! クライアント → サーバー:                                         [op コード (u8)] [中身]
+//! server -> client: [sequence number (u16, big-endian)] [opcode (u8)] [payload]
+//! client -> server:                                     [opcode (u8)] [payload]
 //! ```
 //!
-//! 中身のうち MLS のメッセージ (`MLSMessage`, `Welcome`, 提案の一覧など、RFC 9420 の形) は、
-//! ここでは読まずにバイト列のまま持つ。読むのは DAVE の実装 (MLS のグループを持つ側)。
+//! MLS messages in the payload (`MLSMessage`, `Welcome`, proposal lists, and so on, in the RFC 9420 format)
+//! are not parsed here and are kept as bytes. They are parsed by the DAVE implementation (the side holding the MLS group).
 
 use std::fmt;
 
 use crate::VoiceOpcode;
 
 int_enum! {
-    /// op 27 DAVE MLS Proposals の、提案の扱い方。
+    /// How proposals are handled in op 27 DAVE MLS Proposals.
     pub enum ProposalsOperation: u8 {
-        /// 提案を足す (中身は `MLSMessage` の可変長の一覧)。
+        /// Appends proposals (the payload is a variable-length list of `MLSMessage`).
         Append = 0,
-        /// 提案を取り消す (中身は提案の参照 (`ProposalRef`) の可変長の一覧)。
+        /// Revokes proposals (the payload is a variable-length list of proposal references (`ProposalRef`)).
         Revoke = 1,
     }
 }
 
-/// DAVE のバイナリのメッセージ (op 25-30)。
+/// A DAVE binary message (op 25-30).
 #[derive(Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DaveBinaryMessage {
-    /// op 25 (受信): MLS の外部送信者 (Voice Gateway)。中身は `ExternalSender`
-    /// (署名の公開鍵と、basic の資格情報)。
+    /// op 25 (received): the MLS external sender (the Voice Gateway). The payload is an `ExternalSender`
+    /// (the signature public key and a basic credential).
     ExternalSender(Vec<u8>),
-    /// op 26 (送信): 自分の MLS のキーパッケージ (`MLSMessage`)。
+    /// op 26 (sent): the bot's own MLS key package (`MLSMessage`).
     KeyPackage(Vec<u8>),
-    /// op 27 (受信): MLS の提案。`proposals` は、足すなら `MLSMessage` の一覧、
-    /// 取り消すなら `ProposalRef` の一覧 (どちらも可変長の長さの見出しから)。
+    /// op 27 (received): MLS proposals. `proposals` is a list of `MLSMessage` when appending,
+    /// and a list of `ProposalRef` when revoking (both starting with a variable-length length prefix).
     Proposals {
         operation: ProposalsOperation,
         proposals: Vec<u8>,
     },
-    /// op 28 (送信): MLS のコミット (`MLSMessage`) と、メンバーを足すときはウェルカム
-    /// (`Welcome`) を続けたもの。
+    /// op 28 (sent): an MLS commit (`MLSMessage`), followed by a welcome (`Welcome`) when adding
+    /// members.
     CommitWelcome(Vec<u8>),
-    /// op 29 (受信): 次の切り替えで処理する MLS のコミット (`MLSMessage`)。
+    /// op 29 (received): an MLS commit to process at the next transition (`MLSMessage`).
     AnnounceCommitTransition { transition_id: u16, commit: Vec<u8> },
-    /// op 30 (受信): MLS のグループへのウェルカム (`Welcome`)。
+    /// op 30 (received): a welcome to the MLS group (`Welcome`).
     Welcome {
         transition_id: u16,
         welcome: Vec<u8>,
     },
 }
 
-/// 中身はログに出さない (鍵の材料を含む)。長さだけ出す。
+/// The contents are not logged (they contain key material). Only the lengths are shown.
 impl fmt::Debug for DaveBinaryMessage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let len = |bytes: &Vec<u8>| format!("<{} bytes>", bytes.len());
@@ -88,15 +88,15 @@ impl fmt::Debug for DaveBinaryMessage {
     }
 }
 
-/// バイナリのメッセージを読めなかった理由。
+/// Why a binary message could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BinaryMessageError {
-    /// 短すぎる (必要な見出しがない)。
+    /// Too short (a required header is missing).
     TooShort,
-    /// バイナリで送らない op コード (知らない op コードを含む)。
+    /// An opcode not sent as binary (including unknown opcodes).
     NotBinary(VoiceOpcode),
-    /// その向きでは届かない (送らない) op コード。
+    /// An opcode that does not arrive (is not sent) in that direction.
     WrongDirection(VoiceOpcode),
 }
 
@@ -115,7 +115,7 @@ impl fmt::Display for BinaryMessageError {
 impl std::error::Error for BinaryMessageError {}
 
 impl DaveBinaryMessage {
-    /// op コード。
+    /// The opcode.
     #[must_use]
     pub const fn opcode(&self) -> VoiceOpcode {
         match self {
@@ -128,7 +128,7 @@ impl DaveBinaryMessage {
         }
     }
 
-    /// サーバーから届いたメッセージを読む。シーケンス番号と中身を返す。
+    /// Reads a message from the server. Returns the sequence number and the message.
     pub fn decode_from_server(bytes: &[u8]) -> Result<(u16, Self), BinaryMessageError> {
         let [s0, s1, rest @ ..] = bytes else {
             return Err(BinaryMessageError::TooShort);
@@ -141,7 +141,7 @@ impl DaveBinaryMessage {
         Ok((seq, message))
     }
 
-    /// クライアントが送るメッセージを読む (テスト用の偽のサーバーが使う)。
+    /// Reads a message sent by the client (used by the fake server for tests).
     pub fn decode_from_client(bytes: &[u8]) -> Result<Self, BinaryMessageError> {
         let message = Self::decode(bytes)?;
         if !message.opcode().is_sent_by_client() {
@@ -150,7 +150,7 @@ impl DaveBinaryMessage {
         Ok(message)
     }
 
-    /// サーバーへ送る形にする (シーケンス番号なし)。
+    /// Encodes it in the form sent to the server (without a sequence number).
     #[must_use]
     pub fn encode_to_server(&self) -> Vec<u8> {
         let mut out = Vec::new();
@@ -158,7 +158,7 @@ impl DaveBinaryMessage {
         out
     }
 
-    /// サーバーから届く形にする (シーケンス番号つき。テスト用の偽のサーバーが使う)。
+    /// Encodes it in the form sent from the server (with a sequence number; used by the fake server for tests).
     #[must_use]
     pub fn encode_from_server(&self, seq: u16) -> Vec<u8> {
         let mut out = seq.to_be_bytes().to_vec();
@@ -166,7 +166,7 @@ impl DaveBinaryMessage {
         out
     }
 
-    /// op コードから先を読む。
+    /// Reads from the opcode onward.
     fn decode(bytes: &[u8]) -> Result<Self, BinaryMessageError> {
         let [op, body @ ..] = bytes else {
             return Err(BinaryMessageError::TooShort);
@@ -207,7 +207,7 @@ impl DaveBinaryMessage {
         })
     }
 
-    /// op コードから先を書く。
+    /// Writes from the opcode onward.
     fn encode_body(&self, out: &mut Vec<u8>) {
         out.push(self.opcode().value());
         match self {

@@ -1,7 +1,7 @@
-//! Voice Gateway でやり取りする JSON の中身 (`d`) の型。
+//! Types for the JSON payloads (`d`) exchanged over the Voice Gateway.
 //!
-//! 送るもの ([`VoiceCommand`] を実装する) は、受け取った JSON (テストや記録) も読めるよう
-//! `Deserialize` も持つ。受け取るものも、テスト用の偽のサーバーが送れるよう `Serialize` を持つ。
+//! What is sent (implementing [`VoiceCommand`]) also implements `Deserialize`, so received JSON (tests and
+//! recordings) can be read. What is received also implements `Serialize`, so a fake server for tests can send it.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -14,26 +14,26 @@ use crate::{
     EncryptionMode, GuildId, SpeakingFlags, UserId, VoiceOpcode, VoiceSessionId, VoiceToken,
 };
 
-/// Voice Gateway に送るものの `d` の型。送るときの op コードを持つ。
+/// The type of `d` for what is sent to the Voice Gateway. Holds the opcode used when sending.
 pub trait VoiceCommand: Serialize {
-    /// 送るときの op コード。
+    /// The opcode used when sending.
     const OPCODE: VoiceOpcode;
 }
 
-/// op 0: 接続を始める。
+/// op 0: starts a connection.
 ///
-/// `server_id` / `session_id` / `token` は、メインの Gateway の `VOICE_STATE_UPDATE`
-/// (`session_id`) と `VOICE_SERVER_UPDATE` (`token`, `guild_id`) から。
-/// `session_id` と `token` は Debug には出ない ([`VoiceSessionId`]、[`VoiceToken`])。
+/// `server_id` / `session_id` / `token` come from the main Gateway's `VOICE_STATE_UPDATE`
+/// (`session_id`) and `VOICE_SERVER_UPDATE` (`token`, `guild_id`).
+/// `session_id` and `token` do not appear in Debug ([`VoiceSessionId`], [`VoiceToken`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceIdentify {
-    /// サーバー (guild) の ID。
+    /// The server (guild) ID.
     pub server_id: GuildId,
-    /// 自分 (bot) の ID。
+    /// The bot's own ID.
     pub user_id: UserId,
     pub session_id: VoiceSessionId,
     pub token: VoiceToken,
-    /// 対応している DAVE プロトコルの最新のバージョン。省くか 0 なら対応していない。
+    /// The latest supported DAVE protocol version. Omitted or 0 means not supported.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_dave_protocol_version: Option<u16>,
 }
@@ -42,17 +42,17 @@ impl VoiceCommand for VoiceIdentify {
     const OPCODE: VoiceOpcode = VoiceOpcode::Identify;
 }
 
-/// op 1: UDP の接続先と暗号化モードを伝える。1 つのセッションで 1 回だけ送る
-/// (Resume したあとも送り直さない。2 回送ると 4006 で切られる)。
+/// op 1: tells the UDP address and the encryption mode. Sent only once per session
+/// (not resent after Resume either; sending it twice gets the connection closed with 4006).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelectProtocol {
-    /// プロトコル (`udp`)。
+    /// The protocol (`udp`).
     pub protocol: String,
     pub data: SelectProtocolData,
 }
 
 impl SelectProtocol {
-    /// UDP で、IP Discovery で分かった自分の外から見た IP とポートを伝える。
+    /// Over UDP, tells the bot's externally visible IP and port found by IP Discovery.
     #[must_use]
     pub fn udp(address: impl Into<String>, port: u16, mode: EncryptionMode) -> Self {
         Self {
@@ -70,37 +70,37 @@ impl VoiceCommand for SelectProtocol {
     const OPCODE: VoiceOpcode = VoiceOpcode::SelectProtocol;
 }
 
-/// Select Protocol の `data`。
+/// The `data` of Select Protocol.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelectProtocolData {
-    /// 外から見た自分の IP アドレス。
+    /// The bot's externally visible IP address.
     pub address: String,
-    /// 外から見た自分の UDP のポート。
+    /// The bot's externally visible UDP port.
     pub port: u16,
-    /// 使う暗号化モード (Ready の `modes` のどれか)。
+    /// The encryption mode to use (one of Ready's `modes`).
     pub mode: EncryptionMode,
 }
 
-/// op 2 Ready の中身。Identify が通ったときに届く。
+/// The payload of op 2 Ready. Arrives when Identify succeeds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceReady {
-    /// 自分の音声の SSRC (RTP の送信元の番号)。
+    /// The SSRC of the bot's own audio (the RTP source identifier).
     pub ssrc: u32,
-    /// UDP の接続先の IP アドレス。
+    /// The IP address of the UDP endpoint.
     pub ip: String,
-    /// UDP の接続先のポート。
+    /// The port of the UDP endpoint.
     pub port: u16,
-    /// 使える暗号化モード。
+    /// The available encryption modes.
     pub modes: Vec<EncryptionMode>,
 }
 
-/// op 3: ハートビート (バージョン 8 の形)。
+/// op 3: a heartbeat (the version 8 form).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceHeartbeat {
-    /// 確かめるための値 (ふつうは今の時刻のミリ秒)。Heartbeat ACK に同じ値が入る。
+    /// A value for verification (normally the current time in milliseconds). Heartbeat ACK carries the same value.
     pub t: u64,
-    /// 最後に受け取ったシーケンス番号 (`seq`)。まだ受け取っていなければ `None`
-    /// (読むときは -1 も `None` にする)。
+    /// The last received sequence number (`seq`). `None` if nothing has been received yet
+    /// (-1 is also read as `None`).
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -113,48 +113,48 @@ impl VoiceCommand for VoiceHeartbeat {
     const OPCODE: VoiceOpcode = VoiceOpcode::Heartbeat;
 }
 
-/// op 6 Heartbeat ACK の中身 (バージョン 8 の形)。
+/// The payload of op 6 Heartbeat ACK (the version 8 form).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceHeartbeatAck {
-    /// 送ったハートビートの `t`。
+    /// The `t` of the heartbeat that was sent.
     pub t: u64,
 }
 
-/// op 8 Hello の中身。接続した直後に届く。
+/// The payload of op 8 Hello. Arrives right after connecting.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct VoiceHello {
-    /// ハートビートを送る間隔 (ミリ秒。小数で届くことがある)。
+    /// The interval for sending heartbeats (in milliseconds; may arrive as a fraction).
     pub heartbeat_interval: f64,
-    /// 使われている Voice Gateway のバージョン。
+    /// The Voice Gateway version in use.
     #[serde(rename = "v")]
     pub version: u8,
 }
 
-/// op 4 Session Description の中身。Select Protocol が通ったときに届く。
+/// The payload of op 4 Session Description. Arrives when Select Protocol succeeds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionDescription {
-    /// 使う暗号化モード。
+    /// The encryption mode to use.
     pub mode: EncryptionMode,
-    /// 音声の暗号化の鍵 (32 バイト)。
+    /// The audio encryption key (32 bytes).
     pub secret_key: SecretKey,
-    /// 最初の DAVE プロトコルのバージョン (0 なら E2EE なし)。
+    /// The initial DAVE protocol version (0 means no E2EE).
     #[serde(default)]
     pub dave_protocol_version: u16,
 }
 
-/// 音声の暗号化の鍵 (32 バイト)。ログに出さないよう Debug は伏せ字にする。
+/// The audio encryption key (32 bytes). To keep it out of logs, Debug is redacted.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct SecretKey([u8; 32]);
 
 impl SecretKey {
-    /// 鍵のバイト列から作る。
+    /// Creates it from the key bytes.
     #[must_use]
     pub const fn new(key: [u8; 32]) -> Self {
         Self(key)
     }
 
-    /// 鍵そのもの。暗号化に使うときだけ取り出し、ログには出さない。
+    /// The key itself. Take it out only when encrypting; never log it.
     #[must_use]
     pub const fn expose(&self) -> &[u8; 32] {
         &self.0
@@ -167,25 +167,25 @@ impl fmt::Debug for SecretKey {
     }
 }
 
-/// op 5 Speaking (送受信)。
+/// op 5 Speaking (sent and received).
 ///
-/// 送るとき: `speaking`, `delay` (bot は 0), `ssrc` (自分の SSRC)。音声を送る前に少なくとも
-/// 1 回送る (送らないと、SSRC が正しくないとして切られる)。
-/// 受け取るとき: ほかの人の `user_id` と `ssrc` の対応。受け取った音声の送り主はこれで分かる。
+/// When sending: `speaking`, `delay` (0 for bots), and `ssrc` (the bot's own SSRC). Send it at least once
+/// before sending audio (otherwise the connection is closed for an invalid SSRC).
+/// When receiving: maps another user's `user_id` to `ssrc`. This identifies the sender of received audio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Speaking {
     pub speaking: SpeakingFlags,
     pub ssrc: u32,
-    /// 遅延 (bot は 0)。
+    /// The delay (0 for bots).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delay: Option<u32>,
-    /// 話している人 (受け取るときだけ)。
+    /// The speaking user (only when received).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_id: Option<UserId>,
 }
 
 impl Speaking {
-    /// 送るときの形 (`delay` は 0)。
+    /// The form used when sending (`delay` is 0).
     #[must_use]
     pub const fn new(speaking: SpeakingFlags, ssrc: u32) -> Self {
         Self {
@@ -201,15 +201,15 @@ impl VoiceCommand for Speaking {
     const OPCODE: VoiceOpcode = VoiceOpcode::Speaking;
 }
 
-/// op 7: 切れたセッションを再開する (バージョン 8 の形)。
+/// op 7: resumes a dropped session (the version 8 form).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceResume {
-    /// サーバー (guild) の ID。
+    /// The server (guild) ID.
     pub server_id: GuildId,
     pub session_id: VoiceSessionId,
     pub token: VoiceToken,
-    /// 最後に受け取ったシーケンス番号 (`seq`)。まだ受け取っていなければ `None`
-    /// (読むときは -1 も `None` にする)。
+    /// The last received sequence number (`seq`). `None` if nothing has been received yet
+    /// (-1 is also read as `None`).
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -222,31 +222,31 @@ impl VoiceCommand for VoiceResume {
     const OPCODE: VoiceOpcode = VoiceOpcode::Resume;
 }
 
-/// op 9 Resumed の中身 (null)。
+/// The payload of op 9 Resumed (null).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct VoiceResumed;
 
-/// op 11 Clients Connect の中身。ほかの人がチャンネルに入った。
+/// The payload of op 11 Clients Connect. Other users joined the channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClientsConnect {
     pub user_ids: Vec<UserId>,
 }
 
-/// op 13 Client Disconnect の中身。ほかの人がチャンネルから抜けた。
+/// The payload of op 13 Client Disconnect. Another user left the channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClientDisconnect {
     pub user_id: UserId,
 }
 
-/// op 15 Media Sink Wants (送受信): どの人の音声を受け取りたいか。
+/// op 15 Media Sink Wants (sent and received): whose audio the client wants to receive.
 ///
-/// SSRC ごとに 0-100 (0 なら受け取らない、100 なら受け取る。間の値は映像の画質用)。
-/// `any` は、載せていない SSRC すべての値。送るたびに前の指定を置き換える。
+/// 0-100 per SSRC (0 means do not receive, 100 means receive; values in between are for video quality).
+/// `any` is the value for every SSRC not listed. Each send replaces the previous one.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MediaSinkWants {
-    /// 載せていない SSRC の値。
+    /// The value for SSRCs not listed.
     pub any: Option<u8>,
-    /// SSRC ごとの値。
+    /// The value per SSRC.
     pub ssrcs: BTreeMap<u32, u8>,
 }
 
@@ -285,22 +285,22 @@ impl<'de> Deserialize<'de> for MediaSinkWants {
     }
 }
 
-/// op 21 DAVE Prepare Transition の中身: DAVE をやめる (バージョン 0 にする) 切り替えが近い。
+/// The payload of op 21 DAVE Prepare Transition: a transition that stops DAVE (to version 0) is coming.
 ///
-/// `transition_id` が 0 なら (再) 初期化で、すぐに実行してよい。
+/// A `transition_id` of 0 means (re)initialization, which may be executed immediately.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DavePrepareTransition {
     pub protocol_version: u16,
     pub transition_id: u16,
 }
 
-/// op 22 DAVE Execute Transition の中身: 予告した切り替えを実行する。
+/// The payload of op 22 DAVE Execute Transition: executes the announced transition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DaveExecuteTransition {
     pub transition_id: u16,
 }
 
-/// op 23: 予告された切り替えの準備ができた。
+/// op 23: ready for the announced transition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DaveTransitionReady {
     pub transition_id: u16,
@@ -310,19 +310,19 @@ impl VoiceCommand for DaveTransitionReady {
     const OPCODE: VoiceOpcode = VoiceOpcode::DaveTransitionReady;
 }
 
-/// op 24 DAVE Prepare Epoch の中身: DAVE のバージョンかグループが変わるのが近い。
+/// The payload of op 24 DAVE Prepare Epoch: a change of the DAVE version or group is coming.
 ///
-/// `epoch` が 1 なら、新しい MLS のグループを作る (キーパッケージを送る)。
+/// An `epoch` of 1 means creating a new MLS group (sending a key package).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DavePrepareEpoch {
     pub protocol_version: u16,
     pub epoch: u64,
 }
 
-/// op 31: 処理できないコミットかウェルカムを受け取ったので、グループに入れ直してほしい。
+/// op 31: an unprocessable commit or welcome was received; asks to be re-added to the group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DaveMlsInvalidCommitWelcome {
-    /// コミットかウェルカムを受け取った切り替えの ID。
+    /// The ID of the transition for which the commit or welcome was received.
     pub transition_id: u16,
 }
 

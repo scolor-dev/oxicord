@@ -1,80 +1,80 @@
-//! Voice Gateway の op コード・close code・暗号化モード・バージョン。
+//! Voice Gateway opcodes, close codes, encryption modes, and versions.
 //!
-//! 値は公式ドキュメント (developers/topics/opcodes-and-status-codes.mdx の Voice Opcodes /
-//! Voice Close Event Codes と、developers/topics/voice-connections.mdx の Gateway Versions /
-//! Transport Encryption Modes) から。
+//! Values come from the official docs (Voice Opcodes / Voice Close Event Codes in
+//! developers/topics/opcodes-and-status-codes.mdx, and Gateway Versions / Transport Encryption Modes in
+//! developers/topics/voice-connections.mdx).
 
-/// 使う Voice Gateway のバージョン (接続先の URL に `?v=8` を付ける)。
+/// The Voice Gateway version to use (append `?v=8` to the URL to connect to).
 ///
-/// 公式ドキュメントで「recommended」のもの。8 から、取りこぼしたメッセージを Resume で
-/// 送り直してもらえる (Buffered Resume) ので、ハートビートと Resume に `seq_ack` が要る。
+/// The one marked "recommended" in the official docs. From 8 on, missed messages are resent on
+/// Resume (Buffered Resume), so heartbeats and Resume need `seq_ack`.
 pub const VOICE_GATEWAY_VERSION: u8 = 8;
 
-/// 対応している DAVE プロトコル (E2EE) の最新のバージョン (Identify の
-/// `max_dave_protocol_version`)。0 は対応していないことを表す。
+/// The latest supported DAVE protocol (E2EE) version (`max_dave_protocol_version` in
+/// Identify). 0 means not supported.
 pub const DAVE_PROTOCOL_VERSION: u16 = 1;
 
 int_enum! {
-    /// Voice Gateway の op コード (ペイロードの `op`)。
+    /// A Voice Gateway opcode (`op` of a payload).
     ///
-    /// 21-31 は DAVE プロトコル (E2EE) のもの。25-30 は JSON ではなくバイナリで届く・送る
-    /// ([`VoiceOpcode::is_binary`] と [`DaveBinaryMessage`](crate::DaveBinaryMessage))。
-    /// Discord は公式ドキュメントにない op コード (クライアント向けのもの) も送ってくるので、
-    /// それは `Unknown` になる。
+    /// 21-31 belong to the DAVE protocol (E2EE). 25-30 are received and sent as binary, not JSON
+    /// ([`VoiceOpcode::is_binary`] and [`DaveBinaryMessage`](crate::DaveBinaryMessage)).
+    /// Discord also sends opcodes that are not in the official docs (those meant for clients),
+    /// and they become `Unknown`.
     pub enum VoiceOpcode: u8 {
-        /// 送信: 接続を始める。
+        /// Sent: starts a connection.
         Identify = 0,
-        /// 送信: UDP の接続先 (自分の IP とポート) と暗号化モードを伝える。
+        /// Sent: tells the UDP address (the bot's own IP and port) and the encryption mode.
         SelectProtocol = 1,
-        /// 受信: Identify が通った。SSRC と UDP の接続先を持つ。
+        /// Received: Identify succeeded. Holds the SSRC and the UDP address.
         Ready = 2,
-        /// 送信: ハートビート。
+        /// Sent: a heartbeat.
         Heartbeat = 3,
-        /// 受信: Select Protocol が通った。暗号化の鍵を持つ。
+        /// Received: Select Protocol succeeded. Holds the encryption key.
         SessionDescription = 4,
-        /// 送受信: 話しているかどうか (受け取るときは、ほかの人の SSRC と `user_id` の対応)。
+        /// Sent and received: whether the user is speaking (when received, maps another user's SSRC to `user_id`).
         Speaking = 5,
-        /// 受信: ハートビートを受け取った。
+        /// Received: the heartbeat was received.
         HeartbeatAck = 6,
-        /// 送信: 切れたセッションを再開する。
+        /// Sent: resumes a dropped session.
         Resume = 7,
-        /// 受信: 接続した直後に届く。ハートビートの間隔を持つ。
+        /// Received: arrives right after connecting. Holds the heartbeat interval.
         Hello = 8,
-        /// 受信: Resume が通った。
+        /// Received: Resume succeeded.
         Resumed = 9,
-        /// 受信: ほかの人がチャンネルに入った。
+        /// Received: another user joined the channel.
         ClientsConnect = 11,
-        /// 受信: ほかの人がチャンネルから抜けた。
+        /// Received: another user left the channel.
         ClientDisconnect = 13,
-        /// 送受信: どの人の音声を受け取りたいか。
+        /// Sent and received: whose audio the client wants to receive.
         MediaSinkWants = 15,
-        /// 受信: DAVE をやめる (バージョン 0 にする) 切り替えが近い。
+        /// Received: a transition that stops DAVE (to version 0) is coming.
         DavePrepareTransition = 21,
-        /// 受信: 予告した切り替えを実行する。
+        /// Received: executes the announced transition.
         DaveExecuteTransition = 22,
-        /// 送信: 予告された切り替えの準備ができた。
+        /// Sent: ready for the announced transition.
         DaveTransitionReady = 23,
-        /// 受信: DAVE のバージョンかグループが変わる (新しい epoch) のが近い。
+        /// Received: a change of the DAVE version or group (a new epoch) is coming.
         DavePrepareEpoch = 24,
-        /// 受信 (バイナリ): MLS の外部送信者 (Voice Gateway) の資格情報と公開鍵。
+        /// Received (binary): the credential and public key of the MLS external sender (the Voice Gateway).
         DaveMlsExternalSender = 25,
-        /// 送信 (バイナリ): MLS のキーパッケージ (グループに入れてもらうため)。
+        /// Sent (binary): an MLS key package (to be added to the group).
         DaveMlsKeyPackage = 26,
-        /// 受信 (バイナリ): MLS の提案 (追加か取り消し)。
+        /// Received (binary): MLS proposals (add or revoke).
         DaveMlsProposals = 27,
-        /// 送信 (バイナリ): MLS のコミットと、必要ならウェルカム。
+        /// Sent (binary): an MLS commit, and a welcome if needed.
         DaveMlsCommitWelcome = 28,
-        /// 受信 (バイナリ): 次の切り替えで処理する MLS のコミット。
+        /// Received (binary): an MLS commit to process at the next transition.
         DaveMlsAnnounceCommitTransition = 29,
-        /// 受信 (バイナリ): MLS のグループへのウェルカム。
+        /// Received (binary): a welcome to the MLS group.
         DaveMlsWelcome = 30,
-        /// 送信: 処理できないコミットかウェルカムを受け取ったので、入れ直してほしい。
+        /// Sent: an unprocessable commit or welcome was received; asks to be re-added.
         DaveMlsInvalidCommitWelcome = 31,
     }
 }
 
 impl VoiceOpcode {
-    /// JSON ではなくバイナリのメッセージで送る・届くか (公式ドキュメントの Binary の列)。
+    /// Whether it is sent and received as a binary message rather than JSON (the Binary column in the official docs).
     #[must_use]
     pub const fn is_binary(self) -> bool {
         matches!(
@@ -88,7 +88,7 @@ impl VoiceOpcode {
         )
     }
 
-    /// こちら (クライアント) から送るか (公式ドキュメントの Sent By に client を含むか)。
+    /// Whether it is sent from this side (the client) (whether Sent By in the official docs includes client).
     #[must_use]
     pub const fn is_sent_by_client(self) -> bool {
         matches!(
@@ -106,7 +106,7 @@ impl VoiceOpcode {
         )
     }
 
-    /// サーバーから届くか (公式ドキュメントの Sent By に server を含むか)。
+    /// Whether it arrives from the server (whether Sent By in the official docs includes server).
     #[must_use]
     pub const fn is_sent_by_server(self) -> bool {
         !self.is_sent_by_client() || matches!(self, Self::Speaking | Self::MediaSinkWants)
@@ -114,57 +114,57 @@ impl VoiceOpcode {
 }
 
 int_enum! {
-    /// Voice Gateway が接続を閉じたときの close code。
+    /// The close code when the Voice Gateway closes the connection.
     pub enum VoiceCloseCode: u16 {
-        /// 知らない op コードを送った。
+        /// An unknown opcode was sent.
         UnknownOpcode = 4001,
-        /// 読めないペイロードを送った。
+        /// An unparsable payload was sent.
         FailedToDecode = 4002,
-        /// Identify の前に送った。
+        /// Something was sent before Identify.
         NotAuthenticated = 4003,
-        /// Identify のトークンが正しくない。
+        /// The token in Identify is incorrect.
         AuthenticationFailed = 4004,
-        /// Identify を 2 回送った。
+        /// Identify was sent twice.
         AlreadyAuthenticated = 4005,
-        /// セッションが無効になった (Select Protocol を 2 回送ったときなど)。
-        /// 新しいセッションを始める (メインの Gateway からやり直す)。
+        /// The session is no longer valid (such as when Select Protocol was sent twice).
+        /// Start a new session (start over from the main Gateway).
         SessionNoLongerValid = 4006,
-        /// セッションが切れた。
+        /// The session timed out.
         SessionTimeout = 4009,
-        /// 接続しようとしたサーバーが見つからない。
+        /// The server being connected to was not found.
         ServerNotFound = 4011,
-        /// Select Protocol のプロトコルを知らない。
+        /// The protocol in Select Protocol is unknown.
         UnknownProtocol = 4012,
-        /// 切断された (蹴られた、メインの Gateway のセッションが切れたなど)。繋ぎ直さない。
+        /// Disconnected (kicked, the main Gateway session ended, and so on). Do not reconnect.
         Disconnected = 4014,
-        /// ボイスサーバーが落ちた。Resume を試す。
+        /// The voice server crashed. Try to resume.
         VoiceServerCrashed = 4015,
-        /// 暗号化モードを知らない。
+        /// The encryption mode is unknown.
         UnknownEncryptionMode = 4016,
-        /// このチャンネルは E2EE (DAVE プロトコル) に対応したクライアントでないと入れない。
+        /// This channel can only be joined by clients that support E2EE (the DAVE protocol).
         DaveProtocolRequired = 4017,
-        /// 形の正しくない要求を送った。
+        /// A malformed request was sent.
         BadRequest = 4020,
-        /// 送信制限を超えたので切断された。繋ぎ直さない。
+        /// Disconnected for exceeding the rate limit. Do not reconnect.
         RateLimited = 4021,
-        /// 通話が終わった (チャンネルが消された、ボイスサーバーが変わったなど)。繋ぎ直さない。
+        /// The call ended (the channel was deleted, the voice server changed, and so on). Do not reconnect.
         CallTerminated = 4022,
     }
 }
 
 impl VoiceCloseCode {
-    /// Resume を試してよいか (公式ドキュメントで「Try resuming」とあるもの)。
+    /// Whether resuming may be attempted (those marked "Try resuming" in the official docs).
     ///
-    /// 知らない値 (1006 などの WebSocket の close code、通信が途切れたときを含む) も `true` にする。
+    /// Unknown values (including WebSocket close codes such as 1006, and dropped connections) are also `true`.
     #[must_use]
     pub const fn can_resume(self) -> bool {
         matches!(self, Self::VoiceServerCrashed | Self::Unknown(_))
     }
 
-    /// 繋ぎ直してよいか (公式ドキュメントで「Should not reconnect」とあるものは `false`)。
+    /// Whether reconnecting is allowed (`false` for those marked "Should not reconnect" in the official docs).
     ///
-    /// Resume できないときは、メインの Gateway の Voice State Update からやり直す
-    /// (新しいトークンとセッションをもらう)。
+    /// When resuming is not possible, start over from the main Gateway's Voice State Update
+    /// (to get a new token and session).
     #[must_use]
     pub const fn can_reconnect(self) -> bool {
         !matches!(
@@ -173,7 +173,7 @@ impl VoiceCloseCode {
         )
     }
 
-    /// 短い説明 (英語。エラーメッセージ用)。
+    /// A short description (in English, for error messages).
     #[must_use]
     pub const fn description(self) -> &'static str {
         match self {
@@ -199,34 +199,34 @@ impl VoiceCloseCode {
 }
 
 str_enum! {
-    /// UDP の音声の暗号化モード (Transport Encryption Modes)。
+    /// The encryption mode for UDP audio (Transport Encryption Modes).
     ///
-    /// DAVE (E2EE) を使う通話でも、この暗号化は重ねて使う。
-    /// `aead_xchacha20_poly1305_rtpsize` は必ず使えて、対応が必須。
-    /// `aead_aes256_gcm_rtpsize` は、使えるとき (Ready の `modes` にあるとき) に優先して使う。
-    /// それ以外は非推奨で、もう接続できない (2024-11-18 から)。
+    /// Calls that use DAVE (E2EE) still apply this encryption on top.
+    /// `aead_xchacha20_poly1305_rtpsize` is always available and support for it is required.
+    /// `aead_aes256_gcm_rtpsize` is preferred when available (when it is in Ready's `modes`).
+    /// All others are deprecated and can no longer connect (since 2024-11-18).
     pub enum EncryptionMode {
-        /// AEAD AES256-GCM (RTP Size)。使えるなら優先する。nonce は 32 ビットの増えていく
-        /// 数で、暗号文のあとに付ける。
+        /// AEAD AES256-GCM (RTP Size). Preferred when available. The nonce is a 32-bit incrementing
+        /// counter appended after the ciphertext.
         AeadAes256GcmRtpsize = "aead_aes256_gcm_rtpsize",
-        /// AEAD `XChaCha20` Poly1305 (RTP Size)。必ず使える (対応必須)。nonce は 32 ビットの
-        /// 増えていく数で、暗号文のあとに付ける。
+        /// AEAD `XChaCha20` Poly1305 (RTP Size). Always available (support required). The nonce is a 32-bit
+        /// incrementing counter appended after the ciphertext.
         AeadXChaCha20Poly1305Rtpsize = "aead_xchacha20_poly1305_rtpsize",
-        /// 非推奨 (もう使えない)。
+        /// Deprecated (no longer usable).
         XSalsa20Poly1305LiteRtpsize = "xsalsa20_poly1305_lite_rtpsize",
-        /// 非推奨 (もう使えない)。
+        /// Deprecated (no longer usable).
         AeadAes256Gcm = "aead_aes256_gcm",
-        /// 非推奨 (もう使えない)。
+        /// Deprecated (no longer usable).
         XSalsa20Poly1305 = "xsalsa20_poly1305",
-        /// 非推奨 (もう使えない)。
+        /// Deprecated (no longer usable).
         XSalsa20Poly1305Suffix = "xsalsa20_poly1305_suffix",
-        /// 非推奨 (もう使えない)。
+        /// Deprecated (no longer usable).
         XSalsa20Poly1305Lite = "xsalsa20_poly1305_lite",
     }
 }
 
 impl EncryptionMode {
-    /// 非推奨 (もう接続に使えない) か。
+    /// Whether it is deprecated (can no longer be used to connect).
     #[must_use]
     pub fn is_deprecated(&self) -> bool {
         !matches!(
@@ -237,15 +237,15 @@ impl EncryptionMode {
 }
 
 flags! {
-    /// Speaking (op 5) の `speaking`: 何を送っているか。
+    /// `speaking` of Speaking (op 5): what is being sent.
     ///
-    /// 音声を送るときは 0 にしない (ふつうは `MICROPHONE`)。
+    /// Do not set it to 0 when sending audio (normally `MICROPHONE`).
     pub struct SpeakingFlags: u8 {
-        /// ふつうの音声 (話している表示が出る)。
+        /// Normal audio (shows the speaking indicator).
         const MICROPHONE = 1 << 0;
-        /// 映像に付く音声 (話している表示は出ない)。
+        /// Audio accompanying video (does not show the speaking indicator).
         const SOUNDSHARE = 1 << 1;
-        /// 優先スピーカー (ほかの人の音量を下げる)。
+        /// Priority speaker (lowers other users' volume).
         const PRIORITY = 1 << 2;
     }
 }

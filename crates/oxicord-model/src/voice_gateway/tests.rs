@@ -1,21 +1,21 @@
-//! Voice Gateway の中身 (JSON とバイナリ) を読めること・送る形に書けること。
+//! Voice Gateway payloads (JSON and binary) can be read and written in the form that is sent.
 
 use serde_json::json;
 
 use super::*;
 use crate::{Known, UserId};
 
-/// whitepaper の形どおりに手で組んだバイト列を読み、同じバイト列に書き戻せる。
+/// Reads bytes assembled by hand exactly per the whitepaper format, and writes them back to the same bytes.
 #[test]
 fn round_trips_binary_messages_from_the_server() {
     let cases: Vec<(Vec<u8>, DaveBinaryMessage)> = vec![
         (
-            // seq=1, op=25, ExternalSender (署名の公開鍵と資格情報。中身はそのまま)
+            // seq=1, op=25, ExternalSender (the signature public key and credential; contents kept as is)
             vec![0x00, 0x01, 25, 0x02, 0xaa, 0xbb, 0x00, 0x01, 0x01, 0x09],
             DaveBinaryMessage::ExternalSender(vec![0x02, 0xaa, 0xbb, 0x00, 0x01, 0x01, 0x09]),
         ),
         (
-            // seq=0x0102, op=27, append(0), 提案の一覧
+            // seq=0x0102, op=27, append(0), the list of proposals
             vec![0x01, 0x02, 27, 0x00, 0x03, 0x01, 0x02, 0x03],
             DaveBinaryMessage::Proposals {
                 operation: ProposalsOperation::Append,
@@ -31,7 +31,7 @@ fn round_trips_binary_messages_from_the_server() {
             },
         ),
         (
-            // seq=7, op=29, transition_id=0x0a0b, コミット
+            // seq=7, op=29, transition_id=0x0a0b, a commit
             vec![0x00, 0x07, 29, 0x0a, 0x0b, 0xde, 0xad],
             DaveBinaryMessage::AnnounceCommitTransition {
                 transition_id: 0x0a0b,
@@ -39,7 +39,7 @@ fn round_trips_binary_messages_from_the_server() {
             },
         ),
         (
-            // seq=8, op=30, transition_id=3, ウェルカム
+            // seq=8, op=30, transition_id=3, a welcome
             vec![0x00, 0x08, 30, 0x00, 0x03, 0xbe, 0xef],
             DaveBinaryMessage::Welcome {
                 transition_id: 3,
@@ -76,17 +76,17 @@ fn rejects_broken_binary_messages() {
         DaveBinaryMessage::decode_from_server(&[0x00]),
         Err(BinaryMessageError::TooShort)
     );
-    // transition_id が足りない
+    // transition_id is missing
     assert_eq!(
         DaveBinaryMessage::decode_from_server(&[0x00, 0x01, 30, 0x00]),
         Err(BinaryMessageError::TooShort)
     );
-    // JSON で送る op コード
+    // An opcode sent as JSON
     assert_eq!(
         DaveBinaryMessage::decode_from_server(&[0x00, 0x01, 2]),
         Err(BinaryMessageError::NotBinary(VoiceOpcode::Ready))
     );
-    // クライアントしか送らない op コードは、サーバーからは届かない
+    // An opcode only the client sends never arrives from the server
     assert_eq!(
         DaveBinaryMessage::decode_from_server(&[0x00, 0x01, 26, 0x01]),
         Err(BinaryMessageError::WrongDirection(
@@ -121,7 +121,7 @@ fn hides_the_32_byte_secret_key() {
     .unwrap();
     assert_eq!(d.secret_key.expose()[31], 31);
     assert!(!format!("{d:?}").contains("31"));
-    // 32 バイトでなければ読まない
+    // Not read unless it is 32 bytes
     assert!(
         serde_json::from_value::<SessionDescription>(json!({
             "mode": "aead_aes256_gcm_rtpsize", "secret_key": [1, 2, 3]
@@ -186,11 +186,11 @@ fn picks_server_messages_by_opcode() {
         VoiceServerMessage::from_value(9, serde_json::Value::Null).unwrap(),
         VoiceServerMessage::Resumed
     );
-    // 公式ドキュメントにない op コードは Unknown
+    // Opcodes not in the official docs are Unknown
     let m = VoiceServerMessage::from_json(18, r#"{"x":1}"#).unwrap();
     assert!(!m.is_known());
     assert_eq!(m.opcode(), VoiceOpcode::Unknown(18));
-    // 知っている op コードで形が違えばエラー
+    // An error if the opcode is known but the shape differs
     assert!(VoiceServerMessage::from_value(2, json!({"ssrc": "x"})).is_err());
 }
 

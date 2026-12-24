@@ -1,4 +1,4 @@
-//! Voice Gateway から届く JSON のメッセージを、op コードで振り分ける [`VoiceServerMessage`]。
+//! [`VoiceServerMessage`], which dispatches JSON messages from the Voice Gateway by opcode.
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -9,47 +9,47 @@ use crate::{
     VoiceHello, VoiceOpcode, VoiceReady,
 };
 
-/// Voice Gateway から届く JSON のメッセージ (`d` を op コードで型にしたもの)。
+/// A JSON message from the Voice Gateway (`d` typed according to the opcode).
 ///
-/// [`VoiceServerMessage::from_value`] / [`VoiceServerMessage::from_json`] で、op コードと
-/// 中身 (`d`) から作る。届くはずのない op コードと知らない op コード (Discord は公式
-/// ドキュメントにない op コードも送ってくる) は [`VoiceServerMessage::Unknown`] になる。
-/// バイナリで届くもの (op 25-30) は [`DaveBinaryMessage`](crate::DaveBinaryMessage) で読む。
+/// Built from the opcode and the payload (`d`) with [`VoiceServerMessage::from_value`] / [`VoiceServerMessage::from_json`].
+/// Opcodes that should never arrive and unknown opcodes (Discord also sends opcodes not in the
+/// official docs) become [`VoiceServerMessage::Unknown`].
+/// Binary messages (op 25-30) are read with [`DaveBinaryMessage`](crate::DaveBinaryMessage).
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum VoiceServerMessage {
-    /// op 2。
+    /// op 2.
     Ready(VoiceReady),
-    /// op 4。
+    /// op 4.
     SessionDescription(SessionDescription),
-    /// op 5。ほかの人の SSRC と `user_id` の対応。
+    /// op 5. Maps another user's SSRC to `user_id`.
     Speaking(Speaking),
-    /// op 6。
+    /// op 6.
     HeartbeatAck(VoiceHeartbeatAck),
-    /// op 8。
+    /// op 8.
     Hello(VoiceHello),
-    /// op 9。
+    /// op 9.
     Resumed,
-    /// op 11。
+    /// op 11.
     ClientsConnect(ClientsConnect),
-    /// op 13。
+    /// op 13.
     ClientDisconnect(ClientDisconnect),
-    /// op 15。
+    /// op 15.
     MediaSinkWants(MediaSinkWants),
-    /// op 21。
+    /// op 21.
     DavePrepareTransition(DavePrepareTransition),
-    /// op 22。
+    /// op 22.
     DaveExecuteTransition(DaveExecuteTransition),
-    /// op 24。
+    /// op 24.
     DavePrepareEpoch(DavePrepareEpoch),
-    /// まだ型を付けていない (か、サーバーからは届かないはずの) op コード。
+    /// An opcode not typed yet (or one that should never arrive from the server).
     Unknown { op: u8, data: Value },
 }
 
 impl VoiceServerMessage {
-    /// op コードと、中身の JSON の値から作る。
+    /// Builds it from the opcode and the JSON value of the payload.
     ///
-    /// 知っている op コードで中身が型に合わなければエラー。
+    /// An error if the opcode is known but the payload does not match its type.
     pub fn from_value(op: u8, data: Value) -> serde_json::Result<Self> {
         fn decode<T: DeserializeOwned>(data: Value) -> serde_json::Result<T> {
             serde_json::from_value(data)
@@ -71,12 +71,12 @@ impl VoiceServerMessage {
         })
     }
 
-    /// op コードと、中身の JSON の文字列から作る。
+    /// Builds it from the opcode and the JSON string of the payload.
     pub fn from_json(op: u8, data: &str) -> serde_json::Result<Self> {
         Self::from_value(op, serde_json::from_str(data)?)
     }
 
-    /// op コード。
+    /// The opcode.
     #[must_use]
     pub fn opcode(&self) -> VoiceOpcode {
         match self {
