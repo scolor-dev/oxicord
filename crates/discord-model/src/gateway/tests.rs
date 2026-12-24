@@ -584,7 +584,7 @@ fn decodes_documented_activities() {
     );
     let secrets = activity.secrets.unwrap();
     assert_eq!(
-        secrets.match_.as_deref(),
+        secrets.match_.as_ref().map(ActivitySecret::expose),
         Some("4b2fdce12f639de8bfa7e3591b71a0d679d7c93f")
     );
     assert!(!format!("{secrets:?}").contains("4b2fdce1"));

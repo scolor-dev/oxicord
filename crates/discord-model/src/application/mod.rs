@@ -44,7 +44,7 @@ pub use identity::{
 };
 pub use lobby::{
     CreateLobbyMessage, CreateOrJoinLobby, EditLobby, EditLobbyMember, LinkLobbyChannel, Lobby,
-    LobbyInvite, LobbyMember, LobbyMemberFlags, LobbyMessage,
+    LobbyInvite, LobbyMember, LobbyMemberFlags, LobbyMessage, LobbySecret,
 };
 pub use oauth2::{
     AccessToken, BotProvisionalAccountToken, BotUnmergeProvisionalAccount, CurrentAuthorization,

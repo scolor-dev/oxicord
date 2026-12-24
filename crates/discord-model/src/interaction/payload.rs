@@ -4,8 +4,6 @@
 //! (developers/interactions/receiving-and-responding.mdx の Interaction Object と、
 //! developers/components/reference.mdx の Interaction Response Structure) から。
 
-use std::fmt;
-
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -86,30 +84,11 @@ impl Interaction {
     }
 }
 
-/// interaction のトークン。
-///
-/// 応答やフォローアップのメッセージに使う。ログに出さないよう、Debug は伏せ字にする。
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct InteractionToken(String);
-
-impl InteractionToken {
-    #[must_use]
-    pub fn new(token: impl Into<String>) -> Self {
-        Self(token.into())
-    }
-
-    /// トークンそのもの (URL に入れるときだけ使う)。
-    #[must_use]
-    pub fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Debug for InteractionToken {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("InteractionToken(<redacted>)")
-    }
+secret_string! {
+    /// interaction のトークン。
+    ///
+    /// 応答やフォローアップのメッセージに使う。ログに出さないよう、Debug は伏せ字にする。
+    pub struct InteractionToken;
 }
 
 /// interaction の来たサーバー (一部の項目だけ)。

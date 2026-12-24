@@ -48,8 +48,8 @@ pub use event::{
 pub use opcode::{CloseCode, GatewayCapabilities, Intents, Opcode};
 pub use presence::{
     Activity, ActivityAssets, ActivityButton, ActivityFlags, ActivityKind, ActivityParty,
-    ActivitySecrets, ActivityTimestamps, ClientStatus, Presence, PresenceUser, Status,
-    StatusDisplayType,
+    ActivitySecret, ActivitySecrets, ActivityTimestamps, ClientStatus, Presence, PresenceUser,
+    Status, StatusDisplayType,
 };
 pub use session::{
     Hello, PartialApplication, RateLimitMetadata, RateLimited, Ready, RequestGuildMembersRateLimit,

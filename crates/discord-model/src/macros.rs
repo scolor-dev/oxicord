@@ -373,6 +373,54 @@ macro_rules! flags {
     };
 }
 
+/// 秘密の文字列 (トークンなど) の newtype。
+///
+/// JSON ではただの文字列。ログに出さないよう Debug は伏せ字にし、Display は実装しない。
+/// 中身が要るとき (送るときなど) だけ `expose` で取り出す。
+macro_rules! secret_string {
+    (
+        $(#[$meta:meta])*
+        $vis:vis struct $name:ident;
+    ) => {
+        $(#[$meta])*
+        #[derive(Clone, PartialEq, Eq, Hash, ::serde::Serialize, ::serde::Deserialize)]
+        #[serde(transparent)]
+        $vis struct $name(::std::string::String);
+
+        impl $name {
+            /// 中身の文字列から作る。
+            #[must_use]
+            pub fn new(value: impl Into<::std::string::String>) -> Self {
+                Self(value.into())
+            }
+
+            /// 中身そのもの。送るときだけ使い、ログには出さない。
+            #[must_use]
+            pub fn expose(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl ::core::fmt::Debug for $name {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                f.write_str(concat!(stringify!($name), "(<redacted>)"))
+            }
+        }
+
+        impl ::core::convert::From<&str> for $name {
+            fn from(value: &str) -> Self {
+                Self::new(value)
+            }
+        }
+
+        impl ::core::convert::From<::std::string::String> for $name {
+            fn from(value: ::std::string::String) -> Self {
+                Self::new(value)
+            }
+        }
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use crate::Known;

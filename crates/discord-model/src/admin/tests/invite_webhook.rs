@@ -119,6 +119,7 @@ fn decodes_webhooks_and_hides_token() {
     let debug = format!("{incoming:?}");
     assert!(!debug.contains("3d89bb"), "{debug}");
     assert!(debug.contains("WebhookToken(<redacted>)"), "{debug}");
+    assert!(debug.contains("WebhookUrl(<redacted>)"), "{debug}");
 
     // 公式ドキュメントの例 (チャンネルのフォロー)
     let follower: Webhook = serde_json::from_value(json!({

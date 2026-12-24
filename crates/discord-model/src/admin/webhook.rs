@@ -3,8 +3,6 @@
 //! Webhook のトークン (と、トークンを含む URL) は、持っていれば誰でもメッセージを送れる。
 //! ログに出さないよう、Debug は伏せ字にする。
 
-use std::fmt;
-
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -17,7 +15,7 @@ use crate::{
 /// `GET /webhooks/{id}` など、監査ログの `webhooks`、`OAuth2` のトークンの応答
 /// (`webhook.incoming` のスコープのとき) で届く。仕様は種類 (受信・チャンネルのフォロー・
 /// アプリ) ごとに型を分けているが、1 つの型にまとめた。種類によって入らない項目は `None` になる。
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Webhook {
     pub id: WebhookId,
     #[serde(rename = "type")]
@@ -46,50 +44,17 @@ pub struct Webhook {
     pub source_channel: Option<WebhookSourceChannel>,
     /// 送るための URL (トークンを含む。`OAuth2` の `webhook.incoming` で作ったとき)。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
+    pub url: Option<WebhookUrl>,
 }
 
-impl fmt::Debug for Webhook {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Webhook")
-            .field("id", &self.id)
-            .field("kind", &self.kind)
-            .field("guild_id", &self.guild_id)
-            .field("channel_id", &self.channel_id)
-            .field("user", &self.user)
-            .field("name", &self.name)
-            .field("avatar", &self.avatar)
-            .field("token", &self.token)
-            .field("application_id", &self.application_id)
-            .field("source_guild", &self.source_guild)
-            .field("source_channel", &self.source_channel)
-            .field("url", &self.url.as_ref().map(|_| "<redacted>"))
-            .finish()
-    }
+secret_string! {
+    /// Webhook のトークン。Debug は伏せ字にする。
+    pub struct WebhookToken;
 }
 
-/// Webhook のトークン。Debug は伏せ字にする。
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct WebhookToken(String);
-
-impl WebhookToken {
-    #[must_use]
-    pub fn new(token: impl Into<String>) -> Self {
-        Self(token.into())
-    }
-
-    /// トークンそのもの (URL に入れるときだけ使う)。
-    #[must_use]
-    pub fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Debug for WebhookToken {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("WebhookToken(<redacted>)")
-    }
+secret_string! {
+    /// Webhook に送るための URL (トークンを含む)。Debug は伏せ字にする。
+    pub struct WebhookUrl;
 }
 
 /// interaction のトークンは、アプリの Webhook のトークンとして使える

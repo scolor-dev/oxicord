@@ -100,11 +100,16 @@ pub struct EditLobby {
     pub name: Option<String>,
 }
 
+secret_string! {
+    /// ロビーを見分ける秘密の文字列 (250 文字まで)。Debug は伏せ字にする。
+    pub struct LobbySecret;
+}
+
 /// 秘密の文字列でロビーを作るか、あれば入る (`PUT /lobbies`。Bearer トークンで使う)。
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreateOrJoinLobby {
     /// ロビーを見分ける秘密の文字列 (250 文字まで)。
-    pub secret: String,
+    pub secret: LobbySecret,
     /// 誰もいなくなってから閉じるまでの秒数 (5-604800)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub idle_timeout_seconds: Option<u32>,

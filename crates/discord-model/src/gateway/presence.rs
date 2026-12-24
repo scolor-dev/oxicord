@@ -257,29 +257,22 @@ pub struct ActivityAssets {
 }
 
 /// Rich Presence で参加・観戦するための秘密の値。
-#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ActivitySecrets {
     /// パーティーに参加する。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub join: Option<String>,
+    pub join: Option<ActivitySecret>,
     /// 観戦する。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub spectate: Option<String>,
+    pub spectate: Option<ActivitySecret>,
     /// インスタンスのある試合。
     #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
-    pub match_: Option<String>,
+    pub match_: Option<ActivitySecret>,
 }
 
-// 参加に使う秘密の値なので、ログに出さない
-impl fmt::Debug for ActivitySecrets {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let hide = |v: &Option<String>| v.as_ref().map(|_| "<redacted>");
-        f.debug_struct("ActivitySecrets")
-            .field("join", &hide(&self.join))
-            .field("spectate", &hide(&self.spectate))
-            .field("match", &hide(&self.match_))
-            .finish()
-    }
+secret_string! {
+    /// Rich Presence で参加・観戦するための秘密の値 1 つ。Debug は伏せ字にする。
+    pub struct ActivitySecret;
 }
 
 flags! {
