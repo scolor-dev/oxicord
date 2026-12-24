@@ -1,4 +1,4 @@
-//! 接続から届くイベント ([`VoiceEvent`]) と、その受け口 ([`VoiceEvents`])。
+//! Events from the connection ([`VoiceEvent`]) and their receiver ([`VoiceEvents`]).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -6,110 +6,112 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use oxicord_model::{EncryptionMode, SpeakingFlags, UserId};
 use tokio::sync::mpsc;
 
-/// VC の接続から届くイベント。
+/// An event from a voice connection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum VoiceEvent {
-    /// 接続できて、音声を送受信できるようになった (Session Description を受け取った)。
-    /// 繋ぎ直して新しいセッションになったときにも届く。
+    /// Connected and able to send and receive audio (Session Description was received). Also
+    /// arrives when a reconnection starts a new session.
     Ready(VoiceSessionReady),
-    /// 切れた接続を Resume できた。
+    /// A dropped connection was resumed.
     Resumed,
-    /// 接続が切れた。自分で繋ぎ直す (回復できないときはタスクが終わる)。
+    /// The connection dropped. It reconnects by itself (the task ends when it cannot recover).
     Disconnected(VoiceDisconnected),
-    /// ほかの人の音声の送信元 (SSRC) が分かった (Voice Gateway の op 5)。
+    /// The source (SSRC) of another user's audio became known (Voice Gateway op 5).
     Speaking(VoiceSpeaking),
-    /// ほかの人がチャンネルに入った (接続した直後は、すでにいる人の分も届く)。
+    /// Other users joined the channel (right after connecting, this also arrives for users already
+    /// there).
     ClientsConnect(VoiceClientsConnect),
-    /// ほかの人がチャンネルから抜けた。
+    /// Another user left the channel.
     ClientDisconnect(VoiceClientDisconnect),
-    /// E2EE (DAVE) のプロトコルのバージョンが変わった (0 なら E2EE なし)。
+    /// The E2EE (DAVE) protocol version changed (0 means no E2EE).
     DaveProtocolChanged(VoiceDaveProtocolChanged),
-    /// ほかの人の音声。
+    /// Another user's audio.
     Audio(VoiceAudio),
 }
 
-/// 接続できたときの情報 ([`VoiceEvent::Ready`])。
+/// Information about a successful connection ([`VoiceEvent::Ready`]).
 ///
-/// Voice Gateway の op 2 Ready (oxicord-model の `VoiceReady`) とは別物で、
-/// Session Description まで受け取って音声を送受信できるようになったときに届く。
+/// Not the same as Voice Gateway op 2 Ready (`VoiceReady` in oxicord-model): this arrives once
+/// Session Description has also been received and audio can be sent and received.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct VoiceSessionReady {
-    /// 自分の音声の SSRC。
+    /// The SSRC of the bot's own audio.
     pub ssrc: u32,
-    /// 通信の暗号化のモード。
+    /// The transport encryption mode.
     pub mode: EncryptionMode,
-    /// E2EE (DAVE) のプロトコルのバージョン (0 なら E2EE なし)。
+    /// The E2EE (DAVE) protocol version (0 means no E2EE).
     pub dave_protocol_version: u16,
 }
 
-/// 接続が切れたときの情報 ([`VoiceEvent::Disconnected`])。
+/// Information about a dropped connection ([`VoiceEvent::Disconnected`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct VoiceDisconnected {
-    /// Discord から閉じられたときの close code。通信が途切れたときなどは `None`。
+    /// The close code when Discord closed the connection. `None` when, for example, the network
+    /// dropped.
     pub code: Option<u16>,
-    /// 次の接続で Resume を試みるか。`false` なら新しいセッションを始める。
+    /// Whether the next connection tries Resume. If `false`, a new session is started.
     pub resume: bool,
 }
 
-/// ほかの人の音声の送信元 (SSRC) ([`VoiceEvent::Speaking`])。
+/// The source (SSRC) of another user's audio ([`VoiceEvent::Speaking`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct VoiceSpeaking {
-    /// 話す人。
+    /// The user speaking.
     pub user_id: UserId,
-    /// その人の音声の SSRC。
+    /// The SSRC of that user's audio.
     pub ssrc: u32,
-    /// 話し方 (マイク・画面共有の音声など)。
+    /// How they speak (microphone, screen share audio, etc.).
     pub flags: SpeakingFlags,
 }
 
-/// チャンネルに入った人 ([`VoiceEvent::ClientsConnect`])。
+/// Users who joined the channel ([`VoiceEvent::ClientsConnect`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct VoiceClientsConnect {
-    /// 入った人。
+    /// The users who joined.
     pub user_ids: Vec<UserId>,
 }
 
-/// チャンネルから抜けた人 ([`VoiceEvent::ClientDisconnect`])。
+/// A user who left the channel ([`VoiceEvent::ClientDisconnect`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct VoiceClientDisconnect {
-    /// 抜けた人。
+    /// The user who left.
     pub user_id: UserId,
 }
 
-/// E2EE (DAVE) のプロトコルの変わり目 ([`VoiceEvent::DaveProtocolChanged`])。
+/// A change of the E2EE (DAVE) protocol ([`VoiceEvent::DaveProtocolChanged`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct VoiceDaveProtocolChanged {
-    /// 新しいバージョン (0 なら E2EE なし)。
+    /// The new version (0 means no E2EE).
     pub version: u16,
-    /// 通話の参加者で見比べるコード (Discord の画面の「音声のプライバシーコード」)。
+    /// A code the call's participants compare (the "voice privacy code" in Discord's UI).
     pub privacy_code: Option<String>,
 }
 
-/// ほかの人の音声のフレーム (20 ms) ([`VoiceEvent::Audio`])。
+/// A frame (20 ms) of another user's audio ([`VoiceEvent::Audio`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct VoiceAudio {
-    /// 話した人。SSRC とユーザーの対応 (op 5) がまだ届いていなければ `None`。
+    /// The user who spoke. `None` if the SSRC-to-user mapping (op 5) has not arrived yet.
     pub user_id: Option<UserId>,
-    /// 送り手の SSRC。
+    /// The sender's SSRC.
     pub ssrc: u32,
-    /// RTP の sequence (並べ替えや欠けの検出に使う)。
+    /// The RTP sequence (used to reorder and detect gaps).
     pub sequence: u16,
-    /// RTP の timestamp (48 kHz のサンプル数)。
+    /// The RTP timestamp (in 48 kHz samples).
     pub timestamp: u32,
-    /// Opus のフレーム (E2EE は外してある)。
+    /// The Opus frame (with E2EE removed).
     pub opus: Vec<u8>,
 }
 
-/// この件数ごとに警告する。音声は 1 人あたり 1 秒に 50 個届くので、
-/// oxicord-gateway (1000) より大きくしてある。
+/// A warning is logged every time the backlog grows by this many. Audio arrives 50 times a
+/// second per user, so this is larger than oxicord-gateway's (1000).
 const BACKLOG_WARN_STEP: usize = 2000;
 
 pub(crate) fn channel() -> (EventSender, VoiceEvents) {
@@ -130,10 +132,10 @@ pub(crate) struct EventSender {
 }
 
 impl EventSender {
-    /// 受け取り手がいなくなっていたら `false` (音声の接続はそのまま続ける)。
+    /// Returns `false` if the receiver is gone (the voice connection keeps going).
     pub(crate) fn send(&self, event: VoiceEvent) -> bool {
-        // 先に数えてから入れる。入れたあとに数えると、その間に受け取る側が読んで
-        // 引いてしまい、数が 0 を下回ることがある
+        // Count first, then push. Counting after pushing lets the receiver read and decrement in
+        // between, which can take the count below 0
         let pending = self.backlog.fetch_add(1, Ordering::Relaxed) + 1;
         if self.tx.send(event).is_err() {
             self.backlog.fetch_sub(1, Ordering::Relaxed);
@@ -149,9 +151,9 @@ impl EventSender {
     }
 }
 
-/// VC の接続から届くイベントの受け口。
+/// The receiver of events from a voice connection.
 ///
-/// 容量は無制限 (受け取る側が詰まっても音声の送受信を止めないため)。
+/// The capacity is unbounded (so a slow receiver never stops sending or receiving audio).
 #[derive(Debug)]
 pub struct VoiceEvents {
     rx: mpsc::UnboundedReceiver<VoiceEvent>,
@@ -159,17 +161,17 @@ pub struct VoiceEvents {
 }
 
 impl VoiceEvents {
-    /// 次のイベントを待つ。接続のタスクが終わると `None`。
+    /// Waits for the next event. Returns `None` once the connection task has ended.
     pub async fn recv(&mut self) -> Option<VoiceEvent> {
         let event = self.rx.recv().await?;
-        // 念のため 0 より下には引かない
+        // Never decrement below 0, just in case
         let _ = self
             .backlog
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
         Some(event)
     }
 
-    /// まだ受け取っていないイベントの数。
+    /// The number of events not received yet.
     #[must_use]
     pub fn pending(&self) -> usize {
         self.backlog.load(Ordering::Relaxed)

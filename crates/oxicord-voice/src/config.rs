@@ -1,14 +1,15 @@
-//! 接続の設定 ([`VoiceConfig`]) と、テストで縮める待ち時間。
+//! The connection settings ([`VoiceConfig`]) and the timeouts that tests shorten.
 
 use std::time::Duration;
 
 use oxicord_model::{ChannelId, GuildId, UserId, VoiceSessionId, VoiceToken};
 
-/// VC に接続するための情報。
+/// The information needed to connect to a VC.
 ///
-/// メインの Gateway で Voice State Update (op 4) を送ったあとに届く、自分の
-/// `VOICE_STATE_UPDATE` (`session_id`) と `VOICE_SERVER_UPDATE` (`token`, `endpoint`) から作る。
-/// `session_id` とトークンは Debug には出ない ([`VoiceSessionId`]、[`VoiceToken`])。
+/// Built from the bot's own `VOICE_STATE_UPDATE` (`session_id`) and `VOICE_SERVER_UPDATE`
+/// (`token`, `endpoint`), which arrive after sending a Voice State Update (op 4) on the main
+/// Gateway. The `session_id` and token never appear in `Debug` output ([`VoiceSessionId`],
+/// [`VoiceToken`]).
 #[derive(Debug, Clone)]
 pub struct VoiceConfig {
     pub(crate) guild_id: GuildId,
@@ -20,11 +21,11 @@ pub struct VoiceConfig {
 }
 
 impl VoiceConfig {
-    /// 接続の設定を作る。
+    /// Creates the connection settings.
     ///
-    /// - `user_id`: 自分 (bot) の ID。
-    /// - `session_id`: 自分の `VOICE_STATE_UPDATE` の `session_id`。
-    /// - `server`: `VOICE_SERVER_UPDATE` の `endpoint` と `token`。
+    /// - `user_id`: the bot's own ID.
+    /// - `session_id`: the `session_id` from the bot's own `VOICE_STATE_UPDATE`.
+    /// - `server`: the `endpoint` and `token` from `VOICE_SERVER_UPDATE`.
     #[must_use]
     pub fn new(
         guild_id: GuildId,
@@ -44,17 +45,18 @@ impl VoiceConfig {
     }
 }
 
-/// 音声サーバーの接続先 (`VOICE_SERVER_UPDATE` の `endpoint` と `token`)。
+/// Where to connect to the voice server (the `endpoint` and `token` of `VOICE_SERVER_UPDATE`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoiceServer {
-    /// ホスト (`xxx.discord.media:443` など)。`ws://` / `wss://` から書いてもよい (テスト用)。
+    /// The host (such as `xxx.discord.media:443`). May also start with `ws://` / `wss://` (for
+    /// tests).
     pub endpoint: String,
-    /// 音声サーバーに接続するためのトークン (`VOICE_SERVER_UPDATE` の `token`)。
+    /// The token for connecting to the voice server (the `token` of `VOICE_SERVER_UPDATE`).
     pub token: VoiceToken,
 }
 
 impl VoiceServer {
-    /// `VOICE_SERVER_UPDATE` の `endpoint` と `token` から作る。
+    /// Creates one from the `endpoint` and `token` of `VOICE_SERVER_UPDATE`.
     #[must_use]
     pub fn new(endpoint: impl Into<String>, token: impl Into<VoiceToken>) -> Self {
         Self {
@@ -63,7 +65,7 @@ impl VoiceServer {
         }
     }
 
-    /// Voice Gateway の URL (`wss://{endpoint}/?v=8`)。
+    /// The Voice Gateway URL (`wss://{endpoint}/?v=8`).
     pub(crate) fn url(&self) -> String {
         let endpoint = self.endpoint.trim_end_matches('/');
         let base = if endpoint.contains("://") {
@@ -75,26 +77,27 @@ impl VoiceServer {
     }
 }
 
-/// 待ち時間などの設定。テストで縮めるためにまとめてある。
+/// Timeouts and similar settings, grouped so tests can shorten them.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Timings {
-    /// TCP / TLS / WebSocket のハンドシェイクを待つ時間。
+    /// How long to wait for the TCP / TLS / WebSocket handshake.
     pub connect_timeout: Duration,
-    /// 1 回の送信を待つ時間。相手が受け取らず詰まった接続を見切るため。
+    /// How long to wait for a single send, to give up on a connection stuck because the peer is
+    /// not reading.
     pub send_timeout: Duration,
-    /// 接続してから Hello を待つ時間。
+    /// How long to wait for Hello after connecting.
     pub hello_timeout: Duration,
-    /// Identify してから Session Description (または Resume してから Resumed) を待つ時間。
+    /// How long to wait for Session Description after Identify (or for Resumed after Resume).
     pub ready_timeout: Duration,
-    /// 再接続の待ち時間の単位 (1, 2, 4, ... 倍)。
+    /// The unit of the reconnect delay (multiplied by 1, 2, 4, ...).
     pub backoff_unit: Duration,
-    /// 再接続の待ち時間の上限。
+    /// The maximum reconnect delay.
     pub backoff_max: Duration,
-    /// Session Description / Resumed からこれだけ続いた接続が切れたときだけ、
-    /// 再接続の待ち時間を戻す。繋がってすぐ切られるのを繰り返すときに、待たずに
-    /// 繋ぎ続けないため。
+    /// The reconnect delay is reset only when a connection that lasted this long since Session
+    /// Description / Resumed drops, so that connections closed right after connecting are not
+    /// retried over and over without waiting.
     pub stable_after: Duration,
-    /// 続けて失敗してよい回数。超えたら諦めて終了する。
+    /// How many consecutive failures are allowed. Beyond that, it gives up and ends.
     pub max_failures: u32,
 }
 

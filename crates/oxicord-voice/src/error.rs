@@ -1,57 +1,57 @@
-//! 接続のタスクのエラーと、1 回の接続の失敗の理由。
+//! Errors of the connection task and the reasons a single connection attempt failed.
 //!
-//! 表示には自分の層の説明だけを書き、原因のエラーは `source()` でたどる。
+//! Each `Display` describes only its own layer; the underlying errors are reached through
+//! `source()`.
 
 use oxicord_model::VoiceCloseCode;
 
-/// 接続のタスクが、回復できずに終わった理由。
+/// Why the connection task ended without recovering.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// Discord に閉じられ、繋ぎ直さない close code だった (蹴られた、チャンネルが消された、
-    /// 通話が終わったなど)。VC に入り直すなら、メインの Gateway からやり直す。
+    /// Discord closed the connection with a close code that is not reconnected (kicked, channel
+    /// deleted, call ended, etc.). To rejoin the VC, start over from the main Gateway.
     #[error("voice connection closed with code {} ({})", .0.value(), .0.description())]
     Closed(VoiceCloseCode),
-    /// 続けて何度も接続に失敗した。
+    /// Connecting failed many times in a row.
     #[error("voice connection failed {attempts} times in a row")]
     Failed {
-        /// 続けて失敗した回数。
+        /// How many times in a row it failed.
         attempts: u32,
-        /// 最後の失敗の理由。
+        /// Why the last attempt failed.
         #[source]
         source: ConnectionError,
     },
 }
 
-/// 1 回の接続の失敗の理由。
+/// Why a single connection attempt failed.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum ConnectionError {
-    /// WebSocket の接続・送受信に失敗した。
+    /// Connecting to, sending on or receiving from the WebSocket failed.
     ///
-    /// [`Error::Failed`] に入って外に出るので、大きなエラーは `Box` に入れて
-    /// `Error` を小さく保つ。
+    /// This goes out inside [`Error::Failed`], so the large error is boxed to keep `Error` small.
     #[error("websocket error")]
     WebSocket(#[from] Box<tokio_tungstenite::tungstenite::Error>),
-    /// 待ち時間を過ぎた。中身は何をしていたか (`"connecting"` など)。
+    /// A timeout passed. The value says what was being done (such as `"connecting"`).
     #[error("timed out {0}")]
     Timeout(&'static str),
-    /// Voice Gateway が決まりと違うものを送ってきた。
+    /// The Voice Gateway sent something that does not follow the protocol.
     #[error("voice gateway protocol error: {0}")]
     Protocol(&'static str),
-    /// UDP のソケットの操作に失敗した。
+    /// A UDP socket operation failed.
     #[error("UDP error")]
     Udp(#[from] std::io::Error),
-    /// IP Discovery に失敗した。
+    /// IP Discovery failed.
     #[error("IP Discovery failed")]
     IpDiscovery(#[from] crate::IpDiscoveryError),
-    /// 通信の暗号化の準備に失敗した (対応していないモードなど)。
+    /// Setting up transport encryption failed (such as an unsupported mode).
     #[error("encryption error")]
     Crypto(#[from] crate::CryptoError),
-    /// JSON のメッセージを作れなかった・読めなかった。
+    /// A JSON message could not be encoded or decoded.
     #[error("failed to encode or decode a JSON message")]
     Json(#[from] serde_json::Error),
-    /// 接続できる前に閉じられた (close code があれば、その値)。
+    /// Closed before the connection was ready (with the close code, if any).
     #[error("closed by Discord before the connection was ready{}", code_suffix(*.0))]
     ClosedWith(Option<u16>),
 }
@@ -62,7 +62,7 @@ impl From<tokio_tungstenite::tungstenite::Error> for ConnectionError {
     }
 }
 
-/// `ClosedWith` の表示に付ける close code (なければ何も付けない)。
+/// The close code appended to the `ClosedWith` display (nothing if there is none).
 fn code_suffix(code: Option<u16>) -> String {
     code.map(|c| format!(" (code {c})")).unwrap_or_default()
 }

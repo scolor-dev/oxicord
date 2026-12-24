@@ -1,38 +1,39 @@
-//! 送信のペース: 20 ms ごとに 1 フレームずつ送る。
+//! Send pacing: one frame every 20 ms.
 //!
-//! Discord の音声は 48 kHz・20 ms の Opus フレーム (960 サンプル) で送る。
-//! 早すぎても遅すぎても、受け取る側で途切れたり詰まったりする。
+//! Discord audio is sent as 48 kHz, 20 ms Opus frames (960 samples). Sending too fast or too slow
+//! makes the receiving side cut out or back up.
 
 use std::time::Duration;
 
 use tokio::time::Instant;
 
-/// 1 フレームの長さ。
+/// The length of one frame.
 pub const FRAME_DURATION: Duration = Duration::from_millis(20);
 
-/// 1 フレームのサンプル数 (48 kHz × 20 ms)。RTP の timestamp はこの分ずつ進める。
+/// The number of samples in one frame (48 kHz × 20 ms). The RTP timestamp advances by this much.
 pub const SAMPLES_PER_FRAME: u32 = 960;
 
-/// 無音の Opus フレーム。
+/// A silent Opus frame.
 pub const SILENCE_FRAME: [u8; 3] = [0xF8, 0xFF, 0xFE];
 
-/// 送るのをやめる前に送る無音のフレームの数。
+/// The number of silence frames sent before stopping.
 ///
-/// いきなり止めると、受け取る側の Opus が次に送り始めたときとの間を補おうとして
-/// おかしな音になるので、無音を 5 つ送ってから止める。
+/// Stopping abruptly makes the receiver's Opus decoder try to interpolate across the gap until
+/// sending resumes, which sounds wrong, so five silence frames are sent before stopping.
 pub const SILENCE_FRAMES_BEFORE_STOP: usize = 5;
 
-/// 遅れがこれより大きくなったら、追いつこうとせず (まとめて送らず) 飛ばす。
+/// When the lag grows beyond this, frames are skipped instead of catching up (sending in a burst).
 pub const MAX_LAG: Duration = Duration::from_millis(100);
 
-/// 20 ms ごとに送る時刻を知らせるタイマー。
+/// A timer that signals when to send, every 20 ms.
 ///
-/// tokio の `Interval` と違い、遅れたときの扱いを 2 段にしている。
-/// - 少し ([`MAX_LAG`] まで) 遅れたら、間を空けずに続けて送って追いつく
-///   (`MissedTickBehavior::Burst` と同じ)。少しの遅れなら、受け取る側のバッファが吸収する。
-/// - 大きく遅れたら (止まっていた・しばらく送っていなかった)、追いつかずに今から数え直し、
-///   飛ばしたフレームの数を返す。その分は [`Outgoing::skip_frames`](crate::Outgoing::skip_frames)
-///   で timestamp だけ進める。まとめて送ると、受け取る側で一気に再生されて聞きづらいため。
+/// Unlike tokio's `Interval`, it handles lag in two tiers.
+/// - With a small lag (up to [`MAX_LAG`]), it catches up by firing back to back
+///   (like `MissedTickBehavior::Burst`). The receiver's buffer absorbs a small lag.
+/// - With a large lag (it was stalled, or nothing was sent for a while), it does not catch up but
+///   restarts counting from now and returns the number of skipped frames. For those, only the
+///   timestamp is advanced with [`Outgoing::skip_frames`](crate::Outgoing::skip_frames). Sending
+///   them in a burst would make the receiver play them all at once, which is hard to listen to.
 #[derive(Debug)]
 pub struct Pacer {
     next: Instant,
@@ -45,7 +46,7 @@ impl Default for Pacer {
 }
 
 impl Pacer {
-    /// 最初の tick はすぐに来る。
+    /// Creates a pacer whose first tick comes immediately.
     #[must_use]
     pub fn new() -> Self {
         Self {
@@ -53,7 +54,8 @@ impl Pacer {
         }
     }
 
-    /// 次のフレームを送る時刻まで待つ。飛ばしたフレームの数を返す (ふつうは 0)。
+    /// Waits until it is time to send the next frame. Returns the number of skipped frames
+    /// (usually 0).
     pub async fn tick(&mut self) -> u32 {
         tokio::time::sleep_until(self.next).await;
         let now = Instant::now();
@@ -88,14 +90,14 @@ mod tests {
         let start = Instant::now();
         let mut p = Pacer::new();
         p.tick().await;
-        // 3 フレーム分 (60 ms) 遅れた
+        // Three frames (60 ms) behind
         tokio::time::advance(Duration::from_millis(60)).await;
-        // 遅れていた分は待たずに続けて来る
+        // The missed ticks come back to back without waiting
         assert_eq!(p.tick().await, 0);
         assert_eq!(p.tick().await, 0);
         assert_eq!(p.tick().await, 0);
         assert_eq!(Instant::now() - start, Duration::from_millis(60));
-        // 追いついたら、また 20 ms ごと
+        // Once caught up, every 20 ms again
         assert_eq!(p.tick().await, 0);
         assert_eq!(Instant::now() - start, Duration::from_millis(80));
     }
@@ -105,12 +107,12 @@ mod tests {
         let start = Instant::now();
         let mut p = Pacer::new();
         p.tick().await;
-        // 1 秒止まっていた
+        // Stalled for one second
         tokio::time::advance(Duration::from_secs(1)).await;
-        // 予定 (20 ms) から 980 ms 遅れ = 49 フレーム分を飛ばし、すぐに送る
+        // 980 ms behind schedule (20 ms) = skip 49 frames and send right away
         assert_eq!(p.tick().await, 49);
         assert_eq!(Instant::now() - start, Duration::from_secs(1));
-        // そこから 20 ms ごと
+        // Every 20 ms from there
         assert_eq!(p.tick().await, 0);
         assert_eq!(Instant::now() - start, Duration::from_millis(1020));
     }

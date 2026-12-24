@@ -17,7 +17,7 @@ all-features = true
 workspace = true
 
 [features]
-# テスト用の偽の音声サーバー (oxicord crate のテストでも使う)
+# A fake voice server for tests (also used by the oxicord crate's tests)
 testing = []
 
 [dependencies]
@@ -26,8 +26,8 @@ chacha20poly1305.workspace = true
 davey.workspace = true
 oxicord-model.workspace = true
 futures-util.workspace = true
-# tokio-tungstenite の TLS が使う暗号の実装を、この crate 自身で選ぶ
-# (選ばないと、ほかの crate が選んでいない限り接続時に panic する)
+# This crate picks the crypto provider for tokio-tungstenite's TLS itself
+# (without one, connecting panics unless another crate has picked one)
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -37,7 +37,7 @@ tokio-tungstenite.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-# DAVE のテストで、偽の外部送信者 (Voice Gateway の MLS の役) を作るため
+# For building a fake external sender (playing the Voice Gateway's MLS role) in the DAVE tests
 openmls.workspace = true
 openmls_basic_credential.workspace = true
 openmls_rust_crypto.workspace = true

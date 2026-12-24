@@ -1,31 +1,33 @@
-//! Discord の VC (音声) の接続。
+//! Discord voice (VC) connections.
 //!
-//! # 責務
-//! - Voice Gateway (WebSocket, v8) の接続: Identify、ハートビート、Resume、繋ぎ直し、
-//!   close code ごとの判断。
-//! - 音声サーバーとの UDP の通信: IP Discovery、RTP のパケットの組み立てと読み取り、
-//!   通信の暗号化 (transport encryption: `aead_aes256_gcm_rtpsize` と
-//!   `aead_xchacha20_poly1305_rtpsize`)。
-//! - E2EE (DAVE プロトコル): MLS のグループへの参加と鍵の切り替え、音声のフレームの暗号化・
-//!   復号。MLS とフレームの暗号化そのものは davey crate に任せる。
-//! - 送信のペース (20 ms ごとに 1 フレーム)、Speaking の送信、止める前の無音のフレーム。
-//! - 受け取った音声を、話した人 (SSRC とユーザーの対応) と一緒に渡す。重複・古いパケットは捨てる。
+//! # Responsibilities
+//! - The Voice Gateway (WebSocket, v8) connection: Identify, heartbeats, Resume, reconnection,
+//!   and the decision for each close code.
+//! - UDP communication with the voice server: IP Discovery, building and parsing RTP packets,
+//!   and transport encryption (`aead_aes256_gcm_rtpsize` and
+//!   `aead_xchacha20_poly1305_rtpsize`).
+//! - E2EE (the DAVE protocol): joining the MLS group, key rotation, and encrypting and
+//!   decrypting audio frames. MLS and the frame encryption itself are left to the davey crate.
+//! - Send pacing (one frame every 20 ms), sending Speaking, and the silence frames before stopping.
+//! - Delivering received audio together with who spoke (the SSRC-to-user mapping). Duplicate and
+//!   stale packets are dropped.
 //!
-//! # 責務でないもの
-//! - Opus と PCM の変換 (audio crate の役目)。ここでは Opus のフレームをそのまま扱う。
-//! - メインの Gateway (oxicord-gateway の役目)。VC に入るための Voice State Update を送り、
-//!   `VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE` から [`VoiceConfig`] を作って渡すのは
-//!   oxicord crate がする。
-//! - 映像の送受信 (映像の RTP は読み飛ばす)。
-//! - 受け取った音声を並べ替えて待つこと (ジッターバッファ)。必要なら使う側で持つ。
+//! # Out of scope
+//! - Converting between Opus and PCM (the audio crate's job). Opus frames are handled as is here.
+//! - The main Gateway (oxicord-gateway's job). Sending the Voice State Update to join a VC and
+//!   building a [`VoiceConfig`] from `VOICE_STATE_UPDATE` and `VOICE_SERVER_UPDATE` is done by
+//!   the oxicord crate.
+//! - Sending and receiving video (video RTP is skipped).
+//! - Reordering and buffering received audio (a jitter buffer). Keep one on the caller's side if
+//!   needed.
 //!
-//! # 使い方
+//! # Usage
 //! ```no_run
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
 //! use oxicord_model::{ChannelId, GuildId, UserId};
 //! use oxicord_voice::{Voice, VoiceConfig, VoiceEvent, VoiceServer};
 //!
-//! // VOICE_STATE_UPDATE の session_id と、VOICE_SERVER_UPDATE の endpoint・token から
+//! // From the session_id of VOICE_STATE_UPDATE and the endpoint and token of VOICE_SERVER_UPDATE
 //! let config = VoiceConfig::new(
 //!     GuildId::new(1),
 //!     ChannelId::new(2),
@@ -37,7 +39,7 @@
 //!
 //! while let Some(event) = events.recv().await {
 //!     if let VoiceEvent::Audio(audio) = event {
-//!         // 聞こえた声 (Opus) をそのまま送り返す
+//!         // Send the heard voice (Opus) straight back
 //!         handle.send_opus(audio.opus).await?;
 //!     }
 //! }
@@ -45,21 +47,24 @@
 //! # Ok(()) }
 //! ```
 //!
-//! # 動き
-//! - 接続は裏で動く 1 つの tokio タスクで、外とはチャネルだけで繋がる。
-//! - 送る音声はキュー (1 秒分) に入れ、20 ms ごとに 1 つずつ送る。キューが空になったら
-//!   無音のフレームを 5 つ送って止める。
-//! - 切れたら Resume を試し (UDP と鍵はそのまま)、できなければ Identify からやり直す。
-//!   繋ぎ直さない close code (4014 蹴られた、4021、4022 通話が終わった) ならタスクを終える。
-//! - 送るパケットの sequence と timestamp は、でたらめな値から始める (RTP の決まり)。
-//!   nonce は 0 から 1 ずつ増やす。
-//! - 鍵やトークンはログにも Debug にも出さない。
-//! - 繋がってすぐ切られるのを繰り返すときは、再接続の待ち時間を延ばしていく
-//!   (しばらく続いた接続が切れたときだけ待たずに繋ぎ直す)。
-//! - ログには `voice` の span (`guild_id` 付き) を付ける。
+//! # Behavior
+//! - The connection runs in a single background tokio task and talks to the outside only
+//!   through channels.
+//! - Outgoing audio goes into a queue (one second's worth) and is sent one frame every 20 ms.
+//!   When the queue runs empty, five silence frames are sent and sending stops.
+//! - On disconnect, Resume is tried (keeping the UDP socket and keys); if that fails, it starts
+//!   over from Identify. On close codes that are not reconnected (4014 kicked, 4021, 4022 call
+//!   ended) the task ends.
+//! - The sequence and timestamp of outgoing packets start from random values (as RTP requires).
+//!   The nonce starts at 0 and increments by 1.
+//! - Keys and tokens never appear in logs or `Debug` output.
+//! - When connections keep getting closed right after connecting, the reconnect delay keeps
+//!   growing (it reconnects without waiting only when a connection that lasted a while drops).
+//! - Logs carry a `voice` span (with `guild_id`).
 //!
-//! # feature
-//! - `testing`: テスト用の偽の音声サーバー (`testing` モジュール)。oxicord crate のテストで使う。
+//! # Features
+//! - `testing`: a fake voice server for tests (the `testing` module). Used by the oxicord
+//!   crate's tests.
 
 #![warn(missing_docs)]
 
@@ -87,8 +92,8 @@ use tracing::Instrument;
 pub use config::{VoiceConfig, VoiceServer};
 pub use crypto::{Cipher, CryptoError, SUPPORTED_MODES, choose_mode};
 pub use dave::MAX_DAVE_PROTOCOL_VERSION;
-// 暗号化モードと鍵の型は oxicord-model にある (Voice Gateway のメッセージに入るため)。
-// [`Cipher`] と一緒に使うので、ここからも使えるようにしておく
+// The encryption mode and key types live in oxicord-model (they appear in Voice Gateway messages).
+// They are used together with [`Cipher`], so they are re-exported here too
 pub use error::{ConnectionError, Error};
 pub use event::{
     VoiceAudio, VoiceClientDisconnect, VoiceClientsConnect, VoiceDaveProtocolChanged,
@@ -102,27 +107,29 @@ pub use pacing::{
 };
 pub use packet::{AudioPacket, Incoming, Outgoing, PacketError, SequenceFilter, open};
 
-/// 起動した VC の接続。
+/// A started voice connection.
 #[derive(Debug)]
 pub struct Voice {
-    /// 接続を操作するハンドル (音声を送る、サーバーの変更を伝える、閉じる)。Clone して配れる。
+    /// The handle that controls the connection (send audio, report server changes, close). Can be
+    /// cloned and shared.
     pub handle: VoiceHandle,
-    /// 接続から届くイベント (ほかの人の音声など)。
+    /// Events from the connection (such as other users' audio).
     pub events: VoiceEvents,
-    /// 接続のタスク。回復できない切断 (蹴られた、通話が終わったなど) で終わると [`Error`]。
-    /// 正常に閉じたときは `Ok(())`。
+    /// The connection task. Ends with an [`Error`] on an unrecoverable disconnect (kicked, call
+    /// ended, etc.), or `Ok(())` when closed normally.
     pub task: JoinHandle<Result<(), Error>>,
 }
 
 impl Voice {
-    /// 接続のタスクを起動する。接続は裏で始まり、できたら [`VoiceEvent::Ready`] が届く。
+    /// Starts the connection task. Connecting starts in the background, and
+    /// [`VoiceEvent::Ready`] arrives once connected.
     #[must_use]
     pub fn spawn(config: VoiceConfig) -> Self {
         let (event_tx, events) = event::channel();
         let (frame_tx, frame_rx) = mpsc::channel(handle::FRAME_QUEUE);
         let (command_tx, command_rx) = mpsc::channel(handle::COMMAND_QUEUE);
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
-        // サーバーごとに別の接続を持つので、ログにサーバーの ID を付ける
+        // Each guild has its own connection, so tag the logs with the guild ID
         let span = tracing::info_span!("voice", guild_id = %config.guild_id);
         let runner = connection::Runner::new(config, event_tx, frame_rx, command_rx, shutdown_rx);
         let task = tokio::spawn(runner.run().instrument(span));
