@@ -375,7 +375,7 @@ mod tests {
     }
 
     #[test]
-    fn encodes_activity_kind_as_a_number() {
+    fn round_trips_activity_kind_as_a_number() {
         for n in 0..=5u8 {
             let kind: ActivityKind = serde_json::from_str(&n.to_string()).unwrap();
             assert!(!matches!(kind, ActivityKind::Unknown(_)));

@@ -4,14 +4,11 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::test_util::decode;
 use crate::{
     ApplicationId, ChannelId, ChannelType, GuildId, Known, Nullable, ReactionType,
     SoundboardSoundId, UserId,
 };
-
-fn decode<T: serde::de::DeserializeOwned>(value: Value) -> T {
-    serde_json::from_value(value).unwrap()
-}
 
 fn event(name: &str, data: Value) -> DispatchEvent {
     let event = DispatchEvent::from_value(name, data).unwrap();

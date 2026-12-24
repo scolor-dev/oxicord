@@ -633,7 +633,7 @@ mod tests {
     }
 
     #[test]
-    fn tells_clear_from_untouched_in_update_channel() {
+    fn tells_clear_from_untouched_in_edit_channel() {
         let update = EditChannel {
             name: Some("雑談".into()),
             parent_id: Nullable::Null,

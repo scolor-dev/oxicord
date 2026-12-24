@@ -1,18 +1,15 @@
 //! 公式ドキュメントの例 (developers/interactions/*.mdx, developers/components/reference.mdx)
 //! を読めること・送る形に書けること。
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::*;
+use crate::test_util::decode;
 use crate::{
     ApplicationIntegrationType, AttachmentId, ChannelId, ChannelType, CommandId, Component,
     ComponentType, GuildId, Locale, MessageFlags, Nullable, Permissions, RoleId, TextDisplay,
     UserId,
 };
-
-fn decode<T: serde::de::DeserializeOwned>(value: Value) -> T {
-    serde_json::from_value(value).unwrap()
-}
 
 #[test]
 fn decodes_authorizing_integration_owners() {
@@ -143,7 +140,7 @@ fn decodes_slash_command_interaction() {
     assert_eq!(again, interaction);
 }
 
-/// ボタンが押された (components/reference.mdx の Button の例に、メッセージなどを足したもの)。
+/// ボタンが押された (developers/components/reference.mdx の Button の例に、メッセージなどを足したもの)。
 #[test]
 fn decodes_button_interaction_with_message() {
     let message = json!({
@@ -199,7 +196,7 @@ fn decodes_button_interaction_with_message() {
     assert_eq!(message.components[0].kind(), Some(ComponentType::ActionRow));
 }
 
-/// セレクトメニュー (components/reference.mdx の User Select の例)。
+/// セレクトメニュー (developers/components/reference.mdx の User Select の例)。
 #[test]
 fn decodes_user_select_data() {
     let data: InteractionData = decode(json!({
@@ -237,7 +234,7 @@ fn decodes_user_select_data() {
     );
 }
 
-/// モーダルが送られた (components/reference.mdx の各部品の例をまとめたもの)。
+/// モーダルが送られた (developers/components/reference.mdx の各部品の例をまとめたもの)。
 #[test]
 fn decodes_modal_submit_interaction() {
     let data = json!({
@@ -555,7 +552,7 @@ fn decodes_localized_command() {
 }
 
 #[test]
-fn decodes_command_permissions() {
+fn encodes_and_decodes_command_permissions() {
     let guild = GuildId::new(290_926_798_626_357_999);
     let body = EditCommandPermissions {
         permissions: vec![

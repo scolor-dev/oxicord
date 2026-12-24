@@ -145,13 +145,13 @@ fn opcodes(_: &Sampler, table: &Table) -> Vec<String> {
         let by = &row[sent_by];
         if op.is_sent_by_client() != by.contains("client") {
             problems.push(format!(
-                "{}: sent_by_client disagrees with {by:?}",
+                "{}: is_sent_by_client disagrees with {by:?}",
                 op.value()
             ));
         }
         if op.is_sent_by_server() != by.contains("server") {
             problems.push(format!(
-                "{}: sent_by_server disagrees with {by:?}",
+                "{}: is_sent_by_server disagrees with {by:?}",
                 op.value()
             ));
         }

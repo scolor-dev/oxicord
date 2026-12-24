@@ -1,4 +1,4 @@
-//! 招待と Webhookの型のテスト。
+//! 招待と Webhook の型のテスト。
 
 use serde_json::json;
 
@@ -194,17 +194,6 @@ fn shares_message_fields_in_execute_webhook() {
     assert_eq!(
         serde_json::to_value(&edit).unwrap(),
         json!({"content": null})
-    );
-}
-
-#[test]
-fn decodes_dispatch_event_names() {
-    let name: crate::DispatchEventName =
-        serde_json::from_value(json!("GUILD_AUDIT_LOG_ENTRY_CREATE")).unwrap();
-    assert_eq!(name, crate::DispatchEventName::GuildAuditLogEntryCreate);
-    assert_eq!(
-        crate::DispatchEventName::from("SOMETHING_NEW"),
-        crate::DispatchEventName::Unknown("SOMETHING_NEW".into())
     );
 }
 

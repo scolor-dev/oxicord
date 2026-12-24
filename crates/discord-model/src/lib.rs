@@ -8,7 +8,8 @@
 //! - Voice Gateway でやり取りする中身の型 (送るもの・受け取るもの・DAVE のバイナリの
 //!   メッセージ)、op コード・close code・暗号化モード。
 //! - Webhook Events (Discord から HTTP で届くイベント) の中身の型 ([`WebhookEvent`])。
-//! - 両方で同じ扱いが要る値 (bot のトークンの整え方と伏せ字)。
+//! - 両方で同じ扱いが要る値 (トークンと秘密の文字列の整え方と伏せ字。`Token` / `BearerToken`
+//!   は整えて持ち、ほかの秘密の文字列は値をそのまま持つ)。
 //!
 //! # 責務でないもの
 //! - 通信。この crate は I/O を一切しない。
@@ -78,6 +79,9 @@ mod user;
 mod voice;
 mod voice_gateway;
 mod webhook_event;
+
+#[cfg(test)]
+mod test_util;
 
 pub use admin::*;
 pub use application::*;

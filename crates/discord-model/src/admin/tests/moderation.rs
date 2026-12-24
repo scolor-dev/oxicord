@@ -269,3 +269,14 @@ fn decodes_join_request_form_responses() {
         Some(VerificationFormResponse::Text("hello".into()))
     );
 }
+
+#[test]
+fn decodes_dispatch_event_names() {
+    let name: crate::DispatchEventName =
+        serde_json::from_value(json!("GUILD_AUDIT_LOG_ENTRY_CREATE")).unwrap();
+    assert_eq!(name, crate::DispatchEventName::GuildAuditLogEntryCreate);
+    assert_eq!(
+        crate::DispatchEventName::from("SOMETHING_NEW"),
+        crate::DispatchEventName::Unknown("SOMETHING_NEW".into())
+    );
+}
