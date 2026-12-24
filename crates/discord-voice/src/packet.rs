@@ -10,6 +10,9 @@ use crate::crypto::{Cipher, CryptoError};
 use crate::pacing::SAMPLES_PER_FRAME;
 use crate::rtp::{self, OPUS_PAYLOAD_TYPE, PacketKind, ReceivedHeader, RtpError, RtpHeader};
 
+/// UDP で受け取るパケットの最大の大きさ (受け取るバッファの長さ)。
+pub(crate) const MAX_UDP_PACKET: usize = 2048;
+
 /// 送る側の状態 (sequence・timestamp・nonce)。フレームを 1 つ送るたびに進める。
 #[derive(Debug)]
 pub struct Outgoing {

@@ -39,14 +39,11 @@ use crate::error::{ConnectionError, Error};
 use crate::event::{Disconnected, EventSender, VoiceAudio, VoiceEvent, VoiceReady as ReadyInfo};
 use crate::handle::Command;
 use crate::pacing::{Pacer, SILENCE_FRAME, SILENCE_FRAMES_BEFORE_STOP};
-use crate::packet::{Incoming, Outgoing, SequenceFilter, open};
+use crate::packet::{Incoming, MAX_UDP_PACKET, Outgoing, SequenceFilter, open};
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 type Sink = SplitSink<Ws, WsMessage>;
 type Stream = SplitStream<Ws>;
-
-/// UDP で受け取るパケットの最大の大きさ。
-const UDP_BUFFER: usize = 2048;
 
 /// 1 回の接続がどう終わったか。
 #[derive(Debug, PartialEq, Eq)]
@@ -367,7 +364,7 @@ impl Runner {
         }
         let ready_deadline = Instant::now() + timings.ready_timeout;
 
-        let mut buf = vec![0u8; UDP_BUFFER];
+        let mut buf = vec![0u8; MAX_UDP_PACKET];
         loop {
             let wake = {
                 let udp = self.media.as_ref().map(|m| &m.socket);

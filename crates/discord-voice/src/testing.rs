@@ -6,7 +6,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use discord_model::DaveBinaryMessage;
+use discord_model::{DaveBinaryMessage, VoiceOpcode};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
@@ -15,13 +15,14 @@ use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::{WebSocketStream, accept_async};
 
-use crate::crypto::{Cipher, EncryptionMode, SecretKey};
-use crate::ip_discovery;
+use crate::crypto::{Cipher, KEY_LEN};
+use crate::packet::MAX_UDP_PACKET;
+use crate::{EncryptionMode, SecretKey, ip_discovery};
 
 /// 待つ時間の上限。
 pub const WAIT: Duration = Duration::from_secs(5);
 /// Session Description で渡す鍵。
-pub const KEY: [u8; 32] = [5; 32];
+pub const KEY: [u8; KEY_LEN] = [5; KEY_LEN];
 
 /// 偽の音声サーバー。
 pub struct FakeVoiceServer {
@@ -35,7 +36,14 @@ pub struct FakeVoiceServer {
 /// クライアントから届いたもの。
 #[derive(Debug)]
 pub enum ClientMessage {
-    Json { op: u8, d: Value },
+    /// JSON のメッセージ (op コードと `d`)。
+    Json {
+        /// op コード。
+        op: u8,
+        /// 中身。
+        d: Value,
+    },
+    /// DAVE のバイナリのメッセージ。
     Binary(DaveBinaryMessage),
 }
 
@@ -48,6 +56,7 @@ pub struct FakeVoiceConn {
 }
 
 impl FakeVoiceServer {
+    /// 手元のポートで待ち受ける (WebSocket と UDP)。
     pub async fn new() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -78,14 +87,9 @@ impl FakeVoiceServer {
         Cipher::new(mode, &SecretKey(KEY)).unwrap()
     }
 
-    /// 次の音声のパケットを受け取る (IP Discovery のあと、クライアントは音声だけを送る)。
-    pub async fn udp_recv_audio(&self) -> (Vec<u8>, SocketAddr) {
-        self.recv_udp().await
-    }
-
-    /// 次の UDP のパケットを受け取る。
+    /// 次の UDP のパケットを受け取る (IP Discovery のあと、クライアントは音声だけを送る)。
     pub async fn recv_udp(&self) -> (Vec<u8>, SocketAddr) {
-        let mut buf = vec![0u8; 2048];
+        let mut buf = vec![0u8; MAX_UDP_PACKET];
         let (n, from) = timeout(WAIT, self.udp.recv_from(&mut buf))
             .await
             .expect("no udp packet")
@@ -97,8 +101,8 @@ impl FakeVoiceServer {
 
 impl FakeVoiceConn {
     /// JSON のメッセージを送る (`seq` を付けると、その番号を送る)。
-    pub async fn send_json(&mut self, op: u8, d: Value, seq: Option<u16>) {
-        let mut message = json!({ "op": op, "d": d });
+    pub async fn send_json(&mut self, op: VoiceOpcode, d: Value, seq: Option<u16>) {
+        let mut message = json!({ "op": op.value(), "d": d });
         if let Some(seq) = seq {
             message["seq"] = json!(seq);
             self.seq = seq;
@@ -116,7 +120,7 @@ impl FakeVoiceConn {
         self.ws.send(WsMessage::Binary(bytes.into())).await.unwrap();
     }
 
-    /// 次のメッセージを受け取る。ハートビート (op 3) には ACK を返して読み飛ばす。
+    /// 次のメッセージを受け取る。ハートビートには ACK を返して読み飛ばす。
     pub async fn recv(&mut self) -> ClientMessage {
         loop {
             let message = timeout(WAIT, self.ws.next())
@@ -128,9 +132,10 @@ impl FakeVoiceConn {
                 WsMessage::Text(text) => {
                     let v: Value = serde_json::from_str(&text).unwrap();
                     let op = u8::try_from(v["op"].as_u64().unwrap()).unwrap();
-                    if op == 3 {
+                    if op == VoiceOpcode::Heartbeat.value() {
                         let t = v["d"]["t"].clone();
-                        self.send_json(6, json!({ "t": t }), None).await;
+                        self.send_json(VoiceOpcode::HeartbeatAck, json!({ "t": t }), None)
+                            .await;
                         continue;
                     }
                     return ClientMessage::Json {
@@ -151,11 +156,11 @@ impl FakeVoiceConn {
 
     /// 次の JSON のメッセージを受け取り、op コードを確かめて中身を返す
     /// (DAVE のバイナリのメッセージは読み飛ばす)。
-    pub async fn expect(&mut self, op: u8) -> Value {
+    pub async fn expect(&mut self, op: VoiceOpcode) -> Value {
         loop {
             match self.recv().await {
                 ClientMessage::Json { op: got, d } => {
-                    assert_eq!(got, op, "unexpected message: {d}");
+                    assert_eq!(got, op.value(), "unexpected message: {d}");
                     return d;
                 }
                 ClientMessage::Binary(_) => {}
@@ -194,11 +199,15 @@ impl FakeVoiceConn {
 
     /// Hello を送り、Identify を受け取る。Identify の中身を返す。
     pub async fn hello(&mut self) -> Value {
-        self.send_json(8, json!({ "heartbeat_interval": 30_000.0, "v": 8 }), None)
-            .await;
+        self.send_json(
+            VoiceOpcode::Hello,
+            json!({ "heartbeat_interval": 30_000.0, "v": 8 }),
+            None,
+        )
+        .await;
         let (op, d) = self.next_json().await;
         assert!(
-            op == 0 || op == 7,
+            op == VoiceOpcode::Identify.value() || op == VoiceOpcode::Resume.value(),
             "expected identify or resume, got op {op}: {d}"
         );
         d
@@ -212,7 +221,7 @@ impl FakeVoiceConn {
         let identify = self.hello().await;
         let port = server.udp.local_addr().unwrap().port();
         self.send_json(
-            2,
+            VoiceOpcode::Ready,
             json!({
                 "ssrc": ssrc, "ip": "127.0.0.1", "port": port,
                 "modes": ["aead_xchacha20_poly1305_rtpsize", "aead_aes256_gcm_rtpsize", "xsalsa20_poly1305"],
@@ -227,12 +236,12 @@ impl FakeVoiceConn {
         server.udp.send_to(&response, from).await.unwrap();
         self.client_udp = Some(from);
 
-        let select = self.expect(1).await;
+        let select = self.expect(VoiceOpcode::SelectProtocol).await;
         assert_eq!(select["protocol"], "udp");
         assert_eq!(select["data"]["mode"], "aead_aes256_gcm_rtpsize");
         assert_eq!(select["data"]["port"], from.port());
         self.send_json(
-            4,
+            VoiceOpcode::SessionDescription,
             json!({
                 "mode": "aead_aes256_gcm_rtpsize",
                 "secret_key": KEY,

@@ -1,8 +1,10 @@
-//! 手元に立てた偽の音声サーバー (Voice Gateway と UDP) につないで、接続の流れを確かめる。
+//! 手元に立てた偽の音声サーバー (Voice Gateway と UDP) に繋いで、接続の流れを確かめる。
 
 use std::time::Duration;
 
-use discord_model::{ChannelId, DaveBinaryMessage, GuildId, UserId, VoiceCloseCode};
+use discord_model::{
+    ChannelId, DaveBinaryMessage, GuildId, UserId, VoiceCloseCode, VoiceOpcode as Op,
+};
 use serde_json::json;
 use tokio::time::timeout;
 
@@ -35,6 +37,14 @@ async fn next_event(events: &mut VoiceEvents) -> VoiceEvent {
         .await
         .expect("no voice event")
         .expect("voice task ended")
+}
+
+/// タスクが終わるのを待つ。
+async fn join(voice: Voice) -> Result<(), Error> {
+    timeout(WAIT, voice.task)
+        .await
+        .expect("voice task did not stop")
+        .expect("voice task panicked")
 }
 
 /// 条件に合うイベントまで読み飛ばす。
@@ -76,9 +86,14 @@ async fn connects_and_sends_and_receives_audio() {
     let client = conn.client_udp.unwrap();
 
     // ほかの人の出入りと SSRC の対応
-    conn.send_json(11, json!({"user_ids": ["7"]}), None).await;
-    conn.send_json(5, json!({"user_id": "7", "ssrc": 99, "speaking": 1}), None)
+    conn.send_json(Op::ClientsConnect, json!({"user_ids": ["7"]}), None)
         .await;
+    conn.send_json(
+        Op::Speaking,
+        json!({"user_id": "7", "ssrc": 99, "speaking": 1}),
+        None,
+    )
+    .await;
     assert_eq!(
         next_event(&mut voice.events).await,
         VoiceEvent::ClientsConnect {
@@ -112,12 +127,12 @@ async fn connects_and_sends_and_receives_audio() {
     // 送信: Speaking を送ってから音声、そのあと無音 5 つと Speaking 0
     voice.handle.send_opus(vec![1, 2, 3]).await.unwrap();
     voice.handle.send_opus(vec![4, 5]).await.unwrap();
-    let speaking = conn.expect(5).await;
+    let speaking = conn.expect(Op::Speaking).await;
     assert_eq!(speaking, json!({"speaking": 1, "ssrc": SSRC, "delay": 0}));
     let mut frames = Vec::new();
     let mut sequences = Vec::new();
     for _ in 0..7 {
-        let (packet, _) = server.udp_recv_audio().await;
+        let (packet, _) = server.recv_udp().await;
         let Incoming::Audio(a) = open(&cipher, &packet).unwrap() else {
             panic!("not audio");
         };
@@ -134,11 +149,12 @@ async fn connects_and_sends_and_receives_audio() {
     for w in sequences.windows(2) {
         assert_eq!(w[1], w[0].wrapping_add(1));
     }
-    let stopped = conn.expect(5).await;
+    let stopped = conn.expect(Op::Speaking).await;
     assert_eq!(stopped["speaking"], 0);
 
     // 抜けた人の SSRC は忘れる
-    conn.send_json(13, json!({"user_id": "7"}), None).await;
+    conn.send_json(Op::ClientDisconnect, json!({"user_id": "7"}), None)
+        .await;
     assert_eq!(
         next_event(&mut voice.events).await,
         VoiceEvent::ClientDisconnect {
@@ -154,7 +170,7 @@ async fn connects_and_sends_and_receives_audio() {
 
     voice.handle.shutdown();
     assert_eq!(conn.wait_closed().await, Some(1000));
-    timeout(WAIT, voice.task).await.unwrap().unwrap().unwrap();
+    join(voice).await.unwrap();
 }
 
 #[tokio::test]
@@ -164,12 +180,12 @@ async fn clear_drops_queued_frames() {
     for i in 0..20u8 {
         voice.handle.send_opus(vec![i]).await.unwrap();
     }
-    conn.expect(5).await;
+    conn.expect(Op::Speaking).await;
     voice.handle.clear().await.unwrap();
     // 捨てたあとは無音 5 つで止まる (20 個全部は送られない)
     let mut sent = 0;
     loop {
-        let (packet, _) = server.udp_recv_audio().await;
+        let (packet, _) = server.recv_udp().await;
         let Incoming::Audio(a) = open(&cipher, &packet).unwrap() else {
             panic!("not audio");
         };
@@ -179,7 +195,7 @@ async fn clear_drops_queued_frames() {
         sent += 1;
     }
     assert!(sent < 20, "sent {sent} frames");
-    assert_eq!(conn.expect(5).await["speaking"], 0);
+    assert_eq!(conn.expect(Op::Speaking).await["speaking"], 0);
     voice.handle.shutdown();
 }
 
@@ -187,7 +203,7 @@ async fn clear_drops_queued_frames() {
 async fn resumes_after_a_resumable_close() {
     let (server, mut conn, mut voice) = connect(0).await;
     // シーケンス番号つきのメッセージ
-    conn.send_json(11, json!({"user_ids": ["7"]}), Some(5))
+    conn.send_json(Op::ClientsConnect, json!({"user_ids": ["7"]}), Some(5))
         .await;
     next_event(&mut voice.events).await;
     conn.close(VoiceCloseCode::VoiceServerCrashed.value()).await;
@@ -205,13 +221,13 @@ async fn resumes_after_a_resumable_close() {
         resume,
         json!({"server_id": GUILD.to_string(), "session_id": "session-1", "token": "voice-token", "seq_ack": 5})
     );
-    conn.send_json(9, json!(null), None).await;
+    conn.send_json(Op::Resumed, json!(null), None).await;
     assert_eq!(next_event(&mut voice.events).await, VoiceEvent::Resumed);
 
     // UDP と鍵はそのまま使う
     voice.handle.send_opus(vec![9]).await.unwrap();
-    conn.expect(5).await;
-    let (packet, _) = server.udp_recv_audio().await;
+    conn.expect(Op::Speaking).await;
+    let (packet, _) = server.recv_udp().await;
     let cipher = FakeVoiceServer::cipher(&EncryptionMode::AeadAes256GcmRtpsize);
     let Incoming::Audio(a) = open(&cipher, &packet).unwrap() else {
         panic!("not audio");
@@ -247,11 +263,7 @@ async fn stops_on_a_close_code_that_must_not_reconnect() {
     for code in [VoiceCloseCode::Disconnected, VoiceCloseCode::CallTerminated] {
         let (_server, mut conn, voice) = connect(0).await;
         conn.close(code.value()).await;
-        let err = timeout(WAIT, voice.task)
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap_err();
+        let err = join(voice).await.unwrap_err();
         assert!(matches!(err, Error::Closed(c) if c == code), "{err:?}");
     }
 }
@@ -266,13 +278,10 @@ async fn gives_up_after_repeated_failures() {
     for _ in 0..3 {
         let mut conn = server.accept().await;
         conn.hello().await;
-        conn.close(4006).await;
+        conn.close(VoiceCloseCode::SessionNoLongerValid.value())
+            .await;
     }
-    let err = timeout(WAIT, voice.task)
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap_err();
+    let err = join(voice).await.unwrap_err();
     assert!(matches!(err, Error::Failed { attempts: 3, .. }), "{err:?}");
 }
 
@@ -335,16 +344,30 @@ async fn sends_a_dave_key_package_and_recovers_from_an_invalid_commit() {
     })
     .await;
     let (op, d) = conn.next_json().await;
-    assert_eq!((op, d), (31, json!({"transition_id": 4})));
+    assert_eq!(
+        (op, d),
+        (
+            Op::DaveMlsInvalidCommitWelcome.value(),
+            json!({"transition_id": 4})
+        )
+    );
     let ClientMessage::Binary(DaveBinaryMessage::KeyPackage(_)) = conn.recv().await else {
         panic!("expected a new key package");
     };
 
     // 切り替えの予告 (op 21) には準備できた (op 23) と答える
-    conn.send_json(21, json!({"protocol_version": 0, "transition_id": 6}), None)
+    conn.send_json(
+        Op::DavePrepareTransition,
+        json!({"protocol_version": 0, "transition_id": 6}),
+        None,
+    )
+    .await;
+    assert_eq!(
+        conn.next_json().await,
+        (Op::DaveTransitionReady.value(), json!({"transition_id": 6}))
+    );
+    conn.send_json(Op::DaveExecuteTransition, json!({"transition_id": 6}), None)
         .await;
-    assert_eq!(conn.next_json().await, (23, json!({"transition_id": 6})));
-    conn.send_json(22, json!({"transition_id": 6}), None).await;
     assert!(matches!(
         wait_event(&mut voice.events, |e| matches!(
             e,
@@ -354,4 +377,13 @@ async fn sends_a_dave_key_package_and_recovers_from_an_invalid_commit() {
         VoiceEvent::DaveProtocolChanged { version: 0, .. }
     ));
     voice.handle.shutdown();
+}
+
+#[tokio::test]
+async fn stops_when_all_handles_are_dropped() {
+    let (_server, mut conn, voice) = connect(0).await;
+    let Voice { handle, task, .. } = voice;
+    drop(handle);
+    assert_eq!(conn.wait_closed().await, Some(1000));
+    timeout(WAIT, task).await.unwrap().unwrap().unwrap();
 }
