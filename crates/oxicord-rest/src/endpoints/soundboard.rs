@@ -1,4 +1,4 @@
-//! サウンドボードの音。
+//! Soundboard sounds.
 
 use oxicord_model::{
     self as model, ChannelId, CreateSoundboardSound, EditSoundboardSound, GuildId, SoundboardSound,
@@ -8,8 +8,8 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Body, Request, Route};
 
-/// `POST /channels/{channel_id}/send-soundboard-sound`: ボイスチャンネルで音を鳴らす
-/// (自分がそのチャンネルにいること。`SPEAK` と `USE_SOUNDBOARD`)。
+/// `POST /channels/{channel_id}/send-soundboard-sound`: Plays a sound in a voice channel
+/// (the current user must be in that channel; requires `SPEAK` and `USE_SOUNDBOARD`).
 #[derive(Debug, Clone, Copy)]
 pub struct SendSoundboardSound {
     pub channel_id: ChannelId,
@@ -38,7 +38,7 @@ impl Request for SendSoundboardSound {
     }
 }
 
-/// `GET /soundboard-default-sounds`: 標準の音。
+/// `GET /soundboard-default-sounds`: Lists the default sounds.
 #[derive(Debug, Clone, Copy)]
 pub struct GetSoundboardDefaultSounds;
 
@@ -50,7 +50,7 @@ impl Request for GetSoundboardDefaultSounds {
     }
 }
 
-/// `GET /guilds/{guild_id}/soundboard-sounds`: サーバーの音。
+/// `GET /guilds/{guild_id}/soundboard-sounds`: Lists the guild's sounds.
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildSoundboardSounds {
     pub guild_id: GuildId,
@@ -71,7 +71,8 @@ impl Request for ListGuildSoundboardSounds {
     }
 }
 
-/// `POST /guilds/{guild_id}/soundboard-sounds`: サーバーに音を足す (`CREATE_GUILD_EXPRESSIONS`)。
+/// `POST /guilds/{guild_id}/soundboard-sounds`: Adds a sound to the guild (requires
+/// `CREATE_GUILD_EXPRESSIONS`).
 #[derive(Debug, Clone)]
 pub struct CreateGuildSoundboardSound {
     pub guild_id: GuildId,
@@ -108,7 +109,7 @@ impl Request for CreateGuildSoundboardSound {
     }
 }
 
-/// `GET /guilds/{guild_id}/soundboard-sounds/{sound_id}`: サーバーの音の情報。
+/// `GET /guilds/{guild_id}/soundboard-sounds/{sound_id}`: Gets a guild sound.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildSoundboardSound {
     pub guild_id: GuildId,
@@ -134,7 +135,8 @@ impl Request for GetGuildSoundboardSound {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/soundboard-sounds/{sound_id}`: 音の名前・音量・絵文字を変える。
+/// `PATCH /guilds/{guild_id}/soundboard-sounds/{sound_id}`: Updates a sound's name, volume, and
+/// emoji.
 #[derive(Debug, Clone)]
 pub struct UpdateGuildSoundboardSound {
     pub guild_id: GuildId,
@@ -177,7 +179,7 @@ impl Request for UpdateGuildSoundboardSound {
     }
 }
 
-/// `DELETE /guilds/{guild_id}/soundboard-sounds/{sound_id}`: 音を消す。
+/// `DELETE /guilds/{guild_id}/soundboard-sounds/{sound_id}`: Deletes a sound.
 #[derive(Debug, Clone)]
 pub struct DeleteGuildSoundboardSound {
     pub guild_id: GuildId,

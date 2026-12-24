@@ -1,4 +1,4 @@
-//! サーバーのテンプレート。
+//! Guild templates.
 
 use oxicord_model::{self as model, GuildId, GuildTemplate};
 
@@ -6,7 +6,7 @@ use crate::request::percent_encode;
 use crate::route::route;
 use crate::{Body, Request, Route};
 
-/// `GET /guilds/templates/{code}`: テンプレートの情報。
+/// `GET /guilds/templates/{code}`: Gets a template.
 #[derive(Debug, Clone)]
 pub struct GetGuildTemplate {
     pub code: String,
@@ -27,7 +27,7 @@ impl Request for GetGuildTemplate {
     }
 }
 
-/// `GET /guilds/{guild_id}/templates`: サーバーのテンプレート (`MANAGE_GUILD`)。
+/// `GET /guilds/{guild_id}/templates`: Lists the guild's templates (requires `MANAGE_GUILD`).
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildTemplates {
     pub guild_id: GuildId,
@@ -48,7 +48,8 @@ impl Request for ListGuildTemplates {
     }
 }
 
-/// `POST /guilds/{guild_id}/templates`: サーバーからテンプレートを作る (`MANAGE_GUILD`)。
+/// `POST /guilds/{guild_id}/templates`: Creates a template from the guild (requires
+/// `MANAGE_GUILD`).
 #[derive(Debug, Clone)]
 pub struct CreateGuildTemplate {
     pub guild_id: GuildId,
@@ -74,7 +75,8 @@ impl Request for CreateGuildTemplate {
     }
 }
 
-/// `PUT /guilds/{guild_id}/templates/{code}`: テンプレートを今のサーバーに合わせる (`MANAGE_GUILD`)。
+/// `PUT /guilds/{guild_id}/templates/{code}`: Syncs a template to the guild's current state
+/// (requires `MANAGE_GUILD`).
 #[derive(Debug, Clone)]
 pub struct SyncGuildTemplate {
     pub guild_id: GuildId,
@@ -103,7 +105,8 @@ impl Request for SyncGuildTemplate {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/templates/{code}`: テンプレートの名前と説明を変える (`MANAGE_GUILD`)。
+/// `PATCH /guilds/{guild_id}/templates/{code}`: Updates a template's name and description (requires
+/// `MANAGE_GUILD`).
 #[derive(Debug, Clone)]
 pub struct UpdateGuildTemplate {
     pub guild_id: GuildId,
@@ -138,7 +141,8 @@ impl Request for UpdateGuildTemplate {
     }
 }
 
-/// `DELETE /guilds/{guild_id}/templates/{code}`: テンプレートを消す (`MANAGE_GUILD`)。消したテンプレートを返す。
+/// `DELETE /guilds/{guild_id}/templates/{code}`: Deletes a template (requires `MANAGE_GUILD`).
+/// Returns the deleted template.
 #[derive(Debug, Clone)]
 pub struct DeleteGuildTemplate {
     pub guild_id: GuildId,

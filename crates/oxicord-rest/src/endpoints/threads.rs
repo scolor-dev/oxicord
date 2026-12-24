@@ -1,4 +1,4 @@
-//! スレッドと、そのメンバー。
+//! Threads and their members.
 
 use oxicord_model::{
     self as model, Channel, ChannelId, GuildId, MessageId, SearchResult, SortingOrder, ThreadList,
@@ -8,7 +8,7 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Body, File, Query, Request, Route};
 
-/// `POST /channels/{channel_id}/messages/{message_id}/threads`: メッセージからスレッドを作る。
+/// `POST /channels/{channel_id}/messages/{message_id}/threads`: Creates a thread from a message.
 #[derive(Debug, Clone)]
 pub struct CreateThreadFromMessage {
     pub channel_id: ChannelId,
@@ -51,10 +51,10 @@ impl Request for CreateThreadFromMessage {
     }
 }
 
-/// `POST /channels/{channel_id}/threads`: メッセージなしでスレッドを作る。フォーラム・
-/// メディアチャンネルでは、最初のメッセージ (`message`) と一緒に投稿を作る。
+/// `POST /channels/{channel_id}/threads`: Creates a thread without a message. In forum and
+/// media channels, creates a post together with its first message (`message`).
 ///
-/// 最初のメッセージのファイルは `files` に入れる (`files[n]` で送る)。
+/// Put files for the first message in `files` (sent as `files[n]`).
 #[derive(Debug, Clone)]
 pub struct CreateThread {
     pub channel_id: ChannelId,
@@ -74,7 +74,7 @@ impl CreateThread {
         }
     }
 
-    /// 最初のメッセージに付けるファイル。
+    /// Files to attach to the first message.
     #[must_use]
     pub fn files(mut self, files: Vec<File>) -> Self {
         self.files = files;
@@ -100,7 +100,7 @@ impl Request for CreateThread {
     }
 }
 
-/// `PUT /channels/{channel_id}/thread-members/@me`: スレッドに参加する。
+/// `PUT /channels/{channel_id}/thread-members/@me`: Joins a thread.
 #[derive(Debug, Clone, Copy)]
 pub struct JoinThread {
     pub channel_id: ChannelId,
@@ -121,7 +121,7 @@ impl Request for JoinThread {
     }
 }
 
-/// `DELETE /channels/{channel_id}/thread-members/@me`: スレッドから抜ける。
+/// `DELETE /channels/{channel_id}/thread-members/@me`: Leaves a thread.
 #[derive(Debug, Clone, Copy)]
 pub struct LeaveThread {
     pub channel_id: ChannelId,
@@ -142,7 +142,7 @@ impl Request for LeaveThread {
     }
 }
 
-/// `PUT /channels/{channel_id}/thread-members/{user_id}`: スレッドにほかの人を入れる。
+/// `PUT /channels/{channel_id}/thread-members/{user_id}`: Adds another user to a thread.
 #[derive(Debug, Clone, Copy)]
 pub struct AddThreadMember {
     pub channel_id: ChannelId,
@@ -171,7 +171,7 @@ impl Request for AddThreadMember {
     }
 }
 
-/// `DELETE /channels/{channel_id}/thread-members/{user_id}`: スレッドからほかの人を外す。
+/// `DELETE /channels/{channel_id}/thread-members/{user_id}`: Removes another user from a thread.
 #[derive(Debug, Clone, Copy)]
 pub struct DeleteThreadMember {
     pub channel_id: ChannelId,
@@ -200,12 +200,12 @@ impl Request for DeleteThreadMember {
     }
 }
 
-/// `GET /channels/{channel_id}/thread-members/{user_id}`: スレッドに参加している人 1 人。
+/// `GET /channels/{channel_id}/thread-members/{user_id}`: Gets one thread member.
 #[derive(Debug, Clone, Copy)]
 pub struct GetThreadMember {
     pub channel_id: ChannelId,
     pub user_id: UserId,
-    /// メンバーの情報 (`member`) も入れるか。
+    /// Whether to also include member information (`member`).
     pub with_member: Option<bool>,
 }
 
@@ -238,16 +238,17 @@ impl Request for GetThreadMember {
     }
 }
 
-/// `GET /channels/{channel_id}/thread-members`: スレッドに参加している人
-/// (`GUILD_MEMBERS` の intent が要る)。
+/// `GET /channels/{channel_id}/thread-members`: Lists the thread's members
+/// (requires the `GUILD_MEMBERS` intent).
 #[derive(Debug, Clone, Copy)]
 pub struct ListThreadMembers {
     pub channel_id: ChannelId,
-    /// メンバーの情報 (`member`) も入れるか。true なら `limit` と `after` で区切って取る。
+    /// Whether to also include member information (`member`). If true, results are paginated with
+    /// `limit` and `after`.
     pub with_member: Option<bool>,
-    /// 数 (1-100。既定は 100)。
+    /// Number of results (1-100, default 100).
     pub limit: Option<u32>,
-    /// このユーザーより後。
+    /// Users after this user.
     pub after: Option<UserId>,
 }
 
@@ -283,14 +284,14 @@ impl Request for ListThreadMembers {
     }
 }
 
-/// `GET /channels/{channel_id}/threads/archived/public`: アーカイブされた公開スレッド
-/// (アーカイブされた時刻の新しい順)。
+/// `GET /channels/{channel_id}/threads/archived/public`: Lists archived public threads
+/// (most recently archived first).
 #[derive(Debug, Clone, Copy)]
 pub struct ListPublicArchivedThreads {
     pub channel_id: ChannelId,
-    /// この時刻より前にアーカイブされたもの。
+    /// Threads archived before this time.
     pub before: Option<Timestamp>,
-    /// 数 (2-100)。
+    /// Number of results (2-100).
     pub limit: Option<u32>,
 }
 
@@ -323,14 +324,14 @@ impl Request for ListPublicArchivedThreads {
     }
 }
 
-/// `GET /channels/{channel_id}/threads/archived/private`: アーカイブされたプライベートスレッド
-/// (`MANAGE_THREADS`。アーカイブされた時刻の新しい順)。
+/// `GET /channels/{channel_id}/threads/archived/private`: Lists archived private threads
+/// (requires `MANAGE_THREADS`; most recently archived first).
 #[derive(Debug, Clone, Copy)]
 pub struct ListPrivateArchivedThreads {
     pub channel_id: ChannelId,
-    /// この時刻より前にアーカイブされたもの。
+    /// Threads archived before this time.
     pub before: Option<Timestamp>,
-    /// 数 (2-100)。
+    /// Number of results (2-100).
     pub limit: Option<u32>,
 }
 
@@ -363,14 +364,14 @@ impl Request for ListPrivateArchivedThreads {
     }
 }
 
-/// `GET /channels/{channel_id}/users/@me/threads/archived/private`: 自分が参加している、
-/// アーカイブされたプライベートスレッド (ID の新しい順)。
+/// `GET /channels/{channel_id}/users/@me/threads/archived/private`: Lists archived private
+/// threads that the current user has joined (newest ID first).
 #[derive(Debug, Clone, Copy)]
 pub struct ListMyPrivateArchivedThreads {
     pub channel_id: ChannelId,
-    /// このスレッドより前。
+    /// Threads before this thread.
     pub before: Option<ChannelId>,
-    /// 数 (2-100)。
+    /// Number of results (2-100).
     pub limit: Option<u32>,
 }
 
@@ -406,33 +407,33 @@ impl Request for ListMyPrivateArchivedThreads {
     }
 }
 
-/// `GET /channels/{channel_id}/threads/search`: チャンネルのスレッドを検索する。
+/// `GET /channels/{channel_id}/threads/search`: Searches the channel's threads.
 ///
-/// 索引ができていなければ [`SearchResult::IndexNotReady`] (202) が返る。
+/// Returns [`SearchResult::IndexNotReady`] (202) if the index is not ready yet.
 #[derive(Debug, Clone)]
 pub struct ThreadSearch {
     pub channel_id: ChannelId,
-    /// 名前に含む語 (100 文字まで)。
+    /// Words the name contains (up to 100 characters).
     pub name: Option<String>,
-    /// 語と語の間にはさまってよい語の数 (0-100)。
+    /// Number of words allowed between the search words (0-100).
     pub slop: Option<u32>,
-    /// このスレッドより後。
+    /// Threads after this thread.
     pub min_id: Option<ChannelId>,
-    /// このスレッドより前。
+    /// Threads before this thread.
     pub max_id: Option<ChannelId>,
-    /// 付いているタグ (20 個まで)。
+    /// Applied tags (up to 20).
     pub tag: Option<ThreadSearchTags>,
-    /// タグをすべて含むか、どれかを含むか。
+    /// Whether the thread must have all of the tags or any of them.
     pub tag_setting: Option<ThreadSearchTagSetting>,
-    /// アーカイブされたものを探すか。
+    /// Whether to search archived threads.
     pub archived: Option<bool>,
-    /// 並べ方。
+    /// Sort order.
     pub sort_by: Option<ThreadSortingMode>,
-    /// 昇順か降順か。
+    /// Ascending or descending.
     pub sort_order: Option<SortingOrder>,
-    /// 数 (1-25)。
+    /// Number of results (1-25).
     pub limit: Option<u32>,
-    /// 飛ばす数 (0-9975)。
+    /// Number of results to skip (0-9975).
     pub offset: Option<u32>,
 }
 
@@ -492,8 +493,8 @@ impl Request for ThreadSearch {
     }
 }
 
-/// `GET /guilds/{guild_id}/threads/active`: サーバーの、アーカイブされていないスレッド
-/// (公開・プライベートとも)。
+/// `GET /guilds/{guild_id}/threads/active`: Lists the guild's unarchived threads
+/// (both public and private).
 #[derive(Debug, Clone, Copy)]
 pub struct GetActiveGuildThreads {
     pub guild_id: GuildId,

@@ -1,11 +1,11 @@
-//! サーバーのウィジェット。
+//! Guild widgets.
 
 use oxicord_model::{EditWidgetSettings, GuildId, Widget, WidgetSettings, WidgetStyle};
 
 use crate::route::route;
 use crate::{Body, Query, RawResponse, Request, Route};
 
-/// `GET /guilds/{guild_id}/widget`: ウィジェットの設定 (`MANAGE_GUILD`)。
+/// `GET /guilds/{guild_id}/widget`: Gets the widget settings (requires `MANAGE_GUILD`).
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildWidgetSettings {
     pub guild_id: GuildId,
@@ -26,7 +26,7 @@ impl Request for GetGuildWidgetSettings {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/widget`: ウィジェットの設定を変える (`MANAGE_GUILD`)。
+/// `PATCH /guilds/{guild_id}/widget`: Updates the widget settings (requires `MANAGE_GUILD`).
 #[derive(Debug, Clone)]
 pub struct UpdateGuildWidgetSettings {
     pub guild_id: GuildId,
@@ -63,7 +63,8 @@ impl Request for UpdateGuildWidgetSettings {
     }
 }
 
-/// `GET /guilds/{guild_id}/widget.json`: ウィジェット (有効なサーバーなら認証なしでも取れる)。
+/// `GET /guilds/{guild_id}/widget.json`: Gets the widget (available without authentication for
+/// guilds with it enabled).
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildWidget {
     pub guild_id: GuildId,
@@ -84,11 +85,12 @@ impl Request for GetGuildWidget {
     }
 }
 
-/// `GET /guilds/{guild_id}/widget.png`: ウィジェットの画像 (PNG。認証なしでも取れる)。
+/// `GET /guilds/{guild_id}/widget.png`: Gets the widget image (PNG; available without
+/// authentication).
 #[derive(Debug, Clone)]
 pub struct GetGuildWidgetPng {
     pub guild_id: GuildId,
-    /// 画像の形 (既定は `shield`)。
+    /// Image style (default `shield`).
     pub style: Option<WidgetStyle>,
 }
 

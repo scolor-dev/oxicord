@@ -1,11 +1,11 @@
-//! ボイスの地域と、ボイスの状態。
+//! Voice regions and voice states.
 
 use oxicord_model::{self as model, GuildId, UserId, VoiceRegion, VoiceState};
 
 use crate::route::route;
 use crate::{Body, Request, Route};
 
-/// `GET /voice/regions`: ボイスの地域の一覧。
+/// `GET /voice/regions`: Lists voice regions.
 #[derive(Debug, Clone, Copy)]
 pub struct ListVoiceRegions;
 
@@ -17,7 +17,7 @@ impl Request for ListVoiceRegions {
     }
 }
 
-/// `GET /guilds/{guild_id}/regions`: サーバーで使えるボイスの地域。
+/// `GET /guilds/{guild_id}/regions`: Lists the voice regions available to the guild.
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildVoiceRegions {
     pub guild_id: GuildId,
@@ -38,7 +38,7 @@ impl Request for ListGuildVoiceRegions {
     }
 }
 
-/// `GET /guilds/{guild_id}/voice-states/@me`: 自分のボイスの状態。
+/// `GET /guilds/{guild_id}/voice-states/@me`: Gets the current user's voice state.
 #[derive(Debug, Clone, Copy)]
 pub struct GetSelfVoiceState {
     pub guild_id: GuildId,
@@ -59,8 +59,8 @@ impl Request for GetSelfVoiceState {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/voice-states/@me`: ステージでの自分の状態 (話す権限・
-/// 発言のリクエスト) を変える。
+/// `PATCH /guilds/{guild_id}/voice-states/@me`: Updates the current user's state in a stage
+/// (permission to speak and request to speak).
 #[derive(Debug, Clone)]
 pub struct UpdateSelfVoiceState {
     pub guild_id: GuildId,
@@ -86,7 +86,7 @@ impl Request for UpdateSelfVoiceState {
     }
 }
 
-/// `GET /guilds/{guild_id}/voice-states/{user_id}`: ユーザーのボイスの状態。
+/// `GET /guilds/{guild_id}/voice-states/{user_id}`: Gets a user's voice state.
 #[derive(Debug, Clone, Copy)]
 pub struct GetVoiceState {
     pub guild_id: GuildId,
@@ -112,8 +112,8 @@ impl Request for GetVoiceState {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/voice-states/{user_id}`: ステージでのほかの人の状態
-/// (話す権限) を変える (`MUTE_MEMBERS`)。`request_to_speak_timestamp` は使えない。
+/// `PATCH /guilds/{guild_id}/voice-states/{user_id}`: Updates another user's state in a stage
+/// (permission to speak; requires `MUTE_MEMBERS`). `request_to_speak_timestamp` is not allowed.
 #[derive(Debug, Clone)]
 pub struct UpdateVoiceState {
     pub guild_id: GuildId,

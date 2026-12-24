@@ -1,11 +1,11 @@
-//! ステージ。
+//! Stage instances.
 
 use oxicord_model::{self as model, ChannelId, EditStageInstance, StageInstance};
 
 use crate::route::route;
 use crate::{Body, Request, Route};
 
-/// `POST /stage-instances`: ステージを始める (ステージのモデレーター)。
+/// `POST /stage-instances`: Starts a stage instance (requires being a stage moderator).
 #[derive(Debug, Clone)]
 pub struct CreateStageInstance {
     pub body: model::CreateStageInstance,
@@ -37,7 +37,7 @@ impl Request for CreateStageInstance {
     }
 }
 
-/// `GET /stage-instances/{channel_id}`: ステージチャンネルで開いているステージ。
+/// `GET /stage-instances/{channel_id}`: Gets the stage instance open in a stage channel.
 #[derive(Debug, Clone, Copy)]
 pub struct GetStageInstance {
     pub channel_id: ChannelId,
@@ -58,7 +58,7 @@ impl Request for GetStageInstance {
     }
 }
 
-/// `PATCH /stage-instances/{channel_id}`: ステージの話題・公開範囲を変える。
+/// `PATCH /stage-instances/{channel_id}`: Updates a stage instance's topic and privacy level.
 #[derive(Debug, Clone)]
 pub struct UpdateStageInstance {
     pub channel_id: ChannelId,
@@ -95,7 +95,7 @@ impl Request for UpdateStageInstance {
     }
 }
 
-/// `DELETE /stage-instances/{channel_id}`: ステージを終える。
+/// `DELETE /stage-instances/{channel_id}`: Ends a stage instance.
 #[derive(Debug, Clone)]
 pub struct DeleteStageInstance {
     pub channel_id: ChannelId,

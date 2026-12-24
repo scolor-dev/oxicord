@@ -1,4 +1,4 @@
-//! スタンプとスタンプのパック。
+//! Stickers and sticker packs.
 
 use oxicord_model::{
     CreateSticker, EditSticker, GuildId, Sticker, StickerId, StickerPack, StickerPackId,
@@ -8,7 +8,7 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Body, File, Form, Request, Route};
 
-/// `GET /guilds/{guild_id}/stickers`: サーバーのスタンプ。
+/// `GET /guilds/{guild_id}/stickers`: Lists the guild's stickers.
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildStickers {
     pub guild_id: GuildId,
@@ -29,9 +29,9 @@ impl Request for ListGuildStickers {
     }
 }
 
-/// `POST /guilds/{guild_id}/stickers`: スタンプを作る (`CREATE_GUILD_EXPRESSIONS`)。
+/// `POST /guilds/{guild_id}/stickers`: Creates a sticker (requires `CREATE_GUILD_EXPRESSIONS`).
 ///
-/// 画像 (PNG / APNG / GIF / Lottie の JSON。512 KiB まで) を `file` で送る。
+/// Send the image (PNG / APNG / GIF / Lottie JSON; up to 512 KiB) as `file`.
 #[derive(Debug, Clone)]
 pub struct CreateGuildSticker {
     pub guild_id: GuildId,
@@ -71,7 +71,7 @@ impl Request for CreateGuildSticker {
     }
 }
 
-/// `GET /guilds/{guild_id}/stickers/{sticker_id}`: サーバーのスタンプの情報。
+/// `GET /guilds/{guild_id}/stickers/{sticker_id}`: Gets a guild sticker.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildSticker {
     pub guild_id: GuildId,
@@ -100,7 +100,8 @@ impl Request for GetGuildSticker {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/stickers/{sticker_id}`: スタンプの名前・説明・タグを変える。
+/// `PATCH /guilds/{guild_id}/stickers/{sticker_id}`: Updates a sticker's name, description, and
+/// tags.
 #[derive(Debug, Clone)]
 pub struct UpdateGuildSticker {
     pub guild_id: GuildId,
@@ -143,7 +144,7 @@ impl Request for UpdateGuildSticker {
     }
 }
 
-/// `DELETE /guilds/{guild_id}/stickers/{sticker_id}`: スタンプを消す。
+/// `DELETE /guilds/{guild_id}/stickers/{sticker_id}`: Deletes a sticker.
 #[derive(Debug, Clone)]
 pub struct DeleteGuildSticker {
     pub guild_id: GuildId,
@@ -180,7 +181,7 @@ impl Request for DeleteGuildSticker {
     }
 }
 
-/// `GET /stickers/{sticker_id}`: スタンプ (標準のものも) の情報。
+/// `GET /stickers/{sticker_id}`: Gets a sticker (including standard ones).
 #[derive(Debug, Clone, Copy)]
 pub struct GetSticker {
     pub sticker_id: StickerId,
@@ -201,7 +202,7 @@ impl Request for GetSticker {
     }
 }
 
-/// `GET /sticker-packs`: 標準のスタンプのパックの一覧。
+/// `GET /sticker-packs`: Lists the standard sticker packs.
 #[derive(Debug, Clone, Copy)]
 pub struct ListStickerPacks;
 
@@ -213,7 +214,7 @@ impl Request for ListStickerPacks {
     }
 }
 
-/// `GET /sticker-packs/{pack_id}`: 標準のスタンプのパック。
+/// `GET /sticker-packs/{pack_id}`: Gets a standard sticker pack.
 #[derive(Debug, Clone, Copy)]
 pub struct GetStickerPack {
     pub pack_id: StickerPackId,

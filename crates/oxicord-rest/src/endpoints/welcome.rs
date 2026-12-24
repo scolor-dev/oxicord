@@ -1,12 +1,12 @@
-//! ようこそ画面・新しいメンバー向けのホーム・バニティ URL。
+//! Welcome screens, the new member welcome home, and vanity URLs.
 
 use oxicord_model::{EditWelcomeScreen, GuildHomeSettings, GuildId, VanityUrl, WelcomeScreen};
 
 use crate::route::route;
 use crate::{Body, Request, Route};
 
-/// `GET /guilds/{guild_id}/welcome-screen`: ようこそ画面
-/// (有効でなければ `MANAGE_GUILD` が要る)。
+/// `GET /guilds/{guild_id}/welcome-screen`: Gets the welcome screen
+/// (requires `MANAGE_GUILD` if it is not enabled).
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildWelcomeScreen {
     pub guild_id: GuildId,
@@ -27,7 +27,7 @@ impl Request for GetGuildWelcomeScreen {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/welcome-screen`: ようこそ画面を変える (`MANAGE_GUILD`)。
+/// `PATCH /guilds/{guild_id}/welcome-screen`: Updates the welcome screen (requires `MANAGE_GUILD`).
 #[derive(Debug, Clone)]
 pub struct UpdateGuildWelcomeScreen {
     pub guild_id: GuildId,
@@ -64,8 +64,8 @@ impl Request for UpdateGuildWelcomeScreen {
     }
 }
 
-/// `GET /guilds/{guild_id}/new-member-welcome`: 新しいメンバー向けのホームの設定
-/// (仕様にだけある)。設定がなければ None (204)。
+/// `GET /guilds/{guild_id}/new-member-welcome`: Gets the new member welcome home settings
+/// (only in the `OpenAPI` spec). Returns `None` (204) if there are no settings.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildNewMemberWelcome {
     pub guild_id: GuildId,
@@ -86,7 +86,7 @@ impl Request for GetGuildNewMemberWelcome {
     }
 }
 
-/// `GET /guilds/{guild_id}/vanity-url`: バニティ URL (`MANAGE_GUILD`)。
+/// `GET /guilds/{guild_id}/vanity-url`: Gets the vanity URL (requires `MANAGE_GUILD`).
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildVanityUrl {
     pub guild_id: GuildId,

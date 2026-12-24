@@ -1,4 +1,4 @@
-//! サーバーのロール。
+//! Guild roles.
 
 use std::collections::HashMap;
 
@@ -7,7 +7,7 @@ use oxicord_model::{EditRole, GuildId, Role, RoleId, UpdateRolePosition};
 use crate::route::route;
 use crate::{Body, Request, Route};
 
-/// `GET /guilds/{guild_id}/roles`: サーバーのロール。
+/// `GET /guilds/{guild_id}/roles`: Lists the guild's roles.
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildRoles {
     pub guild_id: GuildId,
@@ -28,7 +28,7 @@ impl Request for ListGuildRoles {
     }
 }
 
-/// `POST /guilds/{guild_id}/roles`: ロールを作る (`MANAGE_ROLES`)。
+/// `POST /guilds/{guild_id}/roles`: Creates a role (requires `MANAGE_ROLES`).
 #[derive(Debug, Clone)]
 pub struct CreateGuildRole {
     pub guild_id: GuildId,
@@ -65,7 +65,8 @@ impl Request for CreateGuildRole {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/roles`: ロールの並び順を変える (`MANAGE_ROLES`)。全ロールを返す。
+/// `PATCH /guilds/{guild_id}/roles`: Updates the order of roles (requires `MANAGE_ROLES`). Returns
+/// all roles.
 #[derive(Debug, Clone)]
 pub struct BulkUpdateGuildRoles {
     pub guild_id: GuildId,
@@ -102,8 +103,8 @@ impl Request for BulkUpdateGuildRoles {
     }
 }
 
-/// `GET /guilds/{guild_id}/roles/member-counts`: ロールごとのメンバー数
-/// (`@everyone` は入らない)。
+/// `GET /guilds/{guild_id}/roles/member-counts`: Gets the member count of each role
+/// (`@everyone` is not included).
 #[derive(Debug, Clone, Copy)]
 pub struct GuildRoleMemberCounts {
     pub guild_id: GuildId,
@@ -124,7 +125,7 @@ impl Request for GuildRoleMemberCounts {
     }
 }
 
-/// `GET /guilds/{guild_id}/roles/{role_id}`: ロールの情報。
+/// `GET /guilds/{guild_id}/roles/{role_id}`: Gets a role.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildRole {
     pub guild_id: GuildId,
@@ -150,7 +151,7 @@ impl Request for GetGuildRole {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/roles/{role_id}`: ロールを変える (`MANAGE_ROLES`)。
+/// `PATCH /guilds/{guild_id}/roles/{role_id}`: Updates a role (requires `MANAGE_ROLES`).
 #[derive(Debug, Clone)]
 pub struct UpdateGuildRole {
     pub guild_id: GuildId,
@@ -193,7 +194,7 @@ impl Request for UpdateGuildRole {
     }
 }
 
-/// `DELETE /guilds/{guild_id}/roles/{role_id}`: ロールを消す (`MANAGE_ROLES`)。
+/// `DELETE /guilds/{guild_id}/roles/{role_id}`: Deletes a role (requires `MANAGE_ROLES`).
 #[derive(Debug, Clone)]
 pub struct DeleteGuildRole {
     pub guild_id: GuildId,

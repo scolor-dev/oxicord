@@ -1,4 +1,4 @@
-//! Webhook と、その実行・メッセージ (interaction の followup も)。
+//! Webhooks, and executing them and their messages (including interaction followups).
 
 use oxicord_model::{
     self as model, ChannelId, EditMessage, EditWebhook, GithubWebhook, GuildId, Message, MessageId,
@@ -9,7 +9,8 @@ use serde::de::IgnoredAny;
 use crate::route::route;
 use crate::{Auth, Body, File, Query, RawResponse, Request, Route};
 
-/// `GET /channels/{channel_id}/webhooks`: チャンネルの Webhook (`MANAGE_WEBHOOKS`)。
+/// `GET /channels/{channel_id}/webhooks`: Lists the channel's webhooks (requires
+/// `MANAGE_WEBHOOKS`).
 #[derive(Debug, Clone, Copy)]
 pub struct ListChannelWebhooks {
     pub channel_id: ChannelId,
@@ -30,7 +31,7 @@ impl Request for ListChannelWebhooks {
     }
 }
 
-/// `POST /channels/{channel_id}/webhooks`: Webhook を作る (`MANAGE_WEBHOOKS`)。
+/// `POST /channels/{channel_id}/webhooks`: Creates a webhook (requires `MANAGE_WEBHOOKS`).
 #[derive(Debug, Clone)]
 pub struct CreateWebhook {
     pub channel_id: ChannelId,
@@ -67,7 +68,7 @@ impl Request for CreateWebhook {
     }
 }
 
-/// `GET /guilds/{guild_id}/webhooks`: サーバーの Webhook (`MANAGE_WEBHOOKS`)。
+/// `GET /guilds/{guild_id}/webhooks`: Lists the guild's webhooks (requires `MANAGE_WEBHOOKS`).
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildWebhooks {
     pub guild_id: GuildId,
@@ -88,7 +89,7 @@ impl Request for GetGuildWebhooks {
     }
 }
 
-/// `GET /webhooks/{webhook_id}`: Webhook の情報。
+/// `GET /webhooks/{webhook_id}`: Gets a webhook.
 #[derive(Debug, Clone, Copy)]
 pub struct GetWebhook {
     pub webhook_id: WebhookId,
@@ -109,7 +110,7 @@ impl Request for GetWebhook {
     }
 }
 
-/// `PATCH /webhooks/{webhook_id}`: Webhook を変える (`MANAGE_WEBHOOKS`)。
+/// `PATCH /webhooks/{webhook_id}`: Updates a webhook (requires `MANAGE_WEBHOOKS`).
 #[derive(Debug, Clone)]
 pub struct UpdateWebhook {
     pub webhook_id: WebhookId,
@@ -146,7 +147,7 @@ impl Request for UpdateWebhook {
     }
 }
 
-/// `DELETE /webhooks/{webhook_id}`: Webhook を消す (`MANAGE_WEBHOOKS`)。
+/// `DELETE /webhooks/{webhook_id}`: Deletes a webhook (requires `MANAGE_WEBHOOKS`).
 #[derive(Debug, Clone)]
 pub struct DeleteWebhook {
     pub webhook_id: WebhookId,
@@ -177,7 +178,8 @@ impl Request for DeleteWebhook {
     }
 }
 
-/// `GET /webhooks/{webhook_id}/{webhook_token}`: Webhook の情報 (トークンで。`user` は入らない)。
+/// `GET /webhooks/{webhook_id}/{webhook_token}`: Gets a webhook (with the token; `user` is not
+/// included).
 #[derive(Debug, Clone)]
 pub struct GetWebhookByToken {
     pub webhook_id: WebhookId,
@@ -210,7 +212,8 @@ impl Request for GetWebhookByToken {
     }
 }
 
-/// `PATCH /webhooks/{webhook_id}/{webhook_token}`: Webhook を変える (トークンで。`channel_id` は使えない)。
+/// `PATCH /webhooks/{webhook_id}/{webhook_token}`: Updates a webhook (with the token; `channel_id`
+/// is not allowed).
 #[derive(Debug, Clone)]
 pub struct UpdateWebhookByToken {
     pub webhook_id: WebhookId,
@@ -249,7 +252,7 @@ impl Request for UpdateWebhookByToken {
     }
 }
 
-/// `DELETE /webhooks/{webhook_id}/{webhook_token}`: Webhook を消す (トークンで)。
+/// `DELETE /webhooks/{webhook_id}/{webhook_token}`: Deletes a webhook (with the token).
 #[derive(Debug, Clone)]
 pub struct DeleteWebhookByToken {
     pub webhook_id: WebhookId,
@@ -282,23 +285,24 @@ impl Request for DeleteWebhookByToken {
     }
 }
 
-/// `POST /webhooks/{webhook_id}/{webhook_token}`: Webhook でメッセージを送る。
+/// `POST /webhooks/{webhook_id}/{webhook_token}`: Sends a message with a webhook.
 ///
-/// interaction の followup もこれで送る (`webhook_id` にアプリケーションの ID
-/// (`application_id.cast()`)、`webhook_token` に interaction のトークン
-/// (`WebhookToken::from(&token)`))。`wait=true` のときだけ送ったメッセージが返る。
+/// Interaction followups are also sent with this (the application ID as `webhook_id`
+/// (`application_id.cast()`), and the interaction token as `webhook_token`
+/// (`WebhookToken::from(&token)`)). Returns the sent message only when `wait=true`.
 #[derive(Debug, Clone)]
 pub struct ExecuteWebhook {
     pub webhook_id: WebhookId,
     pub webhook_token: WebhookToken,
     pub body: model::ExecuteWebhook,
-    /// 添付するファイル。本文の `attachments` の `id` は位置。
+    /// Files to attach. The `id` in the body's `attachments` is the index.
     pub files: Vec<File>,
-    /// 送ったメッセージを返してもらうか (false なら 204 で None。既定は false)。
+    /// Whether to return the sent message (if false, 204, which becomes `None`; default false).
     pub wait: Option<bool>,
-    /// スレッドの中のメッセージなら、そのスレッド。
+    /// The thread, if the message is in a thread.
     pub thread_id: Option<ChannelId>,
-    /// アプリのものでない Webhook でも `components` (操作のない部品) を使うか。
+    /// Whether to allow `components` (non-interactive components) even for webhooks not owned by an
+    /// application.
     pub with_components: Option<bool>,
 }
 
@@ -320,7 +324,7 @@ impl ExecuteWebhook {
         }
     }
 
-    /// 添付するファイル。
+    /// Files to attach.
     #[must_use]
     pub fn files(mut self, files: Vec<File>) -> Self {
         self.files = files;
@@ -360,19 +364,20 @@ impl Request for ExecuteWebhook {
     }
 }
 
-/// `POST /webhooks/{webhook_id}/{webhook_token}/slack`: Slack と同じ形の本文で Webhook に送る。
+/// `POST /webhooks/{webhook_id}/{webhook_token}/slack`: Sends to a webhook with a Slack-compatible
+/// body.
 ///
-/// 仕様は応答を JSON の文字列 (か null) と書いているが、Discord は `ok` を JSON でない形
-/// (`text/html` など) で返すことがあると言われている (確かめてはいない)。どちらでも
-/// 読めるように、本文はそのまま受け取る。
+/// The `OpenAPI` spec says the response is a JSON string (or null), but Discord reportedly
+/// sometimes returns `ok` in a non-JSON form (`text/html` and so on; not verified). To read either,
+/// the body is taken as is.
 #[derive(Debug, Clone)]
 pub struct ExecuteSlackCompatibleWebhook {
     pub webhook_id: WebhookId,
     pub webhook_token: WebhookToken,
     pub body: SlackWebhook,
-    /// 送られるまで待つか (既定は true)。
+    /// Whether to wait until the message is sent (default true).
     pub wait: Option<bool>,
-    /// スレッドの中のメッセージなら、そのスレッド。
+    /// The thread, if the message is in a thread.
     pub thread_id: Option<ChannelId>,
 }
 
@@ -419,16 +424,16 @@ impl Request for ExecuteSlackCompatibleWebhook {
     }
 }
 
-/// `POST /webhooks/{webhook_id}/{webhook_token}/github`: GitHub の Webhook と同じ形の本文で Webhook に送る
-/// (返ってくる本文は読み捨てる)。
+/// `POST /webhooks/{webhook_id}/{webhook_token}/github`: Sends to a webhook with a
+/// GitHub-compatible webhook body (the response body is discarded).
 #[derive(Debug, Clone)]
 pub struct ExecuteGithubCompatibleWebhook {
     pub webhook_id: WebhookId,
     pub webhook_token: WebhookToken,
     pub body: GithubWebhook,
-    /// 送られるまで待つか (既定は true)。
+    /// Whether to wait until the message is sent (default true).
     pub wait: Option<bool>,
-    /// スレッドの中のメッセージなら、そのスレッド。
+    /// The thread, if the message is in a thread.
     pub thread_id: Option<ChannelId>,
 }
 
@@ -475,12 +480,13 @@ impl Request for ExecuteGithubCompatibleWebhook {
     }
 }
 
-/// `GET /webhooks/{webhook_id}/{webhook_token}/messages/@original`: interaction への最初の応答のメッセージ。
+/// `GET /webhooks/{webhook_id}/{webhook_token}/messages/@original`: Gets the initial interaction
+/// response message.
 #[derive(Debug, Clone)]
 pub struct GetOriginalWebhookMessage {
     pub webhook_id: WebhookId,
     pub webhook_token: WebhookToken,
-    /// スレッドの中のメッセージなら、そのスレッド。
+    /// The thread, if the message is in a thread.
     pub thread_id: Option<ChannelId>,
 }
 
@@ -519,17 +525,19 @@ impl Request for GetOriginalWebhookMessage {
     }
 }
 
-/// `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/@original`: interaction への最初の応答のメッセージを編集する。
+/// `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/@original`: Edits the initial interaction
+/// response message.
 #[derive(Debug, Clone)]
 pub struct UpdateOriginalWebhookMessage {
     pub webhook_id: WebhookId,
     pub webhook_token: WebhookToken,
     pub body: EditMessage,
-    /// 添付するファイル。本文の `attachments` の `id` は位置。
+    /// Files to attach. The `id` in the body's `attachments` is the index.
     pub files: Vec<File>,
-    /// スレッドの中のメッセージなら、そのスレッド。
+    /// The thread, if the message is in a thread.
     pub thread_id: Option<ChannelId>,
-    /// アプリのものでない Webhook でも `components` (操作のない部品) を使うか。
+    /// Whether to allow `components` (non-interactive components) even for webhooks not owned by an
+    /// application.
     pub with_components: Option<bool>,
 }
 
@@ -546,7 +554,7 @@ impl UpdateOriginalWebhookMessage {
         }
     }
 
-    /// 添付するファイル。
+    /// Files to attach.
     #[must_use]
     pub fn files(mut self, files: Vec<File>) -> Self {
         self.files = files;
@@ -584,12 +592,13 @@ impl Request for UpdateOriginalWebhookMessage {
     }
 }
 
-/// `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/@original`: interaction への最初の応答のメッセージを消す。
+/// `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/@original`: Deletes the initial
+/// interaction response message.
 #[derive(Debug, Clone)]
 pub struct DeleteOriginalWebhookMessage {
     pub webhook_id: WebhookId,
     pub webhook_token: WebhookToken,
-    /// スレッドの中のメッセージなら、そのスレッド。
+    /// The thread, if the message is in a thread.
     pub thread_id: Option<ChannelId>,
 }
 
@@ -628,13 +637,14 @@ impl Request for DeleteOriginalWebhookMessage {
     }
 }
 
-/// `GET /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}`: Webhook で送ったメッセージ。
+/// `GET /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}`: Gets a message sent by the
+/// webhook.
 #[derive(Debug, Clone)]
 pub struct GetWebhookMessage {
     pub webhook_id: WebhookId,
     pub webhook_token: WebhookToken,
     pub message_id: MessageId,
-    /// スレッドの中のメッセージなら、そのスレッド。
+    /// The thread, if the message is in a thread.
     pub thread_id: Option<ChannelId>,
 }
 
@@ -675,18 +685,20 @@ impl Request for GetWebhookMessage {
     }
 }
 
-/// `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}`: Webhook で送ったメッセージを編集する。
+/// `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}`: Edits a message sent by
+/// the webhook.
 #[derive(Debug, Clone)]
 pub struct UpdateWebhookMessage {
     pub webhook_id: WebhookId,
     pub webhook_token: WebhookToken,
     pub message_id: MessageId,
     pub body: EditMessage,
-    /// 添付するファイル。本文の `attachments` の `id` は位置。
+    /// Files to attach. The `id` in the body's `attachments` is the index.
     pub files: Vec<File>,
-    /// スレッドの中のメッセージなら、そのスレッド。
+    /// The thread, if the message is in a thread.
     pub thread_id: Option<ChannelId>,
-    /// アプリのものでない Webhook でも `components` (操作のない部品) を使うか。
+    /// Whether to allow `components` (non-interactive components) even for webhooks not owned by an
+    /// application.
     pub with_components: Option<bool>,
 }
 
@@ -709,7 +721,7 @@ impl UpdateWebhookMessage {
         }
     }
 
-    /// 添付するファイル。
+    /// Files to attach.
     #[must_use]
     pub fn files(mut self, files: Vec<File>) -> Self {
         self.files = files;
@@ -748,13 +760,14 @@ impl Request for UpdateWebhookMessage {
     }
 }
 
-/// `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}`: Webhook で送ったメッセージを消す。
+/// `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}`: Deletes a message sent by
+/// the webhook.
 #[derive(Debug, Clone)]
 pub struct DeleteWebhookMessage {
     pub webhook_id: WebhookId,
     pub webhook_token: WebhookToken,
     pub message_id: MessageId,
-    /// スレッドの中のメッセージなら、そのスレッド。
+    /// The thread, if the message is in a thread.
     pub thread_id: Option<ChannelId>,
 }
 

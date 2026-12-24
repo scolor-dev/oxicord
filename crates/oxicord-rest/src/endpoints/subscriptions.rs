@@ -1,23 +1,23 @@
-//! SKU のサブスクリプション。
+//! SKU subscriptions.
 
 use oxicord_model::{SkuId, Subscription, SubscriptionId, UserId};
 
 use crate::route::route;
 use crate::{Query, Request, Route};
 
-/// `GET /skus/{sku_id}/subscriptions`: SKU のサブスクリプション (1 回に 100 件まで)。
+/// `GET /skus/{sku_id}/subscriptions`: Lists the SKU's subscriptions (up to 100 per request).
 ///
-/// bot で呼ぶときは `user_id` が要る。
+/// `user_id` is required when called by a bot.
 #[derive(Debug, Clone, Copy)]
 pub struct GetSkuSubscriptions {
     pub sku_id: SkuId,
-    /// この ID より前のもの。
+    /// Subscriptions before this ID.
     pub before: Option<SubscriptionId>,
-    /// この ID より後のもの。
+    /// Subscriptions after this ID.
     pub after: Option<SubscriptionId>,
-    /// 件数 (1-100。既定は 50)。
+    /// Number of results (1-100, default 50).
     pub limit: Option<u32>,
-    /// このユーザーのものだけ。
+    /// Only subscriptions of this user.
     pub user_id: Option<UserId>,
 }
 
@@ -56,12 +56,12 @@ impl Request for GetSkuSubscriptions {
     }
 }
 
-/// `GET /skus/{sku_id}/subscriptions/{subscription_id}`: サブスクリプションの情報。
+/// `GET /skus/{sku_id}/subscriptions/{subscription_id}`: Gets a subscription.
 #[derive(Debug, Clone, Copy)]
 pub struct GetSkuSubscription {
     pub sku_id: SkuId,
     pub subscription_id: SubscriptionId,
-    /// このユーザーのものだけ (仕様にだけある)。
+    /// Only subscriptions of this user (only in the `OpenAPI` spec).
     pub user_id: Option<UserId>,
 }
 

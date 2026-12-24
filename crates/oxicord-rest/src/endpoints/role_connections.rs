@@ -1,12 +1,12 @@
-//! ロールの連携 (アプリの条件と、ユーザーごとの値)。
+//! Role connections (the application's requirements and per-user values).
 
 use oxicord_model::{ApplicationId, ApplicationRoleConnection, ApplicationRoleConnectionMetadata};
 
 use crate::route::route;
 use crate::{Auth, BearerToken, Body, Request, Route};
 
-/// `GET /applications/{application_id}/role-connections/metadata`: ロールの連携の条件
-/// (メタデータの項目)。
+/// `GET /applications/{application_id}/role-connections/metadata`: Lists the role connection
+/// requirements (metadata records).
 #[derive(Debug, Clone, Copy)]
 pub struct GetApplicationRoleConnectionsMetadata {
     pub application_id: ApplicationId,
@@ -30,8 +30,8 @@ impl Request for GetApplicationRoleConnectionsMetadata {
     }
 }
 
-/// `PUT /applications/{application_id}/role-connections/metadata`: ロールの連携の条件を
-/// まるごと置きかえる (5 つまで)。
+/// `PUT /applications/{application_id}/role-connections/metadata`: Replaces all role
+/// connection requirements (up to 5).
 #[derive(Debug, Clone)]
 pub struct UpdateApplicationRoleConnectionsMetadata {
     pub application_id: ApplicationId,
@@ -66,8 +66,8 @@ impl Request for UpdateApplicationRoleConnectionsMetadata {
     }
 }
 
-/// `GET /users/@me/applications/{application_id}/role-connection`: ユーザーのアプリとの
-/// ロールの連携 (`role_connections.write` スコープ。bot では呼べない)。
+/// `GET /users/@me/applications/{application_id}/role-connection`: Gets the user's role
+/// connection with the application (`role_connections.write` scope; cannot be called by a bot).
 #[derive(Debug, Clone)]
 pub struct GetApplicationUserRoleConnection {
     pub application_id: ApplicationId,
@@ -99,8 +99,8 @@ impl Request for GetApplicationUserRoleConnection {
     }
 }
 
-/// `PUT /users/@me/applications/{application_id}/role-connection`: ユーザーのアプリとの
-/// ロールの連携を書き換える (`role_connections.write` スコープ。bot では呼べない)。
+/// `PUT /users/@me/applications/{application_id}/role-connection`: Updates the user's role
+/// connection with the application (`role_connections.write` scope; cannot be called by a bot).
 #[derive(Debug, Clone)]
 pub struct UpdateApplicationUserRoleConnection {
     pub application_id: ApplicationId,
@@ -142,8 +142,9 @@ impl Request for UpdateApplicationUserRoleConnection {
     }
 }
 
-/// `DELETE /users/@me/applications/{application_id}/role-connection`: ユーザーのアプリとの
-/// ロールの連携を消す (`role_connections.write` スコープ。bot では呼べない)。
+/// `DELETE /users/@me/applications/{application_id}/role-connection`: Deletes the user's
+/// role connection with the application (`role_connections.write` scope; cannot be called by a
+/// bot).
 #[derive(Debug, Clone)]
 pub struct DeleteApplicationUserRoleConnection {
     pub application_id: ApplicationId,

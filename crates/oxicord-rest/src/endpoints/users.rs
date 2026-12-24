@@ -1,4 +1,4 @@
-//! ユーザーと、自分 (`/users/@me`) の情報・DM・サーバー。
+//! Users, and the current user's (`/users/@me`) information, DMs, and guilds.
 
 use oxicord_model::{
     Channel, Connection, CreatePrivateChannel, CurrentUserGuild, EditCurrentUser, GuildId, Member,
@@ -8,8 +8,8 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Auth, BearerToken, Body, Query, Request, Route};
 
-/// `GET /users/@me`: 自分 (bot、または [`crate::Bearer`] で包んだときはそのユーザー) の情報。
-/// トークンが有効かの確認にも使える。
+/// `GET /users/@me`: Gets the current user (the bot, or the user when wrapped with
+/// [`crate::Bearer`]). Can also be used to check whether the token is valid.
 #[derive(Debug, Clone, Copy)]
 pub struct GetMyUser;
 
@@ -21,7 +21,7 @@ impl Request for GetMyUser {
     }
 }
 
-/// `PATCH /users/@me`: 自分のユーザー名・アバター・バナーを変える。
+/// `PATCH /users/@me`: Updates the current user's username, avatar, and banner.
 #[derive(Debug, Clone)]
 pub struct UpdateMyUser {
     pub body: EditCurrentUser,
@@ -46,7 +46,7 @@ impl Request for UpdateMyUser {
     }
 }
 
-/// `GET /users/{user_id}`: ユーザーの情報。
+/// `GET /users/{user_id}`: Gets a user.
 #[derive(Debug, Clone, Copy)]
 pub struct GetUser {
     pub user_id: UserId,
@@ -67,7 +67,8 @@ impl Request for GetUser {
     }
 }
 
-/// `POST /users/@me/channels`: DM (またはグループ DM) を開く。すでにあればそれを返す。
+/// `POST /users/@me/channels`: Opens a DM (or group DM). Returns the existing one if it already
+/// exists.
 #[derive(Debug, Clone)]
 pub struct CreateDm {
     pub body: CreatePrivateChannel,
@@ -79,7 +80,7 @@ impl CreateDm {
         Self { body }
     }
 
-    /// 1 人との DM を開く。
+    /// Opens a DM with a single user.
     #[must_use]
     pub fn to(recipient_id: UserId) -> Self {
         Self::new(CreatePrivateChannel {
@@ -101,7 +102,8 @@ impl Request for CreateDm {
     }
 }
 
-/// `GET /users/@me/connections`: 自分の外部サービスとの連携 (`connections` スコープ)。
+/// `GET /users/@me/connections`: Lists the current user's connections to external services
+/// (`connections` scope).
 #[derive(Debug, Clone, Copy)]
 pub struct ListMyConnections;
 
@@ -113,18 +115,18 @@ impl Request for ListMyConnections {
     }
 }
 
-/// `GET /users/@me/guilds`: 自分が入っているサーバー (1 回に 200 件まで)。
+/// `GET /users/@me/guilds`: Lists the guilds the current user is in (up to 200 per request).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ListMyGuilds {
-    /// この ID より前のサーバー。
+    /// Guilds before this ID.
     pub before: Option<GuildId>,
-    /// この ID より後のサーバー。
+    /// Guilds after this ID.
     pub after: Option<GuildId>,
-    /// 件数 (1-200。既定は 200)。
+    /// Number of results (1-200, default 200).
     pub limit: Option<u32>,
-    /// このシャードのサーバーだけ。
+    /// Only guilds of this shard.
     pub shard: Option<u32>,
-    /// メンバー数とオンライン数の概算を入れるか。
+    /// Whether to include approximate member and online counts.
     pub with_counts: Option<bool>,
 }
 
@@ -159,7 +161,7 @@ impl Request for ListMyGuilds {
     }
 }
 
-/// `DELETE /users/@me/guilds/{guild_id}`: サーバーから抜ける。
+/// `DELETE /users/@me/guilds/{guild_id}`: Leaves a guild.
 #[derive(Debug, Clone, Copy)]
 pub struct LeaveGuild {
     pub guild_id: GuildId,
@@ -180,8 +182,8 @@ impl Request for LeaveGuild {
     }
 }
 
-/// `GET /users/@me/guilds/{guild_id}/member`: ユーザーのサーバーでのメンバー情報
-/// (`OAuth2` の `guilds.members.read` スコープ。bot では呼べない)。
+/// `GET /users/@me/guilds/{guild_id}/member`: Gets the user's member information in the
+/// guild (`OAuth2` `guilds.members.read` scope; cannot be called by a bot).
 #[derive(Debug, Clone)]
 pub struct GetMyGuildMember {
     pub guild_id: GuildId,

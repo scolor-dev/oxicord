@@ -1,15 +1,15 @@
-//! アプリの SKU。
+//! Application SKUs.
 
 use oxicord_model::{ApplicationId, Sku};
 
 use crate::route::route;
 use crate::{Request, Route};
 
-/// `GET /applications/{application_id}/skus`: アプリの SKU の一覧。
+/// `GET /applications/{application_id}/skus`: Lists the application's SKUs.
 ///
-/// 仕様 (`OpenAPI`) になく、公式ドキュメント (sku.mdx の List SKUs) から作る。
-/// サブスクリプションには 2 つの SKU が見える。エンタイトルメントのテストなどには
-/// `type` が `Subscription` (5) の方を使う。
+/// Not in the `OpenAPI` spec; built from the official docs (sku.mdx, List SKUs).
+/// A subscription shows up as two SKUs. For testing entitlements and the like, use the one whose
+/// `type` is `Subscription` (5).
 #[derive(Debug, Clone, Copy)]
 pub struct ListSkus {
     pub application_id: ApplicationId,

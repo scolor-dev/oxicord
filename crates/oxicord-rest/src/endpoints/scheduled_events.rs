@@ -1,4 +1,4 @@
-//! サーバーのイベントと、その例外・参加者。
+//! Guild scheduled events, and their exceptions and users.
 
 use oxicord_model::{
     CreateScheduledEvent, CreateScheduledEventException, EditScheduledEvent,
@@ -10,11 +10,11 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Body, Query, Request, Route};
 
-/// `GET /guilds/{guild_id}/scheduled-events`: サーバーのイベント。
+/// `GET /guilds/{guild_id}/scheduled-events`: Lists the guild's scheduled events.
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildScheduledEvents {
     pub guild_id: GuildId,
-    /// 参加する人数 (`user_count`) を入れるか。
+    /// Whether to include the number of interested users (`user_count`).
     pub with_user_count: Option<bool>,
 }
 
@@ -44,7 +44,8 @@ impl Request for ListGuildScheduledEvents {
     }
 }
 
-/// `POST /guilds/{guild_id}/scheduled-events`: イベントを作る (`CREATE_EVENTS`)。
+/// `POST /guilds/{guild_id}/scheduled-events`: Creates a scheduled event (requires
+/// `CREATE_EVENTS`).
 #[derive(Debug, Clone)]
 pub struct CreateGuildScheduledEvent {
     pub guild_id: GuildId,
@@ -81,12 +82,12 @@ impl Request for CreateGuildScheduledEvent {
     }
 }
 
-/// `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}`: イベントの情報。
+/// `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}`: Gets a scheduled event.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildScheduledEvent {
     pub guild_id: GuildId,
     pub guild_scheduled_event_id: ScheduledEventId,
-    /// 参加する人数 (`user_count`) を入れるか。
+    /// Whether to include the number of interested users (`user_count`).
     pub with_user_count: Option<bool>,
 }
 
@@ -121,8 +122,8 @@ impl Request for GetGuildScheduledEvent {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}`: イベントを変える
-/// (始める・終える・取りやめるときも)。
+/// `PATCH /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}`: Updates a
+/// scheduled event (also used to start, end, or cancel it).
 #[derive(Debug, Clone)]
 pub struct UpdateGuildScheduledEvent {
     pub guild_id: GuildId,
@@ -169,7 +170,8 @@ impl Request for UpdateGuildScheduledEvent {
     }
 }
 
-/// `DELETE /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}`: イベントを消す。
+/// `DELETE /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}`: Deletes a scheduled
+/// event.
 #[derive(Debug, Clone, Copy)]
 pub struct DeleteGuildScheduledEvent {
     pub guild_id: GuildId,
@@ -199,7 +201,7 @@ impl Request for DeleteGuildScheduledEvent {
 }
 
 /// `POST /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/exceptions`:
-/// 繰り返すイベントの 1 回分を変える・取りやめる。
+/// Modifies or cancels one occurrence of a recurring event.
 #[derive(Debug, Clone)]
 pub struct CreateGuildScheduledEventException {
     pub guild_id: GuildId,
@@ -239,7 +241,7 @@ impl Request for CreateGuildScheduledEventException {
 }
 
 /// `PATCH /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/exceptions/{exception_id}`:
-/// 繰り返すイベントの 1 回分の変更を変える。
+/// Updates the change to one occurrence of a recurring event.
 #[derive(Debug, Clone)]
 pub struct UpdateGuildScheduledEventException {
     pub guild_id: GuildId,
@@ -283,7 +285,7 @@ impl Request for UpdateGuildScheduledEventException {
 }
 
 /// `DELETE /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/exceptions/{exception_id}`:
-/// 繰り返すイベントの 1 回分の変更を消す (元に戻す)。
+/// Deletes the change to one occurrence of a recurring event (restoring it).
 #[derive(Debug, Clone, Copy)]
 pub struct DeleteGuildScheduledEventException {
     pub guild_id: GuildId,
@@ -320,18 +322,18 @@ impl Request for DeleteGuildScheduledEventException {
 }
 
 /// `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/users`:
-/// イベントに参加する人 (ユーザー ID の順。`before` / `after` でたどる)。
+/// Lists the users interested in the event (ordered by user ID; paginate with `before` / `after`).
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildScheduledEventUsers {
     pub guild_id: GuildId,
     pub guild_scheduled_event_id: ScheduledEventId,
-    /// メンバーの情報 (`member`) を入れるか。
+    /// Whether to include member information (`member`).
     pub with_member: Option<bool>,
-    /// 何人まで (1-100。省くと 100)。
+    /// Maximum number of users (1-100; 100 if omitted).
     pub limit: Option<u32>,
-    /// このユーザーより前。
+    /// Users before this user.
     pub before: Option<UserId>,
-    /// このユーザーより後。
+    /// Users after this user.
     pub after: Option<UserId>,
 }
 
@@ -376,12 +378,12 @@ impl Request for ListGuildScheduledEventUsers {
 }
 
 /// `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/users/counts`:
-/// イベントに参加する人数 (繰り返すイベントの回ごとにも)。
+/// Gets the number of users interested in the event (also per occurrence of a recurring event).
 #[derive(Debug, Clone)]
 pub struct CountGuildScheduledEventUsers {
     pub guild_id: GuildId,
     pub guild_scheduled_event_id: ScheduledEventId,
-    /// 人数を知りたい回 (10 個まで)。
+    /// The occurrences to count (up to 10).
     pub guild_scheduled_event_exception_ids: Option<Vec<ScheduledEventExceptionId>>,
 }
 
@@ -420,19 +422,19 @@ impl Request for CountGuildScheduledEventUsers {
 }
 
 /// `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/{guild_scheduled_event_exception_id}/users`:
-/// 繰り返すイベントの 1 回分に参加する人。
+/// Lists the users interested in one occurrence of a recurring event.
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildScheduledEventExceptionUsers {
     pub guild_id: GuildId,
     pub guild_scheduled_event_id: ScheduledEventId,
     pub guild_scheduled_event_exception_id: ScheduledEventExceptionId,
-    /// メンバーの情報 (`member`) を入れるか。
+    /// Whether to include member information (`member`).
     pub with_member: Option<bool>,
-    /// 何人まで (1-100)。
+    /// Maximum number of users (1-100).
     pub limit: Option<u32>,
-    /// このユーザーより前。
+    /// Users before this user.
     pub before: Option<UserId>,
-    /// このユーザーより後。
+    /// Users after this user.
     pub after: Option<UserId>,
 }
 
