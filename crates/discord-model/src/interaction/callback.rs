@@ -16,6 +16,7 @@ use crate::{
 ///
 /// HTTP の受け口に届いた interaction には、HTTP の応答の本文として返してもよい。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum InteractionResponse {
     /// `PING` に応える。
     Pong,

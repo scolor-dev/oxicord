@@ -309,6 +309,7 @@ pub struct EditApplication {
 /// 公式ドキュメントでは文字列、仕様では言語ごとの訳つきのオブジェクト。どちらでも送れる。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum EditApplicationDescription {
     /// 文字列だけ。
     Plain(String),

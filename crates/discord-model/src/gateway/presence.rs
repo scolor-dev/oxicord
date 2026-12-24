@@ -55,14 +55,14 @@ pub struct PresenceUser {
     pub id: UserId,
     /// `id` 以外の項目。
     #[serde(flatten)]
-    pub fields: Map<String, Value>,
+    pub other: Map<String, Value>,
 }
 
 impl PresenceUser {
     /// [`User`] として読む。ユーザー名などが入っていなければ None。
     #[must_use]
     pub fn to_user(&self) -> Option<User> {
-        let mut fields = self.fields.clone();
+        let mut fields = self.other.clone();
         fields.insert("id".into(), Value::String(self.id.to_string()));
         serde_json::from_value(Value::Object(fields)).ok()
     }

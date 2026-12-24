@@ -15,6 +15,7 @@ use crate::{AttachmentId, ChannelType, GenericId, PartialEmoji, SelectDefaultVal
 /// どこに置けるかは種類で決まる (メッセージの一番上・アクションロウの中・モーダルの
 /// ラベルの中など)。この型は置き場所を区別しない。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Component {
     /// ボタンやセレクトメニューを横に並べる (メッセージ)。
     ActionRow(ActionRow),

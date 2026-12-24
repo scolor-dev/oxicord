@@ -201,6 +201,7 @@ pub struct Mention {
 /// 送ったことを確かめるための値 (数値か 25 文字までの文字列)。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum Nonce {
     Integer(i64),
     String(String),

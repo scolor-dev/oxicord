@@ -298,6 +298,7 @@ impl CommandOptionChoice {
 /// 小数の値でも、小数点のない数 (`2`) なら [`CommandOptionValue::Integer`] になる。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum CommandOptionValue {
     /// 真偽 (`BOOLEAN` の入力)。
     Boolean(bool),

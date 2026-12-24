@@ -41,6 +41,7 @@ pub struct SearchIndexNotReady {
 /// 検索の応答。索引ができていれば結果 (200)、まだなら [`SearchIndexNotReady`] (202)。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum SearchResult<T> {
     Done(T),
     IndexNotReady(SearchIndexNotReady),
@@ -49,6 +50,7 @@ pub enum SearchResult<T> {
 /// スレッドの検索で絞り込むタグ (`tag`)。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum ThreadSearchTags {
     /// タグの ID (20 個まで。`?tag=1&tag=2` で送る)。
     Ids(Vec<ForumTagId>),

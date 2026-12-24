@@ -90,6 +90,7 @@ impl fmt::Debug for DaveBinaryMessage {
 
 /// バイナリのメッセージを読めなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BinaryMessageError {
     /// 短すぎる (必要な見出しがない)。
     TooShort,

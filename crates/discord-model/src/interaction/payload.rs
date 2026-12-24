@@ -129,6 +129,7 @@ pub struct InteractionGuild {
 /// それ以外で `id` があればコマンド)。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum InteractionData {
     /// コマンド (`APPLICATION_COMMAND` と `APPLICATION_COMMAND_AUTOCOMPLETE`)。
     Command(CommandData),
@@ -352,6 +353,7 @@ impl SubmittedComponent {
 /// モーダルで入力された 1 つの値。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum SubmittedValue {
     Boolean(bool),
     Integer(i64),

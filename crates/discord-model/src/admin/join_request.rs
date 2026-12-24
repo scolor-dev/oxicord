@@ -93,6 +93,7 @@ pub struct VerificationFormField {
 /// 質問への答え (形は質問の種類で決まる)。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum VerificationFormResponse {
     /// 規約に同意したか (`TERMS`)。
     Agreed(bool),

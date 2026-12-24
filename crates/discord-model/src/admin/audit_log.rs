@@ -3,9 +3,8 @@
 //! 操作の種類と `options` の項目は、公式の仕様と公式ドキュメント
 //! (developers/resources/audit-log.mdx) を合わせたもの。
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::{
     ApplicationCommand, ApplicationId, AuditLogEntryId, AutoModerationRule, Channel, ChannelId,
@@ -141,7 +140,7 @@ pub struct AuditLogOptions {
     pub status: Option<String>,
     /// ここにない項目。
     #[serde(flatten)]
-    pub other: BTreeMap<String, serde_json::Value>,
+    pub other: Map<String, Value>,
 }
 
 int_enum! {

@@ -32,13 +32,10 @@ pub struct ApplicationIdentities {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ApplicationIdentityProfile {
     /// 外部のシステムでのユーザー名。
-    #[serde(default)]
     pub username: Option<String>,
     /// ゲームが自由に使うデータ (Discord は使わない)。
-    #[serde(default)]
     pub metadata: Option<Value>,
     /// ゲームの成績。
-    #[serde(default)]
     pub data: Option<ProfileData>,
 }
 
@@ -117,6 +114,7 @@ pub struct DynamicField {
 
 impl DynamicField {
     /// 文字の項目。
+    #[must_use]
     pub fn string(name: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
             kind: DynamicFieldType::String,
@@ -126,6 +124,7 @@ impl DynamicField {
     }
 
     /// 数の項目。
+    #[must_use]
     pub fn number(name: impl Into<String>, value: f64) -> Self {
         Self {
             kind: DynamicFieldType::Number,
@@ -135,6 +134,7 @@ impl DynamicField {
     }
 
     /// 画像の項目。
+    #[must_use]
     pub fn media(name: impl Into<String>, url: impl Into<String>) -> Self {
         Self {
             kind: DynamicFieldType::Media,
@@ -159,12 +159,13 @@ int_enum! {
 /// ゲームごとの項目の値 (形は種類で決まる)。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum DynamicFieldValue {
     String(String),
     Number(f64),
     Media(ProfileMedia),
     /// まだ知らない形。
-    Other(Value),
+    Unknown(Value),
 }
 
 /// プロフィールを変える (`PATCH /applications/{application.id}/users/{user.id}/identities/{provider_issued_user_id}/profile`)。

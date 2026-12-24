@@ -71,6 +71,7 @@ pub struct RateLimited {
 /// [`RateLimited`] の `meta`。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum RateLimitMetadata {
     /// op 8 Request Guild Members のとき。
     RequestGuildMembers(RequestGuildMembersRateLimit),
