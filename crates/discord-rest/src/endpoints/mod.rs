@@ -7,7 +7,10 @@
 //!
 //! # 構造体の書き方
 //! - 名前は仕様の `operationId` を Rust の書き方にしたもの (`get_guild` → `GetGuild`)。
-//! - doc comment は `` `METHOD /path`: 説明 ``。
+//!   仕様にないものは、同じ形で名前を付ける (`ListSkus`、`CreateOauth2Token`)。
+//! - doc comment は `` `METHOD /path`: 説明 ``。仕様にないものは
+//!   「仕様 (`OpenAPI`) になく、公式ドキュメント (x.mdx) から作る。」、公式ドキュメントにないものは
+//!   「(仕様にだけある)」と書く。ファイル全体に当てはまる注意は、ファイルの頭の `//!` に書く。
 //! - 項目はすべて `pub` (直接書いても、書き換えてもよい)。
 //!   - パスの値 (`guild_id` など) は仕様のパラメータと同じ名前。
 //!   - 本文は discord-model の型をそのまま `body` に持つ (項目を写さない)。
@@ -31,12 +34,16 @@
 //! UpdateGuildMember::new(guild_id, user_id, body).reason("荒らし")
 //! ```
 //!
+//! discord-model に同じ名前の型 (本文の型など) があるときは、`use discord_model::{self as model}`
+//! と書いて `model::UpdateGuild` のように区別する。
+//!
 //! # 足し方
 //! 1. API のまとまりごとのファイル (`channels.rs` など) に構造体を書き、
 //!    [`crate::Request`] を実装する。
 //!    - `Response`: 成功したときに返ってくる型。本文がない (204) なら `()`、
-//!      本文がないこともある (200 と 204) なら `Option<T>`、JSON でないなら
-//!      [`crate::RawResponse`]。
+//!      本文がないこともある (200 と 204) なら `Option<T>` (その理由は構造体の doc に書く)、
+//!      JSON でない (ことがある) なら [`crate::RawResponse`]。本文が JSON でも中身を使わないなら
+//!      [`serde::de::IgnoredAny`] で読み捨てる。
 //!    - `route`: `route!` で、メソッドとパスの形 (template) を 1 回だけ書く。
 //!      template は仕様のパスと同じ文字列にする。主要パラメータ (`{channel_id}` /
 //!      `{guild_id}` / `{webhook_id}` / `{webhook_token}` / `{interaction_id}` /
@@ -91,6 +98,7 @@ macro_rules! audit_log_reason {
     )*};
 }
 
+// core
 mod channels;
 mod emojis;
 mod gateway;
@@ -225,7 +233,6 @@ pub use role_connections::{
 };
 pub use skus::ListSkus;
 pub use subscriptions::{GetSkuSubscription, GetSkuSubscriptions};
-// application ここまで
 
 // guild_admin
 mod audit_log;

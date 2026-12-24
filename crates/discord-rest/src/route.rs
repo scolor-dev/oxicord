@@ -5,7 +5,7 @@ use std::fmt;
 use reqwest::Method;
 
 /// 主要パラメータになる部分。template の中でこれと同じ区切りにある値を、
-/// 書かれた順につないだものが主要パラメータになる。
+/// 書かれた順に繋いだものが主要パラメータになる。
 const MAJOR_PARAMS: &[&str] = &[
     "{channel_id}",
     "{guild_id}",
@@ -74,11 +74,13 @@ impl Route {
         }
     }
 
+    /// HTTP のメソッド。
     #[must_use]
     pub fn method(&self) -> &Method {
         &self.method
     }
 
+    /// ID やトークンを含まないパスの形 (ログやエラーに出してよい)。
     #[must_use]
     pub fn template(&self) -> &'static str {
         self.template
@@ -155,7 +157,8 @@ mod tests {
         );
         assert_eq!(r.major, "7/tok");
 
-        // followup は application_id ではなく interaction token で区切られる
+        // followup は Webhook のエンドポイントを使うので、webhook_id (= application_id) と
+        // webhook_token (= interaction token) の組で区切られる
         let r = route!(
             PATCH "/webhooks/{webhook_id}/{webhook_token}/messages/@original",
             webhook_id = 3,

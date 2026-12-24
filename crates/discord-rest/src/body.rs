@@ -13,7 +13,9 @@ use crate::request::percent_encode;
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum Body {
+    /// 本文なし。
     Empty,
+    /// JSON にしたバイト列 ([`Body::json`] で作る)。
     Json(Vec<u8>),
     /// `multipart/form-data` (ファイルを送るとき)。
     Multipart(Form),
@@ -22,6 +24,7 @@ pub enum Body {
 }
 
 impl Body {
+    /// 値を JSON にした本文。
     pub fn json<T: Serialize + ?Sized>(value: &T) -> Result<Self, serde_json::Error> {
         serde_json::to_vec(value).map(Self::Json)
     }
@@ -50,6 +53,7 @@ pub struct File {
     pub name: String,
     /// MIME の種類 (`image/png` など)。None なら `application/octet-stream`。
     pub content_type: Option<String>,
+    /// 中身。
     pub data: Vec<u8>,
 }
 
@@ -64,6 +68,7 @@ impl File {
         }
     }
 
+    /// MIME の種類 (`image/png` など)。
     #[must_use]
     pub fn content_type(mut self, content_type: impl Into<String>) -> Self {
         self.content_type = Some(content_type.into());
@@ -71,7 +76,7 @@ impl File {
     }
 }
 
-// 中身はログに出さない (大きく、秘密のこともある)
+// 中身はログに出さない (大きく、秘密のこともある)。
 impl fmt::Debug for File {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("File")
@@ -91,13 +96,17 @@ pub struct Form {
 /// multipart の 1 つの部分。
 #[derive(Clone, PartialEq, Eq)]
 pub struct Part {
+    /// 部分の名前 (`payload_json`、`files[0]` など)。
     pub name: String,
-    /// ファイルのときだけ。
+    /// ファイル名。ファイルのときだけ。
     pub filename: Option<String>,
+    /// 部分の `Content-Type`。None なら付けない。
     pub content_type: Option<String>,
+    /// 中身。
     pub data: Vec<u8>,
 }
 
+// 中身はログに出さない (大きく、秘密のこともある)。
 impl fmt::Debug for Part {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Part")
@@ -185,6 +194,7 @@ impl Form {
         self
     }
 
+    /// 足した部分 (足した順)。
     #[must_use]
     pub fn parts(&self) -> &[Part] {
         &self.parts
@@ -276,7 +286,7 @@ impl UrlEncoded {
     }
 }
 
-// 値は秘密のことがあるので出さない
+// 値は秘密のことがあるので出さない。
 impl fmt::Debug for UrlEncoded {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("UrlEncoded")

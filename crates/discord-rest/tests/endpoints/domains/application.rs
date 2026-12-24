@@ -19,7 +19,7 @@ pub fn register(r: &mut Registry) {
     subscriptions(r);
 }
 
-/// `sku_ids` は `,` でつないだ文字列か配列。仕様の例 (文字列) を ID の配列にする。
+/// `sku_ids` は `,` で繋いだ文字列か配列。仕様の例 (文字列) を ID の配列にする。
 fn sku_ids(s: &mut Sampler) -> Vec<SkuId> {
     let joined: String = s.query("sku_ids");
     joined

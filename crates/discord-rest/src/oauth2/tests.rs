@@ -1,3 +1,5 @@
+//! [`super`] (認可の URL・PKCE・戻り先の読み方) のテスト。
+
 use discord_model::{ApplicationId, ApplicationIntegrationType, GuildId, OAuth2Scope, Permissions};
 
 use super::*;

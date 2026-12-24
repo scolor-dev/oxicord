@@ -1,3 +1,5 @@
+//! [`Rest`] (送信・再試行・レート制限の組み合わせ) と、その作り方。
+
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,6 +47,7 @@ struct Inner {
     backoff_base: Duration,
 }
 
+// bot のトークンは伏せ字にし、HTTP のクライアントとレート制限の状態は出さない
 impl fmt::Debug for Rest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Rest")
@@ -57,9 +60,11 @@ impl fmt::Debug for Rest {
     }
 }
 
+/// [`Rest`] を作れなかった。
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum BuildError {
+    /// bot のトークンが、ヘッダに入れられない文字 (改行など) を含んでいる。
     #[error("token contains characters that cannot be sent in a header")]
     InvalidToken,
     /// HTTP のクライアントを作れなかった。
@@ -68,6 +73,7 @@ pub enum BuildError {
 }
 
 impl Rest {
+    /// bot のトークンで作る。接続先は Discord の API (v10)。
     pub fn new(token: impl Into<Token>) -> Result<Self, BuildError> {
         Self::with_base(token, API_BASE)
     }

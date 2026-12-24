@@ -1,3 +1,5 @@
+//! discord-rest のエラー ([`Error`])。
+
 use std::time::Duration;
 
 use reqwest::StatusCode;
@@ -82,6 +84,7 @@ impl Error {
         }
     }
 
+    /// Discord が返した HTTP のステータス ([`Error::Discord`] のときだけ)。
     #[must_use]
     pub fn status(&self) -> Option<StatusCode> {
         match self {

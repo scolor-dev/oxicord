@@ -113,7 +113,9 @@ impl From<&Secret> for Secret {
 /// アプリがクライアントとして名乗るための情報 (トークンの URL で使う)。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OAuth2Client {
+    /// アプリの ID (`client_id`)。
     pub client_id: ApplicationId,
+    /// クライアントの秘密と、その送り方。
     pub credential: ClientCredential,
 }
 
@@ -161,7 +163,7 @@ impl OAuth2Client {
 }
 
 /// `Authorization: Basic` の値。RFC 6749 の 2.3.1 のとおり、ID と秘密は
-/// `application/x-www-form-urlencoded` の形にしてから `:` でつなぐ
+/// `application/x-www-form-urlencoded` の形にしてから `:` で繋ぐ
 /// (Discord の ID と秘密は英数字と `-_` なので、そのままの形と同じになる)。
 pub(crate) fn basic_credentials(client_id: ApplicationId, client_secret: &Secret) -> String {
     let raw = format!(
@@ -183,6 +185,7 @@ pub enum ResponseType {
 }
 
 impl ResponseType {
+    /// URL に入れる値。
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -203,6 +206,7 @@ pub enum Prompt {
 }
 
 impl Prompt {
+    /// URL に入れる値。
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -219,13 +223,17 @@ impl Prompt {
 /// 文字列にするのは [`AuthorizationUrl::to_url`] (Display でも同じ)。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorizationUrl {
+    /// アプリの ID。
     pub client_id: ApplicationId,
     /// None なら送らない (bot を入れる流れ)。
     pub response_type: Option<ResponseType>,
     /// 空白で区切って送る。空なら送らない (bot の流れで、開発者ポータルの既定の設定を使うとき)。
     pub scopes: Vec<OAuth2Scope>,
+    /// CSRF を防ぐための値 ([`AuthorizationUrl::state`])。
     pub state: Option<String>,
+    /// 戻り先。
     pub redirect_uri: Option<String>,
+    /// すでに認可されているときにどうするか。
     pub prompt: Option<Prompt>,
     /// インストール先 (`applications.commands` のスコープのときだけ意味がある)。
     pub integration_type: Option<ApplicationIntegrationType>,
@@ -486,6 +494,7 @@ pub struct AuthorizationRedirect {
     pub code: Option<Secret>,
     /// アクセストークン (implicit grant)。
     pub token: Option<AccessToken>,
+    /// 認可の URL に付けた `state` (そのまま返ってくる)。
     pub state: Option<String>,
     /// 認可した側 (Discord なら `https://discord.com`)。
     pub iss: Option<String>,
@@ -495,6 +504,7 @@ pub struct AuthorizationRedirect {
     pub permissions: Option<Permissions>,
     /// 認可されなかったときの理由 (`access_denied` など。RFC 6749 の 4.1.2.1)。
     pub error: Option<String>,
+    /// `error` の説明。
     pub error_description: Option<String>,
 }
 
@@ -505,7 +515,9 @@ pub enum RedirectError {
     /// ユーザーが断った、などで認可されなかった。
     #[error("authorization failed: {error}{}", description.as_ref().map(|d| format!(" ({d})")).unwrap_or_default())]
     Denied {
+        /// `error` (`access_denied` など)。
         error: String,
+        /// `error_description`。
         description: Option<String>,
     },
     /// `state` が送ったものと違う (CSRF のおそれ)。

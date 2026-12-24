@@ -25,6 +25,7 @@ impl<T: DeserializeOwned> FromResponse for T {
 pub struct RawResponse {
     /// レスポンスの `Content-Type` (`image/png` など)。
     pub content_type: Option<String>,
+    /// 本文そのもの。
     pub bytes: Vec<u8>,
 }
 
@@ -37,6 +38,7 @@ impl FromResponse for RawResponse {
     }
 }
 
+// 本文は大きいことがあるので、長さだけを出す。
 impl fmt::Debug for RawResponse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RawResponse")

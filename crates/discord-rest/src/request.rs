@@ -1,3 +1,5 @@
+//! [`Request`] (1 つのエンドポイント) と、認証・クエリの組み立て。
+
 use std::fmt;
 
 use discord_model::{AccessToken, ApplicationId};
@@ -16,6 +18,7 @@ pub trait Request {
     /// JSON でない本文 (画像など) は [`crate::RawResponse`]。
     type Response: FromResponse;
 
+    /// メソッドとパス ([`crate::Route`]。crate の中では `route!` で作る)。
     fn route(&self) -> Route;
 
     /// クエリ文字列。あるときだけ実装し、項目を [`Query::push`] で足す。
@@ -23,10 +26,12 @@ pub trait Request {
         let _ = query;
     }
 
+    /// 本文。ないときは実装しない ([`Body::Empty`])。
     fn body(&self) -> Result<Body, serde_json::Error> {
         Ok(Body::Empty)
     }
 
+    /// どの認証で送るか。既定は bot のトークン ([`Auth::Bot`])。
     fn auth(&self) -> Auth<'_> {
         Auth::Bot
     }
@@ -53,12 +58,14 @@ pub enum Auth<'a> {
     /// (`OAuth2` のトークンの URL で、アプリがクライアントとして名乗る。`client_secret_basic`)。
     /// bot のグローバルのレート制限は受けない。
     Basic {
+        /// アプリの ID。
         client_id: ApplicationId,
+        /// クライアントの秘密。
         client_secret: &'a Secret,
     },
 }
 
-// トークンを出さない
+// トークンと秘密を出さない
 impl fmt::Debug for Auth<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -90,6 +97,7 @@ impl BearerToken {
     }
 }
 
+// トークンを出さない
 impl fmt::Debug for BearerToken {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("BearerToken(<redacted>)")
@@ -128,7 +136,9 @@ impl From<&AccessToken> for BearerToken {
 /// ```
 #[derive(Debug, Clone)]
 pub struct Bearer<R> {
+    /// 包むエンドポイント。
     pub request: R,
+    /// ユーザーのアクセストークン。
     pub token: BearerToken,
 }
 
@@ -192,7 +202,7 @@ impl Query {
         }
     }
 
-    /// 配列を、同じ名前の繰り返しではなく `,` でつないだ 1 つの値で足す
+    /// 配列を、同じ名前の繰り返しではなく `,` で繋いだ 1 つの値で足す
     /// (`?sku_ids=1,2` のように、公式ドキュメントが区切りを指定しているもの)。
     pub fn push_joined<T: Serialize>(&mut self, key: &'static str, values: Option<&[T]>) {
         let Some(values) = values else {
@@ -241,6 +251,7 @@ impl Query {
         &self.pairs
     }
 
+    /// 項目が 1 つもないか。
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.pairs.is_empty()
