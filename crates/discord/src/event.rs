@@ -1,4 +1,4 @@
-//! Gateway から届くイベントを、型の付いた形で受け取る口。
+//! Gateway から届くイベントを、型の付いた形で渡す受け口。
 //!
 //! discord-gateway は Dispatch を「名前と生の JSON」のまま流す (使わないイベントを読まずに
 //! 済ませるため)。app はイベントをどれも型で扱いたいので、ここで受け取ったときに
@@ -47,6 +47,7 @@ pub enum Event {
 pub struct ShardEvent {
     /// 届いたシャードの番号 (0 から)。サーバーのないイベント (DM など) はシャード 0 に届く。
     pub shard: u32,
+    /// 届いたイベント。
     pub event: Event,
 }
 
@@ -60,7 +61,7 @@ pub struct Undecodable {
 }
 
 impl Event {
-    /// Gateway のイベントを型にする。Gateway に知らない種類のイベントが増えていたら None。
+    /// Gateway のイベントを型にする。Gateway に知らない種類のイベントが増えていたら `None`。
     fn from_gateway(event: GatewayEvent) -> Option<Self> {
         Some(match event {
             GatewayEvent::Ready(ready) => Self::Ready(ready),

@@ -46,6 +46,7 @@ async fn serve_http_once(listener: TcpListener, status: &str, body: String) -> (
     (first, auth)
 }
 
+/// `GET /gateway/bot` の答え (推奨のシャードは 1 つ、`max_concurrency` は 1)。
 fn gateway_bot(url: &str, remaining: u32) -> String {
     gateway_bot_sharded(url, remaining, 1, 1)
 }
@@ -575,6 +576,8 @@ async fn leaves_no_state_when_join_times_out_after_the_assignment() {
     assert_eq!(router.guild_count(), 0);
     bot.discord.shutdown();
 }
+
+// ---- シャード ----
 
 /// サーバーの ID のうち、シャードを決める部分 (`>> 22`) が `n` になるもの。
 fn guild(n: u64) -> model::GuildId {

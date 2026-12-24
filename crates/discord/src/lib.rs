@@ -9,14 +9,14 @@
 //!   イベントは、受け取ったときに discord-model の型 ([`DispatchEvent`]) にしてから渡す。
 //! - 複数の下位 crate をまたがないとできない段取りをまとめる。
 //!   例: VC 参加 = Gateway に Voice State Update を送る →
-//!   `VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE` が揃うのを待つ →
+//!   `VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE` がそろうのを待つ →
 //!   discord-voice に渡して接続する。
 //! - シャードの数を決める: [`Shards`] の指定と `GET /gateway/bot` の推奨の数・
 //!   `max_concurrency` から決めて、discord-gateway のシャードをまとめて起動する。
 //!   サーバーに向けたコマンド (VC の参加・退出など) は、そのサーバーのシャードに送る。
 //!
 //! # 責務でないもの
-//! - プロトコルそのもの。接続・heartbeat・レート制限・暗号化などは下位 crate の役目。
+//! - プロトコルそのもの。接続・ハートビート・レート制限・暗号化などは下位 crate の役目。
 //! - bot として何をするかの判断。どのコマンドを plugins に回すか、AI に何を渡すか、
 //!   誰の発言に反応するかなどは app の役目。
 //! - 状態やキャッシュの保持。必要なものは app が持つ。
@@ -101,6 +101,8 @@
 //! task.await??;
 //! # Ok(()) }
 //! ```
+
+#![warn(missing_docs)]
 
 use std::fmt;
 use std::sync::Arc;
@@ -345,8 +347,8 @@ pub struct Bot {
     /// Gateway から届くイベント (すべてのシャードの分)。
     pub events: Events,
     /// Gateway のタスク。回復できない切断 (トークン不正、許可されていない intents など) で
-    /// 終わると Err を返す。シャードを使うときは、どれか 1 つがそうなるとほかも止めて
-    /// Err を返す ([`GatewayError::shard`] でどのシャードか分かる)。
+    /// 終わると `Err` を返す。シャードを使うときは、どれか 1 つがそうなるとほかも止めて
+    /// `Err` を返す ([`GatewayError::shard`] でどのシャードか分かる)。
     /// 正常に止めたときは `Ok(())`。
     pub task: JoinHandle<Result<(), GatewayError>>,
 }
@@ -433,7 +435,7 @@ impl Discord {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum StartError {
-    /// トークンが不正。HTTP ヘッダーに入れられない文字 (改行などの制御文字) を含んでいるか、
+    /// トークンが不正。HTTP ヘッダに入れられない文字 (改行などの制御文字) を含んでいるか、
     /// Discord に拒否された (401)。
     #[error("the token is invalid")]
     InvalidToken,

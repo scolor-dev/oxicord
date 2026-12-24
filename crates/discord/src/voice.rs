@@ -23,7 +23,7 @@ use tokio::sync::{oneshot, watch};
 
 use crate::event::Event;
 
-/// 参加を待つ時間の既定値。
+/// 参加を待つ時間 ([`Discord::join`](crate::Discord::join) が使う)。
 pub(crate) const JOIN_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// VC に参加できなかった理由。
@@ -47,7 +47,7 @@ pub enum JoinError {
 struct GuildVoice {
     channel_id: Option<ChannelId>,
     session_id: Option<String>,
-    /// `VOICE_SERVER_UPDATE` の `endpoint` (None なら割り当て直し中) と `token`。
+    /// `VOICE_SERVER_UPDATE` の `endpoint` (`None` なら割り当て直し中) と `token`。
     server: Option<(Option<String>, Token)>,
     /// 参加を待っている `join`。
     waiter: Option<oneshot::Sender<(String, VoiceServer)>>,
@@ -223,6 +223,8 @@ impl VoiceRouter {
             Ok(Ok(v)) => v,
             Ok(Err(e)) => return Err(e),
             Err(_) => {
+                // この `join` が残した状態を消す。割り当てが届いたあと (`waiter` はもうない)
+                // に時間切れになったときも消す。あとから始まった `join` の状態は消さない
                 let mut guilds = self.lock();
                 if guilds
                     .get(&guild_id)
