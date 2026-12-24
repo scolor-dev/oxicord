@@ -187,6 +187,7 @@ pub struct GetMyGuildMember {
 }
 
 impl GetMyGuildMember {
+    #[must_use]
     pub fn new(guild_id: GuildId, token: impl Into<BearerToken>) -> Self {
         Self {
             guild_id,

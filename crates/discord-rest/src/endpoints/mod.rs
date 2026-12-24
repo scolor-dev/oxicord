@@ -22,6 +22,9 @@
 //!   任意のもの (クエリ・本文の任意の項目・ファイル・監査ログの理由) は、項目と同じ名前の
 //!   メソッドで足す (`optional_setters!`、`audit_log_reason!`。ファイルは手で書く)。
 //!   受け取るものがなければ、項目のない構造体 (`GetMyUser`) にする。
+//! - 作り方がいくつもあって `new` だけでは分かりにくいものは、`new` のほかに名前の付いた
+//!   コンストラクタを置く (`CreateOauth2Token::authorization_code`、`CreateDm::to`)。
+//! - コンストラクタとメソッドには、generic かどうかによらず `#[must_use]` を付ける。
 //!
 //! ```ignore
 //! GetGuild::new(guild_id).with_counts(true)

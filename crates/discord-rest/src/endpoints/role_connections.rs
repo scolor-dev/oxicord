@@ -73,6 +73,7 @@ pub struct GetApplicationUserRoleConnection {
 }
 
 impl GetApplicationUserRoleConnection {
+    #[must_use]
     pub fn new(application_id: ApplicationId, token: impl Into<BearerToken>) -> Self {
         Self {
             application_id,
@@ -106,6 +107,7 @@ pub struct UpdateApplicationUserRoleConnection {
 }
 
 impl UpdateApplicationUserRoleConnection {
+    #[must_use]
     pub fn new(
         application_id: ApplicationId,
         body: ApplicationRoleConnection,
@@ -147,6 +149,7 @@ pub struct DeleteApplicationUserRoleConnection {
 }
 
 impl DeleteApplicationUserRoleConnection {
+    #[must_use]
     pub fn new(application_id: ApplicationId, token: impl Into<BearerToken>) -> Self {
         Self {
             application_id,

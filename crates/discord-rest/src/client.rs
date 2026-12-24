@@ -53,11 +53,12 @@ impl fmt::Debug for Rest {
                 "token",
                 &self.inner.authorization.as_ref().map(|_| "<redacted>"),
             )
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum BuildError {
     #[error("token contains characters that cannot be sent in a header")]
     InvalidToken,

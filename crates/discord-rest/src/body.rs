@@ -11,6 +11,7 @@ use crate::request::percent_encode;
 
 /// リクエストの本文。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum Body {
     Empty,
     Json(Vec<u8>),
@@ -53,6 +54,8 @@ pub struct File {
 }
 
 impl File {
+    /// MIME の種類を付けずに作る ([`File::content_type`] で足す)。
+    #[must_use]
     pub fn new(name: impl Into<String>, data: impl Into<Vec<u8>>) -> Self {
         Self {
             name: name.into(),
@@ -62,7 +65,7 @@ impl File {
     }
 
     #[must_use]
-    pub fn with_content_type(mut self, content_type: impl Into<String>) -> Self {
+    pub fn content_type(mut self, content_type: impl Into<String>) -> Self {
         self.content_type = Some(content_type.into());
         self
     }
@@ -310,7 +313,7 @@ mod tests {
         ));
 
         let files = [
-            File::new("a.png", b"PNG".to_vec()).with_content_type("image/png"),
+            File::new("a.png", b"PNG".to_vec()).content_type("image/png"),
             File::new("b\".txt", b"text".to_vec()),
         ];
         let Body::Multipart(form) = Body::json_with_files(&payload, &files).unwrap() else {

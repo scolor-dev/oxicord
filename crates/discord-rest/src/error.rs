@@ -10,6 +10,7 @@ use serde::Deserialize;
 /// 表示 (Display) には自分の層の説明だけを書き、原因のエラーは `source()` で
 /// たどれるようにする (原因まで出すときは、ログ側で連鎖をたどる)。
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
     /// Discord がエラーを返した。
     #[error("{route}: discord returned {status}{}: {message}", code.map(|c| format!(" (code {c})")).unwrap_or_default())]

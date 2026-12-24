@@ -88,7 +88,7 @@ async fn sends_a_message_with_a_file_as_multipart() {
         content: Some("hi".into()),
         ..Default::default()
     };
-    let file = File::new("a.txt", b"hello".to_vec()).with_content_type("text/plain");
+    let file = File::new("a.txt", b"hello".to_vec()).content_type("text/plain");
     let message = send(
         &rest,
         &CreateMessage::new(ChannelId::new(1), body).files(vec![file]),

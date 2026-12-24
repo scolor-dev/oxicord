@@ -124,7 +124,7 @@ async fn uploads_an_attachment_as_a_file_part() {
     .await;
     let request = UploadApplicationAttachment::new(
         ApplicationId::new(1),
-        File::new("a.png", b"PNG".to_vec()).with_content_type("image/png"),
+        File::new("a.png", b"PNG".to_vec()).content_type("image/png"),
     );
     let uploaded = timeout(WAIT, rest(&base).send(&request))
         .await

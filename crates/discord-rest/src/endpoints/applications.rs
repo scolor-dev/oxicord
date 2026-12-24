@@ -102,6 +102,7 @@ pub struct ApplicationsGetActivityInstance {
 }
 
 impl ApplicationsGetActivityInstance {
+    #[must_use]
     pub fn new(application_id: ApplicationId, instance_id: impl Into<String>) -> Self {
         Self {
             application_id,

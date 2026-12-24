@@ -252,7 +252,7 @@ impl<'a> Sampler<'a> {
     /// 送るファイル (1 つ)。
     pub fn file(&mut self) -> File {
         self.files += 1;
-        File::new("sample.png", FILE_DATA.to_vec()).with_content_type("image/png")
+        File::new("sample.png", FILE_DATA.to_vec()).content_type("image/png")
     }
 
     /// 送るファイル (`files[n]` で送るもの。2 つ)。
@@ -564,6 +564,7 @@ fn check_body<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec<
                 }
             }
         }
+        _ => problems.push("sends a kind of body this check does not know".into()),
     }
 
     // ファイルを渡せる (仕様の multipart に files[n] がある) なら、渡せるようにしておく
@@ -638,8 +639,9 @@ fn check_auth<R: Request>(op: &Op, request: &R, problems: &mut Vec<String>) {
         Auth::None => optional,
         Auth::Bot => bot && !token_in_path,
         Auth::Bearer(_) => oauth && !bot,
-        // クライアントの ID と秘密で名乗るのは、仕様にない OAuth2 のトークンの URL だけ
-        Auth::Basic { .. } => false,
+        // クライアントの ID と秘密で名乗る (Basic) のは、仕様にない OAuth2 のトークンの URL だけ。
+        // 知らない認証 (あとから足されたもの) も、仕様と合うとは言えない
+        _ => false,
     };
     if !ok {
         let expected = if token_in_path {

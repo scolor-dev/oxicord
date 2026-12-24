@@ -99,8 +99,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         made.push(m.id);
     }
 
-    let file = File::new("rikka-check.txt", "rikka のファイル添付の確認\n")
-        .with_content_type("text/plain");
+    let file =
+        File::new("rikka-check.txt", "rikka のファイル添付の確認\n").content_type("text/plain");
     let with_file = SendMessage::new(channel, text("rikka: ファイル付きの確認")).files(vec![file]);
     if let Some(m) = step(&rest, "ファイル付きの送信", &with_file).await {
         println!(

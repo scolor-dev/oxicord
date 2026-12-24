@@ -12,6 +12,7 @@ use crate::{Query, Request, Route};
 /// 文字列から作ると、`name:id` の形ならカスタム絵文字、それ以外は Unicode の絵文字になる。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
 #[serde(from = "String")]
+#[non_exhaustive]
 pub enum ReactionEmoji {
     /// Unicode の絵文字 (`👍` など)。
     Unicode(String),

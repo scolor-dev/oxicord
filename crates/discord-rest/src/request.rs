@@ -39,6 +39,7 @@ pub trait Request {
 
 /// どの認証で送るか。
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Auth<'a> {
     /// `Authorization: Bot <token>` を付ける ([`crate::Rest`] が持つ bot のトークン)。
     Bot,
@@ -132,6 +133,7 @@ pub struct Bearer<R> {
 }
 
 impl<R> Bearer<R> {
+    #[must_use]
     pub fn new(request: R, token: impl Into<BearerToken>) -> Self {
         Self {
             request,

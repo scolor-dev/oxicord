@@ -90,6 +90,7 @@ pub struct CreateOauth2Token {
 
 /// トークンの得方 (`grant_type`)。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TokenGrant {
     /// `authorization_code`: 戻り先に付いてきた認可コードを交換する。
     AuthorizationCode {
@@ -127,6 +128,7 @@ impl CreateOauth2Token {
     }
 
     /// 認可コードを交換する。
+    #[must_use]
     pub fn authorization_code(
         client: OAuth2Client,
         code: impl Into<Secret>,
@@ -143,6 +145,7 @@ impl CreateOauth2Token {
     }
 
     /// リフレッシュトークンで作り直す。
+    #[must_use]
     pub fn refresh_token(client: OAuth2Client, refresh_token: impl Into<Secret>) -> Self {
         Self::new(
             client,
@@ -153,6 +156,7 @@ impl CreateOauth2Token {
     }
 
     /// client credentials grant。
+    #[must_use]
     pub fn client_credentials(
         client: OAuth2Client,
         scopes: impl IntoIterator<Item = OAuth2Scope>,
@@ -223,6 +227,7 @@ impl Request for CreateOauth2Token {
 
 /// トークンの種類の手がかり (`token_type_hint`)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TokenTypeHint {
     AccessToken,
     RefreshToken,
@@ -251,6 +256,7 @@ pub struct RevokeOauth2Token {
 }
 
 impl RevokeOauth2Token {
+    #[must_use]
     pub fn new(client: OAuth2Client, token: impl Into<Secret>) -> Self {
         Self {
             client,

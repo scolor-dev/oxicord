@@ -508,7 +508,7 @@ impl Request for Upload {
     }
 
     fn body(&self) -> Result<Body, serde_json::Error> {
-        let files = [File::new("a.txt", b"hello".to_vec()).with_content_type("text/plain")];
+        let files = [File::new("a.txt", b"hello".to_vec()).content_type("text/plain")];
         Body::json_with_files(&json!({"content": "hi"}), &files)
     }
 }

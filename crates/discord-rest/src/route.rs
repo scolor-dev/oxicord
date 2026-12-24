@@ -52,6 +52,7 @@ impl Route {
     ///
     /// 主要パラメータは、template の `{channel_id}` などと同じ位置にある path の値から決まる。
     /// crate の中では、template を 1 回だけ書けばよい `route!` を使う。
+    #[must_use]
     pub fn new(method: Method, template: &'static str, path: impl Into<String>) -> Self {
         let path = path.into();
         // path はトークンを含むことがあるので、メッセージには template だけを出す
@@ -179,6 +180,6 @@ mod tests {
     #[cfg(debug_assertions)]
     #[should_panic(expected = "path does not match the route template /channels/{channel_id}")]
     fn rejects_path_with_different_segments() {
-        Route::new(Method::GET, "/channels/{channel_id}", "/channels/1/2");
+        let _ = Route::new(Method::GET, "/channels/{channel_id}", "/channels/1/2");
     }
 }

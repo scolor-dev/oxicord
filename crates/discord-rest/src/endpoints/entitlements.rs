@@ -217,6 +217,7 @@ pub struct GetCurrentUserApplicationEntitlements {
 }
 
 impl GetCurrentUserApplicationEntitlements {
+    #[must_use]
     pub fn new(application_id: ApplicationId, token: impl Into<BearerToken>) -> Self {
         Self {
             application_id,

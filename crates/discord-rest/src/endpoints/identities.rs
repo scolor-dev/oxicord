@@ -30,6 +30,7 @@ pub struct UpdateApplicationIdentityProfile {
 }
 
 impl UpdateApplicationIdentityProfile {
+    #[must_use]
     pub fn new(
         application_id: ApplicationId,
         user_id: UserId,
@@ -72,6 +73,7 @@ pub struct GetApplicationIdentityProfile {
 }
 
 impl GetApplicationIdentityProfile {
+    #[must_use]
     pub fn new(
         application_id: ApplicationId,
         user_id: UserId,
@@ -141,6 +143,7 @@ pub struct GetApplicationIdentitiesByExternalId {
 }
 
 impl GetApplicationIdentitiesByExternalId {
+    #[must_use]
     pub fn new(
         application_id: ApplicationId,
         provider_type: impl Into<String>,
@@ -191,6 +194,7 @@ pub struct DeleteApplicationIdentity {
 }
 
 impl DeleteApplicationIdentity {
+    #[must_use]
     pub fn new(
         user_id: UserId,
         application_id: ApplicationId,

@@ -119,6 +119,7 @@ pub struct OAuth2Client {
 
 /// クライアントの秘密の送り方 (Discord の `token_endpoint_auth_methods_supported`)。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ClientCredential {
     /// `client_secret_basic`: HTTP の Basic 認証で送る (公式ドキュメントの例の形)。
     Basic(Secret),
@@ -132,6 +133,7 @@ pub enum ClientCredential {
 
 impl OAuth2Client {
     /// 秘密を HTTP の Basic 認証で送るクライアント (ふつうはこれ)。
+    #[must_use]
     pub fn new(client_id: ApplicationId, client_secret: impl Into<Secret>) -> Self {
         Self {
             client_id,
@@ -140,6 +142,7 @@ impl OAuth2Client {
     }
 
     /// 秘密を本文に入れて送るクライアント (`client_secret_post`)。
+    #[must_use]
     pub fn with_secret_in_body(client_id: ApplicationId, client_secret: impl Into<Secret>) -> Self {
         Self {
             client_id,
@@ -171,6 +174,7 @@ pub(crate) fn basic_credentials(client_id: ApplicationId, client_secret: &Secret
 
 /// `response_type` (認可のあとに何を返してもらうか)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ResponseType {
     /// 認可コード (`code`。トークンの URL で交換する)。
     Code,
@@ -190,6 +194,7 @@ impl ResponseType {
 
 /// `prompt` (すでに認可されているときにどうするか)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Prompt {
     /// もう一度認可してもらう。
     Consent,
@@ -253,6 +258,7 @@ impl AuthorizationUrl {
 
     /// 認可コードの流れ (`response_type=code`)。Webhook の流れも、スコープを
     /// `webhook.incoming` にしてこれを使う。`bot` のほかのスコープも求めるときもこれ。
+    #[must_use]
     pub fn code(
         client_id: ApplicationId,
         scopes: impl IntoIterator<Item = OAuth2Scope>,
@@ -267,6 +273,7 @@ impl AuthorizationUrl {
 
     /// implicit grant (`response_type=token`)。アクセストークンが戻り先の URL に出るので、
     /// 公式ドキュメントは試作のほかでは勧めていない (認可コードと PKCE を使う)。
+    #[must_use]
     pub fn implicit(
         client_id: ApplicationId,
         scopes: impl IntoIterator<Item = OAuth2Scope>,
@@ -416,6 +423,7 @@ pub struct Pkce {
 
 /// [`Pkce`] を作れなかった。
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum PkceError {
     /// `code_verifier` が 43〜128 文字の `A-Z a-z 0-9 - . _ ~` でない。
     #[error("code_verifier must be 43-128 characters of A-Z, a-z, 0-9, '-', '.', '_' or '~'")]
@@ -487,6 +495,7 @@ pub struct AuthorizationRedirect {
 
 /// 戻り先に付いてきたものを受け入れられない。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum RedirectError {
     /// ユーザーが断った、などで認可されなかった。
     #[error("authorization failed: {error}{}", description.as_ref().map(|d| format!(" ({d})")).unwrap_or_default())]
