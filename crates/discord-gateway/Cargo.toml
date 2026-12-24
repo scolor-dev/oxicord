@@ -35,6 +35,8 @@ zstd = { workspace = true, optional = true }
 # テストで Discord の役をして、送るデータを圧縮する
 flate2.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util"] }
+# example でログを出す
+tracing-subscriber.workspace = true
 zstd.workspace = true
 
 [[example]]

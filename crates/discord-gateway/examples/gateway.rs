@@ -2,37 +2,54 @@
 //!
 //!     DISCORD_TOKEN=... cargo run -p discord-gateway --example gateway
 //!
-//! `GATEWAY_COMPRESS` に `zlib-stream` か `zstd-stream` を入れると、通信を圧縮して受け取る
-//! (既定は圧縮しない)。`GATEWAY_ENCODING` に `etf` を入れると、ETF でやり取りする
-//! (既定は `json`)。両方を一緒に使える。
-//!
-//!     DISCORD_TOKEN=... GATEWAY_ENCODING=etf GATEWAY_COMPRESS=zstd-stream \
-//!         cargo run -p discord-gateway --example gateway
-//!
 //! 既定の接続先 (`DEFAULT_URL`) に繋ぎ、Ready と最初のいくつかのイベントを表示し、
 //! ハートビートの往復時間を測ってから閉じる。
 //! REST で接続先を聞いてから起動する本来の段取りは、discord crate の example で確かめる。
+//!
+//! 環境変数:
+//! - `DISCORD_TOKEN` (必須): bot のトークン。
+//! - `GATEWAY_COMPRESS` (任意、既定は圧縮しない): 通信の圧縮。`zlib-stream` か `zstd-stream`。
+//! - `GATEWAY_ENCODING` (任意、既定は `json`): ペイロードの形。`json` か `etf`。
+//! - `RUST_LOG` (任意、既定は `info`): ログの細かさ。
+//!
+//! 圧縮と ETF は一緒に使える。
+//!
+//!     DISCORD_TOKEN=... GATEWAY_ENCODING=etf GATEWAY_COMPRESS=zstd-stream \
+//!         cargo run -p discord-gateway --example gateway
 
 use std::time::Duration;
 
 use discord_gateway::{Compression, Encoding, Event, Gateway, GatewayConfig, Intents};
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let token = std::env::var("DISCORD_TOKEN")?;
-    let compression = match std::env::var("GATEWAY_COMPRESS").as_deref() {
+/// `GATEWAY_COMPRESS` を読む。なければ圧縮しない。
+fn compression_from_env() -> Result<Compression, Box<dyn std::error::Error>> {
+    Ok(match std::env::var("GATEWAY_COMPRESS").as_deref() {
+        Err(_) | Ok("") => Compression::None,
         Ok("zlib-stream") => Compression::ZlibStream,
         Ok("zstd-stream") => Compression::ZstdStream,
-        Ok(other) if !other.is_empty() => {
-            return Err(format!("unknown GATEWAY_COMPRESS: {other}").into());
-        }
-        _ => Compression::None,
-    };
-    let encoding = match std::env::var("GATEWAY_ENCODING").as_deref() {
-        Ok("etf") => Encoding::Etf,
+        Ok(other) => return Err(format!("unknown GATEWAY_COMPRESS: {other}").into()),
+    })
+}
+
+/// `GATEWAY_ENCODING` を読む。なければ JSON。
+fn encoding_from_env() -> Result<Encoding, Box<dyn std::error::Error>> {
+    Ok(match std::env::var("GATEWAY_ENCODING").as_deref() {
         Err(_) | Ok("" | "json") => Encoding::Json,
+        Ok("etf") => Encoding::Etf,
         Ok(other) => return Err(format!("unknown GATEWAY_ENCODING: {other}").into()),
-    };
+    })
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
+        .init();
+    let token = std::env::var("DISCORD_TOKEN").map_err(|_| "DISCORD_TOKEN is not set")?;
+    let compression = compression_from_env()?;
+    let encoding = encoding_from_env()?;
     println!("compression: {compression:?}, encoding: {encoding:?}");
 
     let intents = Intents::GUILDS | Intents::GUILD_VOICE_STATES | Intents::GUILD_MESSAGES;
