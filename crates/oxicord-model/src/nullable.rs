@@ -1,24 +1,24 @@
-//! 「項目がない」と「null」を区別する値。
+//! A value that distinguishes "field absent" from "null".
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// 「項目がない」「null」「値がある」の 3 通りを区別する。
+/// Distinguishes three cases: "field absent", "null", and "has a value".
 ///
-/// Discord は、変更リクエスト (PATCH) で「触らない (項目を送らない)」と
-/// 「消す (null を送る)」を区別する。受け取る側でも、「省かれた」と「null」を
-/// 区別する項目がある。そういう項目にだけ使い、ほかは `Option` を使う。
+/// In change requests (PATCH), Discord distinguishes "leave unchanged (do not send the field)"
+/// from "clear (send null)". Some received fields also distinguish "omitted" from "null".
+/// Use this only for such fields; use `Option` everywhere else.
 ///
-/// 構造体の項目には次の 2 つを付ける。
+/// Put the following on struct fields:
 ///
 /// ```text
 /// #[serde(default, skip_serializing_if = "Nullable::is_absent")]
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub enum Nullable<T> {
-    /// 項目がない (送るときは項目ごと省く)。
+    /// The field is absent (omitted entirely when sending).
     #[default]
     Absent,
-    /// null。
+    /// Null.
     Null,
     Value(T),
 }
@@ -29,7 +29,7 @@ impl<T> Nullable<T> {
         matches!(self, Self::Absent)
     }
 
-    /// 値があれば `Some`。ないときと null のときは `None`。
+    /// `Some` if there is a value. `None` when absent and when null.
     #[must_use]
     pub const fn as_option(&self) -> Option<&T> {
         match self {
@@ -48,7 +48,7 @@ impl<T> Nullable<T> {
 }
 
 impl<T> From<Option<T>> for Nullable<T> {
-    /// `None` は null になる (項目ごと省くなら [`Nullable::Absent`] を使う)。
+    /// `None` becomes null (use [`Nullable::Absent`] to omit the field entirely).
     fn from(value: Option<T>) -> Self {
         value.map_or(Self::Null, Self::Value)
     }
@@ -57,7 +57,7 @@ impl<T> From<Option<T>> for Nullable<T> {
 impl<T: Serialize> Serialize for Nullable<T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
-            // 項目ごと省くのは skip_serializing_if の役目。ここに来たら null にする
+            // Omitting the field entirely is skip_serializing_if's job. If we get here, write null
             Self::Absent | Self::Null => serializer.serialize_none(),
             Self::Value(v) => v.serialize(serializer),
         }

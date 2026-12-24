@@ -1,20 +1,20 @@
-//! セレクトメニューの初期値。
+//! Default values for select menus.
 
 use serde::{Deserialize, Serialize};
 
 use crate::GenericId;
 
-/// ユーザー・ロール・チャンネルのセレクトメニューで、最初から選んでおく値。
+/// A value preselected in a user, role, or channel select menu.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelectDefaultValue {
-    /// ユーザー・ロール・チャンネルの ID (`type` で決まる)。
+    /// The ID of a user, role, or channel (determined by `type`).
     pub id: GenericId,
     #[serde(rename = "type")]
     pub kind: SelectDefaultValueType,
 }
 
 str_enum! {
-    /// セレクトメニューの初期値の種類。
+    /// The kind of a select menu default value.
     pub enum SelectDefaultValueType {
         User = "user",
         Role = "role",

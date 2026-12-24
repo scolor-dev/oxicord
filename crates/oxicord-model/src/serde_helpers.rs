@@ -1,25 +1,25 @@
-//! `#[serde(...)]` の `default` / `skip_serializing_if` / `with` / `deserialize_with` に渡す補助。
+//! Helpers passed to `default` / `skip_serializing_if` / `with` / `deserialize_with` in `#[serde(...)]`.
 //!
-//! crate の中だけで使う。どこからも `crate::serde_helpers::x` の形で参照する。
+//! Used only inside this crate. Always referenced as `crate::serde_helpers::x`.
 
 use serde::de;
 use serde::{Deserialize, Deserializer};
 
-/// `#[serde(default = "crate::serde_helpers::default_true")]` 用。省かれたら `true` とみなす項目に使う。
+/// For `#[serde(default = "crate::serde_helpers::default_true")]`. Used for fields treated as `true` when omitted.
 pub(crate) const fn default_true() -> bool {
     true
 }
 
-/// `skip_serializing_if` 用。`false` なら項目ごと省く。
+/// For `skip_serializing_if`. Omits the field entirely when `false`.
 #[expect(
     clippy::trivially_copy_pass_by_ref,
-    reason = "serde の skip_serializing_if は &T を渡す"
+    reason = "serde's skip_serializing_if passes &T"
 )]
 pub(crate) const fn is_false(value: &bool) -> bool {
     !*value
 }
 
-/// 配列の中の null を読み飛ばす (仕様で要素に null を許す配列に使う)。
+/// Skips nulls inside an array (for arrays whose elements may be null in the spec).
 pub(crate) fn skip_nulls<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -29,7 +29,7 @@ where
     Ok(items.unwrap_or_default().into_iter().flatten().collect())
 }
 
-/// null を既定の値 (空など) として読む。仕様で null がありうる辞書・配列に使う。
+/// Reads null as the default value (such as empty). Used for maps and arrays that may be null in the spec.
 pub(crate) fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
@@ -38,7 +38,7 @@ where
     Option::<T>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
-/// Voice Gateway の `seq_ack` を読む。負の値 (-1 は「まだ受け取っていない」) は `None`。
+/// Reads the Voice Gateway's `seq_ack`. Negative values (-1 means "nothing received yet") become `None`.
 pub(crate) fn seq_ack<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>, D::Error> {
     match Option::<i64>::deserialize(deserializer)? {
         None => Ok(None),
@@ -49,31 +49,28 @@ pub(crate) fn seq_ack<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Opti
     }
 }
 
-/// 「null で入っていれば `true`」の項目。項目がないときは `default` で `false` になる。
+/// A field that is `true` "if present as null". When the field is absent, `default` makes it `false`.
 ///
-/// `#[serde(default, with = "crate::serde_helpers::null_flag")]` で使う。
+/// Used as `#[serde(default, with = "crate::serde_helpers::null_flag")]`.
 pub(crate) mod null_flag {
     use serde::{Deserialize, Deserializer, Serializer};
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-        // 値は null。項目があること自体が `true`
+        // The value is null. The presence of the field itself means `true`
         Option::<()>::deserialize(deserializer).map(|_| true)
     }
 
-    #[expect(
-        clippy::trivially_copy_pass_by_ref,
-        reason = "serde の with は &T を渡す"
-    )]
+    #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's with passes &T")]
     pub fn serialize<S: Serializer>(_: &bool, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_none()
     }
 }
 
-/// ID の一覧を、配列とカンマ区切りの文字列のどちらでも読む。
+/// Reads a list of IDs from either an array or a comma-separated string.
 ///
-/// 仕様では `include_roles` (メンバーの一括削除) や `role_ids` (招待) が、ID の配列のほかに
-/// カンマ区切りの文字列 (`multipart/form-data` で送るとき) も取る。書き出すときは配列にする。
-/// `#[serde(default, with = "crate::serde_helpers::id_list")]` で使う。
+/// In the spec, `include_roles` (guild prune) and `role_ids` (invites) accept, besides an array of IDs,
+/// a comma-separated string (when sent as `multipart/form-data`). Written out as an array.
+/// Used as `#[serde(default, with = "crate::serde_helpers::id_list")]`.
 pub(crate) mod id_list {
     use std::fmt;
     use std::marker::PhantomData;
@@ -83,7 +80,7 @@ pub(crate) mod id_list {
 
     use crate::id::Id;
 
-    #[expect(clippy::ref_option, reason = "serde の with は &T を渡す")]
+    #[expect(clippy::ref_option, reason = "serde's with passes &T")]
     pub fn serialize<S: Serializer, T>(
         value: &Option<Vec<Id<T>>>,
         serializer: S,

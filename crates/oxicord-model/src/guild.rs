@@ -1,4 +1,4 @@
-//! サーバー (guild)。
+//! Servers (guilds).
 
 use serde::{Deserialize, Serialize};
 
@@ -8,44 +8,44 @@ use crate::{
     VoiceState, WelcomeScreen,
 };
 
-/// サーバー。
+/// A server.
 ///
-/// `GET /guilds/{id}` (`with_counts=true` なら `approximate_*` も入る)、`PATCH /guilds/{id}`、
-/// Gateway の `GUILD_CREATE` / `GUILD_UPDATE` で届く。
-/// `GUILD_CREATE` だけにある項目 (`joined_at`, `members`, `channels` など) もこの型で読む
-/// (ほかでは `None` や空)。
+/// Delivered by `GET /guilds/{id}` (also with `approximate_*` when `with_counts=true`), `PATCH /guilds/{id}`,
+/// and the Gateway's `GUILD_CREATE` / `GUILD_UPDATE`.
+/// Fields only in `GUILD_CREATE` (`joined_at`, `members`, `channels`, and so on) are also read with this type
+/// (`None` or empty elsewhere).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Guild {
     pub id: GuildId,
-    /// 名前 (2-100 文字)。
+    /// The name (2-100 characters).
     pub name: String,
-    /// アイコンの画像のハッシュ。
+    /// The hash of the icon image.
     pub icon: Option<String>,
-    /// アイコンの画像のハッシュ (テンプレートのとき)。
+    /// The hash of the icon image (for templates).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_hash: Option<String>,
-    /// 招待の背景の画像のハッシュ。
+    /// The hash of the invite splash image.
     pub splash: Option<String>,
-    /// サーバー発見の背景の画像のハッシュ (`DISCOVERABLE` のときだけ)。
+    /// The hash of the discovery splash image (only with `DISCOVERABLE`).
     pub discovery_splash: Option<String>,
-    /// 自分が所有者か (`GET /users/@me/guilds` のときだけ)。
+    /// Whether the bot is the owner (only in `GET /users/@me/guilds`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner: Option<bool>,
     pub owner_id: UserId,
-    /// 自分の権限 (`GET /users/@me/guilds` のときだけ)。
+    /// The bot's permissions (only in `GET /users/@me/guilds`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permissions: Option<Permissions>,
-    /// ボイスのリージョン (非推奨。チャンネルの `rtc_region` を使う)。
+    /// The voice region (deprecated; use the channel's `rtc_region`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub region: Option<String>,
-    /// AFK チャンネル。
+    /// The AFK channel.
     pub afk_channel_id: Option<ChannelId>,
-    /// AFK とみなすまでの時間。
+    /// The time before a member is considered AFK.
     pub afk_timeout: AfkTimeout,
-    /// ウィジェットが有効か。
+    /// Whether the widget is enabled.
     #[serde(default)]
     pub widget_enabled: bool,
-    /// ウィジェットの招待先。
+    /// The channel the widget invites to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub widget_channel_id: Option<ChannelId>,
     pub verification_level: VerificationLevel,
@@ -54,111 +54,111 @@ pub struct Guild {
     pub roles: Vec<Role>,
     pub emojis: Vec<Emoji>,
     pub features: Vec<GuildFeature>,
-    /// モデレーションに二段階認証が要るか。
+    /// Whether moderation requires two-factor authentication.
     pub mfa_level: MfaLevel,
-    /// bot が作ったサーバーなら、そのアプリケーション。
+    /// The application, if the server was created by a bot.
     pub application_id: Option<ApplicationId>,
-    /// 参加メッセージやブーストの通知を出すチャンネル。
+    /// The channel for welcome messages and boost notifications.
     pub system_channel_id: Option<ChannelId>,
     pub system_channel_flags: SystemChannelFlags,
-    /// コミュニティサーバーのルールのチャンネル。
+    /// The rules channel of a community server.
     pub rules_channel_id: Option<ChannelId>,
-    /// オンラインの人数の上限 (巨大なサーバー以外は null)。
+    /// The maximum number of presences (null except for very large servers).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_presences: Option<u32>,
-    /// メンバーの人数の上限。
+    /// The maximum number of members.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_members: Option<u32>,
-    /// バニティ URL のコード。
+    /// The vanity URL code.
     pub vanity_url_code: Option<String>,
     pub description: Option<String>,
-    /// バナーの画像のハッシュ。
+    /// The hash of the banner image.
     pub banner: Option<String>,
-    /// ブーストのレベル。
+    /// The boost level.
     pub premium_tier: PremiumTier,
-    /// ブーストの数。
+    /// The number of boosts.
     #[serde(default)]
     pub premium_subscription_count: u32,
-    /// コミュニティサーバーの言語 (既定は en-US)。
+    /// The language of a community server (defaults to en-US).
     pub preferred_locale: Locale,
-    /// コミュニティサーバーで、Discord からのお知らせを受け取るチャンネル。
+    /// In a community server, the channel that receives notices from Discord.
     pub public_updates_channel_id: Option<ChannelId>,
-    /// ビデオチャンネルの人数の上限。
+    /// The maximum number of users in a video channel.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_video_channel_users: Option<u32>,
-    /// ステージのビデオの人数の上限。
+    /// The maximum number of users in a stage video.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_stage_video_channel_users: Option<u32>,
-    /// メンバーの人数のおおよそ (`with_counts=true` のときだけ)。
+    /// The approximate number of members (only with `with_counts=true`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approximate_member_count: Option<u32>,
-    /// オンラインの人数のおおよそ (`with_counts=true` のときだけ)。
+    /// The approximate number of online members (only with `with_counts=true`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approximate_presence_count: Option<u32>,
-    /// 年齢制限のレベル。
+    /// The age restriction (NSFW) level.
     pub nsfw_level: NsfwLevel,
-    /// 年齢制限があるか。
+    /// Whether it is age-restricted.
     #[serde(default)]
     pub nsfw: bool,
     #[serde(default)]
     pub stickers: Vec<Sticker>,
-    /// ブーストの進み具合のバーを出すか。
+    /// Whether the boost progress bar is shown.
     #[serde(default)]
     pub premium_progress_bar_enabled: bool,
-    /// ブーストの進み具合のバーの設定を人が最後に変えた時刻。
+    /// When a person last changed the boost progress bar setting.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub premium_progress_bar_enabled_user_updated_at: Option<Timestamp>,
-    /// コミュニティサーバーで、安全の警告を受け取るチャンネル。
+    /// In a community server, the channel that receives safety alerts.
     pub safety_alerts_channel_id: Option<ChannelId>,
-    /// 招待や DM を止めている状態。
+    /// The state of paused invites and DMs.
     pub incidents_data: Option<IncidentsData>,
-    /// サーバーのホームのヘッダの画像のハッシュ。
+    /// The hash of the server home header image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_header: Option<String>,
-    /// ようこそ画面 (コミュニティサーバーのとき。公式ドキュメントでは招待のサーバーに入る)。
+    /// The welcome screen (for community servers; in the official docs, part of an invite's server).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub welcome_screen: Option<WelcomeScreen>,
-    /// 自分が参加した時刻 (`GUILD_CREATE` だけ)。
+    /// When the bot joined (only in `GUILD_CREATE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub joined_at: Option<Timestamp>,
-    /// 大きいサーバーか (`GUILD_CREATE` だけ)。
+    /// Whether it is a large server (only in `GUILD_CREATE`).
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub large: bool,
-    /// 障害で使えないか (`GUILD_CREATE` だけ)。
+    /// Whether it is unavailable due to an outage (only in `GUILD_CREATE`).
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub unavailable: bool,
-    /// メンバーの人数 (`GUILD_CREATE` だけ)。
+    /// The number of members (only in `GUILD_CREATE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member_count: Option<u32>,
-    /// ボイスチャンネルにいる人の状態 (`GUILD_CREATE` だけ。`guild_id` はない)。
+    /// Voice states of the users in voice channels (only in `GUILD_CREATE`; without `guild_id`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub voice_states: Vec<VoiceState>,
-    /// メンバー (`GUILD_CREATE` だけ)。`GUILD_PRESENCES` Intent がないか 7.5 万人を超える
-    /// サーバーでは、自分とボイスチャンネルにいる人だけ。
+    /// Members (only in `GUILD_CREATE`). For servers without the `GUILD_PRESENCES` intent or with
+    /// more than 75,000 members, only the bot itself and the users in voice channels.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub members: Vec<Member>,
-    /// チャンネル (`GUILD_CREATE` だけ)。
+    /// Channels (only in `GUILD_CREATE`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub channels: Vec<Channel>,
-    /// 見られる進行中のスレッド (`GUILD_CREATE` だけ)。
+    /// Active threads the bot can view (only in `GUILD_CREATE`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub threads: Vec<Channel>,
-    /// メンバーのプレゼンス (`GUILD_CREATE` だけ。`guild_id` はない)。大きいサーバーでは
-    /// オフラインでない人だけ。
+    /// Member presences (only in `GUILD_CREATE`; without `guild_id`). For large servers,
+    /// only those who are not offline.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presences: Vec<Presence>,
-    /// ステージ (`GUILD_CREATE` だけ)。
+    /// Stage instances (only in `GUILD_CREATE`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stage_instances: Vec<StageInstance>,
-    /// イベント (`GUILD_CREATE` だけ)。
+    /// Scheduled events (only in `GUILD_CREATE`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub guild_scheduled_events: Vec<ScheduledEvent>,
-    /// サウンドボードの音 (`GUILD_CREATE` だけ)。
+    /// Soundboard sounds (only in `GUILD_CREATE`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub soundboard_sounds: Vec<SoundboardSound>,
 }
 
-/// サーバーのプレビュー (`GET /guilds/{id}/preview`)。参加していなくても見られる情報。
+/// A server preview (`GET /guilds/{id}/preview`). Information visible even without joining.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GuildPreview {
     pub id: GuildId,
@@ -176,43 +176,43 @@ pub struct GuildPreview {
     pub home_header: Option<String>,
 }
 
-/// 自分が参加しているサーバー (`GET /users/@me/guilds` の要素)。
+/// A server the bot has joined (an element of `GET /users/@me/guilds`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CurrentUserGuild {
     pub id: GuildId,
     pub name: String,
     pub icon: Option<String>,
     pub banner: Option<String>,
-    /// 自分が所有者か。
+    /// Whether the bot is the owner.
     pub owner: bool,
-    /// 自分の権限。
+    /// The bot's permissions.
     pub permissions: Permissions,
     pub features: Vec<GuildFeature>,
-    /// `with_counts=true` のときだけ。
+    /// Only with `with_counts=true`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approximate_member_count: Option<u32>,
-    /// `with_counts=true` のときだけ。
+    /// Only with `with_counts=true`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approximate_presence_count: Option<u32>,
 }
 
-/// 招待や DM を止めている状態。
+/// The state of paused invites and DMs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IncidentsData {
-    /// 招待が再び使えるようになる時刻。
+    /// When invites become usable again.
     pub invites_disabled_until: Option<Timestamp>,
-    /// DM が再び使えるようになる時刻。
+    /// When DMs become usable again.
     pub dms_disabled_until: Option<Timestamp>,
-    /// DM のスパムを見つけた時刻 (公式ドキュメントにだけある項目)。
+    /// When DM spam was detected (a field only in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dm_spam_detected_at: Option<Timestamp>,
-    /// 荒らしの集団参加を見つけた時刻 (公式ドキュメントにだけある項目)。
+    /// When a raid was detected (a field only in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raid_detected_at: Option<Timestamp>,
 }
 
 int_enum! {
-    /// AFK とみなすまでの時間 (秒)。
+    /// The time before a member is considered AFK (in seconds).
     pub enum AfkTimeout: u16 {
         OneMinute = 60,
         FiveMinutes = 300,
@@ -223,45 +223,45 @@ int_enum! {
 }
 
 int_enum! {
-    /// 参加者に求める認証のレベル。
+    /// The verification level required of members.
     pub enum VerificationLevel: u8 {
-        /// 制限なし。
+        /// Unrestricted.
         None = 0,
-        /// メールアドレスの確認が済んでいる。
+        /// Must have a verified email address.
         Low = 1,
-        /// 登録から 5 分以上たっている。
+        /// Must have been registered for more than 5 minutes.
         Medium = 2,
-        /// 参加から 10 分以上たっている。
+        /// Must have been a member for more than 10 minutes.
         High = 3,
-        /// 電話番号の確認が済んでいる。
+        /// Must have a verified phone number.
         VeryHigh = 4,
     }
 }
 
 int_enum! {
-    /// メンバーの通知の既定。
+    /// The default notification setting for members.
     pub enum DefaultMessageNotificationLevel: u8 {
-        /// すべてのメッセージ。
+        /// All messages.
         AllMessages = 0,
-        /// メンションだけ。
+        /// Only mentions.
         OnlyMentions = 1,
     }
 }
 
 int_enum! {
-    /// 不適切なメディアの検査の対象。
+    /// Whose media is scanned for explicit content.
     pub enum ExplicitContentFilterLevel: u8 {
-        /// 検査しない。
+        /// No scanning.
         Disabled = 0,
-        /// ロールのないメンバーのものだけ。
+        /// Only members without roles.
         MembersWithoutRoles = 1,
-        /// すべてのメンバー。
+        /// All members.
         AllMembers = 2,
     }
 }
 
 int_enum! {
-    /// モデレーションに二段階認証を求めるか。
+    /// Whether moderation requires two-factor authentication.
     pub enum MfaLevel: u8 {
         None = 0,
         Elevated = 1,
@@ -269,7 +269,7 @@ int_enum! {
 }
 
 int_enum! {
-    /// サーバーの年齢制限のレベル。
+    /// The age restriction (NSFW) level of a server.
     pub enum NsfwLevel: u8 {
         Default = 0,
         Explicit = 1,
@@ -279,7 +279,7 @@ int_enum! {
 }
 
 int_enum! {
-    /// サーバーブーストのレベル。
+    /// The server boost level.
     pub enum PremiumTier: u8 {
         None = 0,
         Tier1 = 1,
@@ -289,115 +289,115 @@ int_enum! {
 }
 
 flags! {
-    /// システムチャンネルに出す通知を止めるフラグ。
+    /// Flags that suppress notifications in the system channel.
     ///
-    /// ビットは公式ドキュメント (developers/resources/guild.mdx の System Channel Flags) から。
+    /// Bits from the official docs (System Channel Flags in developers/resources/guild.mdx).
     pub struct SystemChannelFlags: u64 {
-        /// 参加の通知を出さない。
+        /// Suppresses join notifications.
         const SUPPRESS_JOIN_NOTIFICATIONS = 1 << 0;
-        /// ブーストの通知を出さない。
+        /// Suppresses boost notifications.
         const SUPPRESS_PREMIUM_SUBSCRIPTIONS = 1 << 1;
-        /// サーバーの設定のヒントを出さない。
+        /// Suppresses server setup tips.
         const SUPPRESS_GUILD_REMINDER_NOTIFICATIONS = 1 << 2;
-        /// 参加の通知に、スタンプで返信するボタンを出さない。
+        /// Hides the sticker reply buttons on join notifications.
         const SUPPRESS_JOIN_NOTIFICATION_REPLIES = 1 << 3;
-        /// ロールのサブスクリプションの購入・更新の通知を出さない。
+        /// Suppresses role subscription purchase and renewal notifications.
         const SUPPRESS_ROLE_SUBSCRIPTION_PURCHASE_NOTIFICATIONS = 1 << 4;
-        /// ロールのサブスクリプションの通知に、スタンプで返信するボタンを出さない。
+        /// Hides the sticker reply buttons on role subscription notifications.
         const SUPPRESS_ROLE_SUBSCRIPTION_PURCHASE_NOTIFICATION_REPLIES = 1 << 5;
     }
 }
 
 str_enum! {
-    /// サーバーの機能。
+    /// A server feature.
     ///
-    /// 値は公式の仕様 (`GuildFeatures`) と公式ドキュメント (developers/resources/guild.mdx の
-    /// Guild Features) を合わせたもの。
+    /// Values combine the `OpenAPI` spec (`GuildFeatures`) and the official docs (Guild Features in
+    /// developers/resources/guild.mdx).
     pub enum GuildFeature {
-        /// 動くバナーを設定できる。
+        /// Can set an animated banner.
         AnimatedBanner = "ANIMATED_BANNER",
-        /// 動くアイコンを設定できる。
+        /// Can set an animated icon.
         AnimatedIcon = "ANIMATED_ICON",
-        /// 古いコマンドの権限の設定を使っている。
+        /// Uses the old command permission settings.
         ApplicationCommandPermissionsV2 = "APPLICATION_COMMAND_PERMISSIONS_V2",
-        /// 自動モデレーションのルールがある。
+        /// Has auto moderation rules.
         AutoModeration = "AUTO_MODERATION",
-        /// バナーを設定できる。
+        /// Can set a banner.
         Banner = "BANNER",
-        /// コミュニティサーバー。
+        /// A community server.
         Community = "COMMUNITY",
-        /// 収益化を有効にしている。
+        /// Has monetization enabled.
         CreatorMonetizableProvisional = "CREATOR_MONETIZABLE_PROVISIONAL",
-        /// ロールのサブスクリプションの紹介ページを有効にしている。
+        /// Has the role subscription promo page enabled.
         CreatorStorePage = "CREATOR_STORE_PAGE",
-        /// App Directory のサポートサーバー。
+        /// The support server of an App Directory listing.
         DeveloperSupportServer = "DEVELOPER_SUPPORT_SERVER",
-        /// サーバー発見に載る。
+        /// Listed in server discovery.
         Discoverable = "DISCOVERABLE",
-        /// ロールにグラデーションの色を付けられる。
+        /// Can give roles gradient colors.
         EnhancedRoleColors = "ENHANCED_ROLE_COLORS",
-        /// サーバー発見で特集できる。
+        /// Can be featured in server discovery.
         Featurable = "FEATURABLE",
-        /// ゲストの招待を使える。
+        /// Can use guest invites.
         GuestsEnabled = "GUESTS_ENABLED",
-        /// サーバータグを設定できる。
+        /// Can set a server tag.
         GuildTags = "GUILD_TAGS",
-        /// 招待を止めている。
+        /// Has invites paused.
         InvitesDisabled = "INVITES_DISABLED",
-        /// 招待の背景を設定できる。
+        /// Can set an invite splash.
         InviteSplash = "INVITE_SPLASH",
-        /// メンバーシップスクリーニングを有効にしている。
+        /// Has membership screening enabled.
         MemberVerificationGateEnabled = "MEMBER_VERIFICATION_GATE_ENABLED",
-        /// サウンドボードの枠が増えている。
+        /// Has more soundboard slots.
         MoreSoundboard = "MORE_SOUNDBOARD",
-        /// スタンプの枠が増えている。
+        /// Has more sticker slots.
         MoreStickers = "MORE_STICKERS",
-        /// アナウンスチャンネルを作れる。
+        /// Can create announcement channels.
         News = "NEWS",
-        /// ゲームの公式サーバー。
+        /// The official server of a game.
         OfficialGameGuild = "OFFICIAL_GAME_GUILD",
-        /// パートナーサーバー。
+        /// A partnered server.
         Partnered = "PARTNERED",
-        /// 参加前にプレビューできる。
+        /// Can be previewed before joining.
         PreviewEnabled = "PREVIEW_ENABLED",
-        /// メンバーの一括削除を管理者に限っている。
+        /// Restricts guild prune to administrators.
         PruneRequiresAdmin = "PRUNE_REQUIRES_ADMIN",
-        /// 集団参加の警告を止めている。
+        /// Has raid alerts disabled.
         RaidAlertsDisabled = "RAID_ALERTS_DISABLED",
-        /// ロールにアイコンを付けられる。
+        /// Can give roles icons.
         RoleIcons = "ROLE_ICONS",
-        /// 購入できるロールのサブスクリプションがある。
+        /// Has purchasable role subscriptions.
         RoleSubscriptionsAvailableForPurchase = "ROLE_SUBSCRIPTIONS_AVAILABLE_FOR_PURCHASE",
-        /// ロールのサブスクリプションを有効にしている。
+        /// Has role subscriptions enabled.
         RoleSubscriptionsEnabled = "ROLE_SUBSCRIPTIONS_ENABLED",
-        /// サウンドボードの音を作った。
+        /// Has created soundboard sounds.
         Soundboard = "SOUNDBOARD",
-        /// チケット制のイベントを有効にしている。
+        /// Has ticketed events enabled.
         TicketedEventsEnabled = "TICKETED_EVENTS_ENABLED",
-        /// バニティ URL を設定できる。
+        /// Can set a vanity URL.
         VanityUrl = "VANITY_URL",
-        /// 認証済みのサーバー。
+        /// A verified server.
         Verified = "VERIFIED",
-        /// ボイスで 384kbps を使える。
+        /// Can use 384kbps in voice.
         VipRegions = "VIP_REGIONS",
-        /// ようこそ画面を有効にしている。
+        /// Has the welcome screen enabled.
         WelcomeScreenEnabled = "WELCOME_SCREEN_ENABLED",
     }
 }
 
-/// サーバーの設定を変える (`PATCH /guilds/{id}`)。
+/// Edits server settings (`PATCH /guilds/{id}`).
 ///
-/// 入れなかった項目はそのまま。[`Nullable`] の項目は null を送ると消える (既定に戻る)。
+/// Fields not set stay unchanged. Sending null for a [`Nullable`] field clears it (resets it to the default).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditGuild {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub description: Nullable<String>,
-    /// 非推奨。
+    /// Deprecated.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub region: Nullable<String>,
-    /// アイコン (data URI)。
+    /// The icon (a data URI).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub icon: Nullable<String>,
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
@@ -414,22 +414,22 @@ pub struct EditGuild {
     pub afk_channel_id: Nullable<ChannelId>,
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub system_channel_id: Nullable<ChannelId>,
-    /// 招待の背景 (data URI)。
+    /// The invite splash (a data URI).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub splash: Nullable<String>,
-    /// バナー (data URI)。
+    /// The banner (a data URI).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub banner: Nullable<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub system_channel_flags: Option<SystemChannelFlags>,
-    /// 機能の一覧 (変えられるのは `COMMUNITY`, `DISCOVERABLE`, `INVITES_DISABLED`,
-    /// `RAID_ALERTS_DISABLED` だけ)。
+    /// The list of features (only `COMMUNITY`, `DISCOVERABLE`, `INVITES_DISABLED`, and
+    /// `RAID_ALERTS_DISABLED` can be changed).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub features: Option<Vec<GuildFeature>>,
-    /// サーバー発見の背景 (data URI)。
+    /// The discovery splash (a data URI).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub discovery_splash: Nullable<String>,
-    /// ホームのヘッダ (data URI)。
+    /// The home header (a data URI).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub home_header: Nullable<String>,
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
@@ -448,7 +448,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントの Guild の例 (`GET /guilds/{id}?with_counts=true` の応答から一部)
+        // The Guild example from the official docs (part of a `GET /guilds/{id}?with_counts=true` response)
         let guild: Guild = serde_json::from_str(
             r#"{
               "id": "2909267986263572999",
@@ -517,7 +517,7 @@ mod tests {
         assert_eq!(guild.afk_timeout, AfkTimeout::FiveMinutes);
         assert_eq!(guild.preferred_locale, Locale::EnglishUs);
         assert!(guild.features.contains(&GuildFeature::VanityUrl));
-        // 知らない機能も捨てずに持つ
+        // Unknown features are kept, not discarded
         assert!(
             guild
                 .features

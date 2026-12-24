@@ -1,37 +1,37 @@
-//! 絵文字。
+//! Emojis.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{EmojiId, Nullable, RoleId, User};
 
-/// サーバーやアプリケーションのカスタム絵文字。
+/// A custom emoji of a server or an application.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Emoji {
     pub id: EmojiId,
     pub name: String,
-    /// この絵文字を使えるロール。空ならだれでも使える。
+    /// Roles allowed to use this emoji. Empty means anyone can use it.
     #[serde(default)]
     pub roles: Vec<RoleId>,
-    /// 絵文字を作ったユーザー (権限があるときだけ)。
+    /// The user who created the emoji (only with the required permissions).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
-    /// `:name:` のようにコロンで囲む必要があるか。
+    /// Whether it must be wrapped in colons, like `:name:`.
     #[serde(default)]
     pub require_colons: bool,
-    /// 連携が管理しているか。
+    /// Whether it is managed by an integration.
     #[serde(default)]
     pub managed: bool,
     #[serde(default)]
     pub animated: bool,
-    /// 使えるか (ブーストが減って使えなくなると `false`)。省かれたら `true`。
+    /// Whether it is usable (`false` when it becomes unusable because boosts were lost). `true` if omitted.
     #[serde(default = "crate::serde_helpers::default_true")]
     pub available: bool,
 }
 
-/// 絵文字を指すだけの最小の形 (リアクション、ボタン、オンボーディングなど)。
+/// The minimal form that only points to an emoji (reactions, buttons, onboarding, and so on).
 ///
-/// Unicode の絵文字は `id` が `None` で `name` に文字が入る。
-/// カスタム絵文字の名前が分からないときは `name` が `None` になる。
+/// For a Unicode emoji, `id` is `None` and `name` holds the character.
+/// When the name of a custom emoji is unknown, `name` is `None`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PartialEmoji {
     pub id: Option<EmojiId>,
@@ -40,30 +40,30 @@ pub struct PartialEmoji {
     pub animated: bool,
 }
 
-/// アプリケーションの絵文字の一覧 (`GET /applications/{id}/emojis`)。
+/// A list of an application's emojis (`GET /applications/{id}/emojis`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApplicationEmojis {
     pub items: Vec<Emoji>,
 }
 
-/// サーバーの絵文字を作る (`POST /guilds/{id}/emojis`)。
+/// Creates a server emoji (`POST /guilds/{id}/emojis`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CreateEmoji {
-    /// 名前 (2-32 文字)。
+    /// The name (2-32 characters).
     pub name: String,
-    /// 画像 (data URI。256 KiB まで)。
+    /// The image (a data URI, up to 256 KiB).
     pub image: String,
-    /// この絵文字を使えるロール。省くとだれでも使える。
+    /// Roles allowed to use this emoji. If omitted, anyone can use it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roles: Option<Vec<RoleId>>,
 }
 
-/// サーバーの絵文字を変える (`PATCH /guilds/{id}/emojis/{emoji_id}`)。送った項目だけが変わる。
+/// Edits a server emoji (`PATCH /guilds/{id}/emojis/{emoji_id}`). Only the fields sent are changed.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditEmoji {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// この絵文字を使えるロール。null でだれでも使えるようにする。
+    /// Roles allowed to use this emoji. Null lets anyone use it.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub roles: Nullable<Vec<RoleId>>,
 }
@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントの Emoji の例
+        // The Emoji example from the official docs
         let emoji: Emoji = serde_json::from_str(
             r#"{
               "id": "41771983429993937",

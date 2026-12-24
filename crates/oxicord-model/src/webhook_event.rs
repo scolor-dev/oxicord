@@ -1,14 +1,14 @@
-//! Webhook Events (Discord から HTTP で届くイベント) の型。
+//! Types for Webhook Events (events Discord delivers over HTTP).
 //!
-//! 項目と値は公式ドキュメント (developers/events/webhook-events.mdx) から。
-//! 公式の仕様 (`OpenAPI`) には、イベントの名前 ([`WebhookEventType`]) しかない。
+//! Fields and values come from the official docs (developers/events/webhook-events.mdx).
+//! The `OpenAPI` spec has only the event names ([`WebhookEventType`]).
 //!
-//! 届く JSON は 2 重の封筒になっている。外側が [`WebhookEventPayload`] (`version`,
-//! `application_id`, `type`)、その中の `event` が [`WebhookEventBody`] (`type`, `timestamp`,
-//! `data`)。`data` の形はイベントの種類で変わるので、いったん JSON の値として持ち、
-//! [`WebhookEventBody::decode`] で [`WebhookEvent`] にする。
+//! The JSON that arrives is a double envelope. The outer one is [`WebhookEventPayload`] (`version`,
+//! `application_id`, `type`), and the `event` inside it is [`WebhookEventBody`] (`type`, `timestamp`,
+//! `data`). The shape of `data` depends on the event type, so it is first kept as a JSON value and
+//! turned into a [`WebhookEvent`] with [`WebhookEventBody::decode`].
 //!
-//! 署名の確かめと HTTP の受け口は oxicord-webhook-server が持つ。
+//! Signature verification and the HTTP endpoint belong to oxicord-webhook-server.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -21,49 +21,49 @@ use crate::{
     MessageType, OAuth2Scope, Timestamp, User, WebhookEventType,
 };
 
-/// Webhook Events の外側の封筒 (Discord が送ってくる本文そのもの)。
+/// The outer envelope of Webhook Events (the body Discord sends, as is).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WebhookEventPayload {
-    /// 形の版。いまは常に 1。
+    /// The version of the format. Currently always 1.
     pub version: u8,
-    /// どのアプリへのイベントか。
+    /// The application the event is for.
     pub application_id: ApplicationId,
     #[serde(rename = "type")]
     pub kind: WebhookPayloadType,
-    /// イベントの中身 (`PING` にはない)。
+    /// The event contents (absent for `PING`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event: Option<WebhookEventBody>,
 }
 
 int_enum! {
-    /// Webhook Events の封筒の種類。
+    /// The type of a Webhook Events envelope.
     pub enum WebhookPayloadType: u8 {
-        /// Discord が受け口を確かめる (204 を返せばよい)。
+        /// Discord checks the endpoint (returning 204 is enough).
         Ping = 0,
-        /// イベント。
+        /// An event.
         Event = 1,
     }
 }
 
-/// Webhook Events のイベントの中身。
+/// The contents of a Webhook Events event.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WebhookEventBody {
-    /// イベントの種類。
+    /// The event type.
     #[serde(rename = "type")]
     pub kind: WebhookEventType,
-    /// イベントが起きた時刻 (ISO 8601)。
+    /// When the event happened (ISO 8601).
     ///
-    /// 例では `2024-10-18T14:42:53.064834` のように時差が付いていない (UTC とみなす)。
-    /// [`Timestamp`] は時差の付いた形しか読まないので、文字列のまま持つ。
-    /// 時刻として使うときは [`WebhookEventBody::timestamp`] を使う。
+    /// In the examples it has no offset, like `2024-10-18T14:42:53.064834` (treated as UTC).
+    /// [`Timestamp`] only reads the form with an offset, so this is kept as a string.
+    /// Use [`WebhookEventBody::timestamp`] to use it as a time.
     pub timestamp: String,
-    /// イベントごとの中身。形は種類で変わる ([`WebhookEventBody::decode`] で読む)。
+    /// The per-event contents. The shape depends on the type (read with [`WebhookEventBody::decode`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<Value>,
 }
 
 impl WebhookEventBody {
-    /// `timestamp` を時刻にする。時差がなければ UTC とみなす。読めなければ `None`。
+    /// Parses `timestamp` as a time. Treated as UTC if there is no offset. `None` if it cannot be parsed.
     #[must_use]
     pub fn timestamp(&self) -> Option<Timestamp> {
         if let Ok(at) = OffsetDateTime::parse(&self.timestamp, &Rfc3339) {
@@ -74,29 +74,29 @@ impl WebhookEventBody {
             .map(|at| Timestamp::new(at.assume_utc()))
     }
 
-    /// `data` を、種類ごとの型にする。
+    /// Converts `data` into the type for its event type.
     ///
-    /// 知らない種類なら [`WebhookEvent::Unknown`]。知っている種類で中身が型に合わなければエラー。
+    /// [`WebhookEvent::Unknown`] for an unknown type. An error if the type is known but the contents do not match it.
     pub fn decode(&self) -> serde_json::Result<WebhookEvent> {
         WebhookEvent::from_value(self.kind.as_str(), self.data.clone().unwrap_or(Value::Null))
     }
 }
 
-/// 種類ごとの中身の型から [`WebhookEvent`] を作る。
+/// Builds [`WebhookEvent`] from the per-type content types.
 ///
-/// 変種の名前は [`WebhookEventType`] の変種と同じにする (名前から変種を選ぶため)。
+/// Variant names match the variants of [`WebhookEventType`] (variants are chosen by name).
 macro_rules! webhook_events {
     ($( $(#[$meta:meta])* $variant:ident($ty:ty), )*) => {
-        /// 型の付いた Webhook Events のイベント。
+        /// A typed Webhook Events event.
         ///
-        /// [`WebhookEvent::from_value`] (か [`WebhookEventBody::decode`]) で、種類と中身から作る。
-        /// 知らない種類と、中身の形が書かれていない種類 (`QUEST_USER_ENROLLMENT`) は
-        /// [`WebhookEvent::Unknown`] になる。
+        /// Built from the type and contents with [`WebhookEvent::from_value`] (or [`WebhookEventBody::decode`]).
+        /// Unknown types and types whose content shape is not documented (`QUEST_USER_ENROLLMENT`)
+        /// become [`WebhookEvent::Unknown`].
         #[derive(Debug, Clone, PartialEq)]
         #[non_exhaustive]
         pub enum WebhookEvent {
             $( $(#[$meta])* $variant($ty), )*
-            /// まだ型を付けていないイベント。種類と中身をそのまま持つ。
+            /// An event not typed yet. Holds the type and contents as is.
             Unknown {
                 name: String,
                 data: Value,
@@ -104,7 +104,7 @@ macro_rules! webhook_events {
         }
 
         impl WebhookEvent {
-            /// 種類 (`APPLICATION_AUTHORIZED` など) と、中身の JSON の値から作る。
+            /// Builds it from the type (`APPLICATION_AUTHORIZED` and so on) and the JSON value of the contents.
             pub fn from_value(name: &str, data: Value) -> serde_json::Result<Self> {
                 Ok(match WebhookEventType::from(name) {
                     $( WebhookEventType::$variant => Self::$variant(serde_json::from_value(data)?), )*
@@ -115,7 +115,7 @@ macro_rules! webhook_events {
                 })
             }
 
-            /// 種類。
+            /// The type.
             #[must_use]
             pub fn name(&self) -> WebhookEventType {
                 match self {
@@ -134,23 +134,23 @@ macro_rules! webhook_events {
 }
 
 webhook_events! {
-    /// `APPLICATION_AUTHORIZED`。アプリがサーバーかユーザーに入れられた。
+    /// `APPLICATION_AUTHORIZED`. The application was added to a server or a user.
     ApplicationAuthorized(Box<ApplicationAuthorized>),
-    /// `APPLICATION_DEAUTHORIZED`。アプリの認可が取り消された。
+    /// `APPLICATION_DEAUTHORIZED`. The application's authorization was revoked.
     ApplicationDeauthorized(Box<ApplicationDeauthorized>),
-    /// `ENTITLEMENT_CREATE`。SKU が買われた (か、与えられた)。
+    /// `ENTITLEMENT_CREATE`. A SKU was purchased (or granted).
     EntitlementCreate(Box<Entitlement>),
     /// `ENTITLEMENT_UPDATE`。
     EntitlementUpdate(Box<Entitlement>),
     /// `ENTITLEMENT_DELETE`。
     EntitlementDelete(Box<Entitlement>),
-    /// `LOBBY_MESSAGE_CREATE`。ロビーでメッセージが送られた。
+    /// `LOBBY_MESSAGE_CREATE`. A message was sent in a lobby.
     LobbyMessageCreate(Box<LobbyMessage>),
-    /// `LOBBY_MESSAGE_UPDATE` (`timestamp` と `edited_timestamp` が入る)。
+    /// `LOBBY_MESSAGE_UPDATE` (includes `timestamp` and `edited_timestamp`).
     LobbyMessageUpdate(Box<LobbyMessage>),
     /// `LOBBY_MESSAGE_DELETE`。
     LobbyMessageDelete(LobbyMessageDelete),
-    /// `GAME_DIRECT_MESSAGE_CREATE`。Social SDK の使用中に DM が送られた。
+    /// `GAME_DIRECT_MESSAGE_CREATE`. A DM was sent while using the Social SDK.
     GameDirectMessageCreate(Box<GameDirectMessage>),
     /// `GAME_DIRECT_MESSAGE_UPDATE`。
     GameDirectMessageUpdate(Box<GameDirectMessage>),
@@ -158,45 +158,45 @@ webhook_events! {
     GameDirectMessageDelete(Box<GameDirectMessage>),
 }
 
-/// `APPLICATION_AUTHORIZED` の中身。
+/// The contents of `APPLICATION_AUTHORIZED`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ApplicationAuthorized {
-    /// どこに入れられたか (サーバーかユーザー)。
+    /// Where it was added (a server or a user).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integration_type: Option<ApplicationIntegrationType>,
-    /// 認可した人。
+    /// The user who authorized it.
     pub user: User,
-    /// 認可したスコープ。
+    /// The authorized scopes.
     pub scopes: Vec<OAuth2Scope>,
-    /// 入れられたサーバー (サーバーに入れられたときだけ)。
+    /// The server it was added to (only when added to a server).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild: Option<Guild>,
 }
 
-/// `APPLICATION_DEAUTHORIZED` の中身。
+/// The contents of `APPLICATION_DEAUTHORIZED`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApplicationDeauthorized {
-    /// 認可を取り消した人。
+    /// The user who revoked the authorization.
     pub user: User,
 }
 
-/// `LOBBY_MESSAGE_DELETE` の中身。
+/// The contents of `LOBBY_MESSAGE_DELETE`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LobbyMessageDelete {
-    /// 消されたメッセージ。
+    /// The deleted message.
     pub id: MessageId,
-    /// メッセージのあったロビー。
+    /// The lobby the message was in.
     pub lobby_id: LobbyId,
 }
 
-/// `GAME_DIRECT_MESSAGE_*` の中身 (Social SDK の使用中の DM)。
+/// The contents of `GAME_DIRECT_MESSAGE_*` (a DM while using the Social SDK).
 ///
-/// 公式ドキュメントでは「メッセージ (+ `lobby_id`, `channel`)」か「SDK DM メッセージ」の
-/// どちらかで、例はどちらの形とも合わない (`channel` がない、`type` がない、書かれていない
-/// `recipient_id` があるなど)。そこで、書かれている項目を合わせて型を付け
-/// (例に合わせてほとんどを省かれうるものにする)、それ以外の項目は [`other`](Self::other) に
-/// そのまま残す。`#[serde(flatten)]` を使うと読み落としを見つけられなくなるが、
-/// 書かれている項目が `other` に落ちていないことは、公式ドキュメントとの突き合わせのテストで確かめる。
+/// The official docs describe it as either "a message (+ `lobby_id`, `channel`)" or "an SDK DM message",
+/// and the example matches neither shape (no `channel`, no `type`, an undocumented `recipient_id`,
+/// and so on). So the documented fields are combined into one type (most of them may be omitted,
+/// to match the example), and every other field is kept as is in [`other`](Self::other).
+/// `#[serde(flatten)]` makes missed fields impossible to detect, but a test against the official docs
+/// checks that no documented field falls into `other`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GameDirectMessage {
     pub id: MessageId,
@@ -206,10 +206,10 @@ pub struct GameDirectMessage {
     pub content: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,
-    /// 相手の情報 (`recipients`) が入ったチャンネル。
+    /// The channel, with the other party's information (`recipients`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel: Option<Channel>,
-    /// 送った人。
+    /// The sender.
     pub author: User,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<Timestamp>,
@@ -217,24 +217,24 @@ pub struct GameDirectMessage {
     pub edited_timestamp: Option<Timestamp>,
     #[serde(default)]
     pub flags: MessageFlags,
-    /// 送ったアプリ。
+    /// The application that sent it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application_id: Option<ApplicationId>,
-    /// ロビーに繋いだチャンネルのメッセージのとき、そのロビー。
+    /// For a message in a channel linked to a lobby, that lobby.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lobby_id: Option<LobbyId>,
-    /// 相手 (公式ドキュメントの例にだけある。何の ID かは書かれていない)。
+    /// The other party (only in the official docs' example; what the ID refers to is not documented).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recipient_id: Option<GenericId>,
     #[serde(default)]
     pub attachments: Vec<Attachment>,
-    /// Rich Presence の埋め込みのとき。
+    /// For a Rich Presence embed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub activity: Option<MessageActivity>,
-    /// Rich Presence の埋め込みのとき、そのアプリ (一部の項目だけ)。
+    /// For a Rich Presence embed, its application (only some fields).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application: Option<Application>,
-    /// 型を付けていない項目 (メッセージの形のときの `embeds`, `components` など)。
+    /// Fields not typed (such as `embeds` and `components` in the message shape).
     #[serde(flatten)]
     pub other: Map<String, Value>,
 }
@@ -294,7 +294,7 @@ mod tests {
         let event = WebhookEvent::from_value("SOMETHING_NEW", json!({"x": 1})).unwrap();
         assert!(!event.is_known());
         assert_eq!(event.name(), WebhookEventType::from("SOMETHING_NEW"));
-        // 中身の形が書かれていないもの
+        // Those whose content shape is not documented
         let quest = WebhookEvent::from_value("QUEST_USER_ENROLLMENT", json!({})).unwrap();
         assert!(matches!(quest, WebhookEvent::Unknown { .. }));
     }

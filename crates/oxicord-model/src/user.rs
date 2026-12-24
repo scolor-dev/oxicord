@@ -1,65 +1,65 @@
-//! ユーザー。
+//! Users.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{GuildId, Locale, Nullable, SkuId, UserId};
 
-/// Discord のユーザー。
+/// A Discord user.
 ///
-/// `GET /users/@me` で届く自分の情報 (`mfa_enabled`, `locale`, `email` など) もこの型で読む。
-/// それらは自分以外のユーザーでは `None`。
+/// The bot's own information from `GET /users/@me` (`mfa_enabled`, `locale`, `email`, and so on) is also read with this type.
+/// Those are `None` for users other than the bot itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct User {
     pub id: UserId,
     pub username: String,
-    /// 旧来のタグ (`#0001` の数字部分)。移行済みのユーザーは `"0"`。
+    /// The legacy tag (the digits of `#0001`). `"0"` for migrated users.
     #[serde(default)]
     pub discriminator: String,
-    /// 表示名。設定していなければ `None`。
+    /// The display name. `None` if not set.
     pub global_name: Option<String>,
-    /// アバターの画像のハッシュ。
+    /// The hash of the avatar image.
     pub avatar: Option<String>,
-    /// bot かどうか。人のユーザーでは項目ごと省かれることがある。
+    /// Whether this is a bot. May be omitted entirely for human users.
     #[serde(default)]
     pub bot: bool,
-    /// Discord 公式のシステムユーザーかどうか。
+    /// Whether this is an official Discord system user.
     #[serde(default)]
     pub system: bool,
-    /// 二段階認証を有効にしているか (自分の情報のときだけ)。
+    /// Whether two-factor authentication is enabled (only for the bot's own information).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mfa_enabled: Option<bool>,
-    /// バナーの画像のハッシュ。
+    /// The hash of the banner image.
     pub banner: Option<String>,
-    /// バナーの色 (0xRRGGBB)。
+    /// The banner color (0xRRGGBB).
     pub accent_color: Option<u32>,
-    /// 選んでいる言語 (自分の情報のときだけ)。
+    /// The chosen language (only for the bot's own information).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locale: Option<Locale>,
-    /// メールアドレスを確認済みか (`email` スコープのときだけ)。
+    /// Whether the email address is verified (only with the `email` scope).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verified: Option<bool>,
-    /// メールアドレス (`email` スコープのときだけ)。
+    /// The email address (only with the `email` scope).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
-    /// アカウントのフラグ。
+    /// Account flags.
     #[serde(default)]
     pub flags: UserFlags,
-    /// Nitro の種類 (自分の情報のときだけ)。
+    /// The Nitro type (only for the bot's own information).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub premium_type: Option<PremiumType>,
-    /// 公開されているフラグ (バッジ)。
+    /// Public flags (badges).
     #[serde(default)]
     pub public_flags: UserFlags,
-    /// アバターの飾り。
+    /// The avatar decoration.
     pub avatar_decoration_data: Option<AvatarDecorationData>,
-    /// コレクション (ネームプレートなど)。
+    /// Collectibles (nameplates and so on).
     pub collectibles: Option<Collectibles>,
-    /// プロフィールに出しているサーバー (サーバータグ)。
+    /// The server shown on the profile (server tag).
     pub primary_guild: Option<PrimaryGuild>,
 }
 
 impl User {
-    /// 画面に出す名前。表示名がなければユーザー名。
+    /// The name to display. The username if there is no display name.
     #[must_use]
     pub fn display_name(&self) -> &str {
         self.global_name.as_deref().unwrap_or(&self.username)
@@ -67,83 +67,83 @@ impl User {
 }
 
 flags! {
-    /// ユーザーのフラグ。
+    /// User flags.
     ///
-    /// ビットは公式ドキュメント (developers/resources/user.mdx の User Flags) から。
+    /// Bits from the official docs (User Flags in developers/resources/user.mdx).
     pub struct UserFlags: u64 {
-        /// Discord の社員。
+        /// A Discord employee.
         const STAFF = 1 << 0;
-        /// パートナーサーバーの所有者。
+        /// An owner of a partnered server.
         const PARTNER = 1 << 1;
-        /// `HypeSquad` Events のメンバー。
+        /// A member of `HypeSquad` Events.
         const HYPESQUAD = 1 << 2;
-        /// バグハンター (レベル 1)。
+        /// A bug hunter (level 1).
         const BUG_HUNTER_LEVEL_1 = 1 << 3;
-        /// `HypeSquad` Bravery。
+        /// `HypeSquad` Bravery.
         const HYPESQUAD_ONLINE_HOUSE_1 = 1 << 6;
-        /// `HypeSquad` Brilliance。
+        /// `HypeSquad` Brilliance.
         const HYPESQUAD_ONLINE_HOUSE_2 = 1 << 7;
-        /// `HypeSquad` Balance。
+        /// `HypeSquad` Balance.
         const HYPESQUAD_ONLINE_HOUSE_3 = 1 << 8;
-        /// 初期の Nitro サポーター。
+        /// An early Nitro supporter.
         const PREMIUM_EARLY_SUPPORTER = 1 << 9;
-        /// チーム (ユーザーではない)。
+        /// A team (not a user).
         const TEAM_PSEUDO_USER = 1 << 10;
-        /// バグハンター (レベル 2)。
+        /// A bug hunter (level 2).
         const BUG_HUNTER_LEVEL_2 = 1 << 14;
-        /// 認証済みの bot。
+        /// A verified bot.
         const VERIFIED_BOT = 1 << 16;
-        /// 初期の認証済み bot 開発者。
+        /// An early verified bot developer.
         const VERIFIED_DEVELOPER = 1 << 17;
-        /// モデレータープログラムの修了者。
+        /// A graduate of the moderator programs.
         const CERTIFIED_MODERATOR = 1 << 18;
-        /// HTTP の interaction だけを使う bot (オンラインのメンバー一覧に出る)。
+        /// A bot that uses only HTTP interactions (shown in the online member list).
         const BOT_HTTP_INTERACTIONS = 1 << 19;
     }
 }
 
 int_enum! {
-    /// Nitro の種類。
+    /// The Nitro type.
     pub enum PremiumType: u8 {
         None = 0,
-        /// Nitro Classic。
+        /// Nitro Classic.
         NitroClassic = 1,
-        /// Nitro。
+        /// Nitro.
         Nitro = 2,
-        /// Nitro Basic。
+        /// Nitro Basic.
         NitroBasic = 3,
     }
 }
 
-/// アバターの飾り。
+/// An avatar decoration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AvatarDecorationData {
-    /// 飾りの画像のハッシュ。
+    /// The hash of the decoration image.
     pub asset: String,
-    /// 飾りの SKU。
+    /// The SKU of the decoration.
     pub sku_id: Option<SkuId>,
 }
 
-/// ユーザーのコレクション。
+/// A user's collectibles.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Collectibles {
     pub nameplate: Option<Nameplate>,
 }
 
-/// ネームプレート (メンバー一覧で名前の背景に出る飾り)。
+/// A nameplate (a decoration shown behind the name in the member list).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Nameplate {
     pub sku_id: Option<SkuId>,
-    /// 画像のパス。
+    /// The path of the image.
     pub asset: String,
-    /// ラベル (今は使われていない)。
+    /// The label (currently unused).
     pub label: String,
-    /// 背景の色。
+    /// The background color.
     pub palette: NameplatePalette,
 }
 
 str_enum! {
-    /// ネームプレートの背景の色。
+    /// The background color of a nameplate.
     pub enum NameplatePalette {
         Crimson = "crimson",
         Berry = "berry",
@@ -160,30 +160,30 @@ str_enum! {
     }
 }
 
-/// プロフィールに出しているサーバー (サーバータグ)。
+/// The server shown on the profile (server tag).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PrimaryGuild {
     pub identity_guild_id: Option<GuildId>,
-    /// サーバータグを出しているか。サーバーがタグに対応しなくなったときなどは null。
+    /// Whether the server tag is shown. Null when, for example, the server no longer supports tags.
     pub identity_enabled: Option<bool>,
-    /// タグの文字 (4 文字まで)。
+    /// The tag text (up to 4 characters).
     pub tag: Option<String>,
-    /// タグのバッジの画像のハッシュ。
+    /// The hash of the tag's badge image.
     pub badge: Option<String>,
 }
 
-/// 自分 (bot) のアカウントを変える (`PATCH /users/@me`)。
+/// Edits the bot's own account (`PATCH /users/@me`).
 ///
-/// 送った項目だけが変わる。
+/// Only the fields sent are changed.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditCurrentUser {
-    /// ユーザー名 (2-32 文字)。
+    /// The username (2-32 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
-    /// アバター (data URI。null で消す)。
+    /// The avatar (a data URI; null clears it).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub avatar: Nullable<String>,
-    /// バナー (data URI。null で消す)。
+    /// The banner (a data URI; null clears it).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub banner: Nullable<String>,
 }
@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントの User の例
+        // The User example from the official docs
         let user: User = serde_json::from_str(
             r#"{
               "id": "80351110224678912",

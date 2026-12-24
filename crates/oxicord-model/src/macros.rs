@@ -1,22 +1,22 @@
-//! 列挙とフラグを定義するマクロ。
+//! Macros that define enums and flags.
 //!
-//! Discord は値の種類 (チャンネルの種類、監査ログの操作の種類など) をあとから足す。
-//! 知らない値が届いてもデコードに失敗しないよう、列挙はすべて `Unknown` を持ち、
-//! フラグは知らないビットも捨てずに持つ。
+//! Discord adds new kinds of values later (channel types, audit log action types, and so on).
+//! So that decoding does not fail when an unknown value arrives, every enum has `Unknown`,
+//! and flags keep unknown bits instead of discarding them.
 
-/// 値がこの crate の知っているものか。知らない値 (Discord が新しく足したもの) なら `false`。
+/// Whether a value is known to this crate. `false` for an unknown value (one Discord added later).
 pub trait Known {
-    /// 知っている値なら `true`。フラグでは、知らないビットが 1 つもなければ `true`。
+    /// `true` for a known value. For flags, `true` if there are no unknown bits.
     fn is_known(&self) -> bool;
 }
 
-/// JSON では数値で表す列挙。知らない値は `Unknown(数値)` になる。
+/// An enum represented as a number in JSON. Unknown values become `Unknown(number)`.
 ///
 /// ```
 /// oxicord_model::int_enum! {
-///     /// 例の種類。
+///     /// An example kind.
 ///     pub enum Example: u8 {
-///         /// 1 つ目。
+///         /// The first one.
 ///         First = 0,
 ///         Second = 1,
 ///     }
@@ -35,16 +35,16 @@ macro_rules! int_enum {
         #[non_exhaustive]
         $vis enum $name {
             $( $(#[$vmeta])* $variant, )*
-            /// まだ知らない値。受け取った値をそのまま持つ。
+            /// A value not known yet. Holds the received value as is.
             Unknown($repr),
         }
 
         impl $name {
-            /// この crate が知っている値の一覧 (`Unknown` は含まない)。
-            #[allow(dead_code, reason = "使わない列挙もある (マクロの展開ごとに変わる)")]
+            /// The values known to this crate (`Unknown` is not included).
+            #[allow(dead_code, reason = "some enums do not use it (varies per macro expansion)")]
             pub const VALUES: &'static [$repr] = &[ $( $value, )* ];
 
-            /// JSON での値。
+            /// The value in JSON.
             #[must_use]
             pub const fn value(self) -> $repr {
                 match self {
@@ -89,13 +89,13 @@ macro_rules! int_enum {
     };
 }
 
-/// JSON では文字列で表す列挙。知らない値は `Unknown(文字列)` になる。
+/// An enum represented as a string in JSON. Unknown values become `Unknown(string)`.
 ///
 /// ```
 /// oxicord_model::str_enum! {
-///     /// 例の種類。
+///     /// An example kind.
 ///     pub enum Example {
-///         /// 1 つ目。
+///         /// The first one.
 ///         First = "first",
 ///         Second = "second",
 ///     }
@@ -114,16 +114,16 @@ macro_rules! str_enum {
         #[non_exhaustive]
         $vis enum $name {
             $( $(#[$vmeta])* $variant, )*
-            /// まだ知らない値。受け取った値をそのまま持つ。
+            /// A value not known yet. Holds the received value as is.
             Unknown(::std::string::String),
         }
 
         impl $name {
-            /// この crate が知っている値の一覧 (`Unknown` は含まない)。
-            #[allow(dead_code, reason = "使わない列挙もある (マクロの展開ごとに変わる)")]
+            /// The values known to this crate (`Unknown` is not included).
+            #[allow(dead_code, reason = "some enums do not use it (varies per macro expansion)")]
             pub const VALUES: &'static [&'static str] = &[ $( $value, )* ];
 
-            /// JSON での値。
+            /// The value in JSON.
             #[must_use]
             pub fn as_str(&self) -> &str {
                 match self {
@@ -163,21 +163,21 @@ macro_rules! str_enum {
     };
 }
 
-/// ビットフラグ。知らないビットも捨てずに持つ。
+/// Bit flags. Unknown bits are kept instead of discarded.
 ///
-/// JSON での形は 2 通り。権限のように文字列で届くものは `as string` を付ける
-/// (書き出すときは文字列。読むときは数値も受け付ける)。
+/// There are two JSON forms. Flags that arrive as strings, like permissions, take `as string`
+/// (written as a string; numbers are also accepted when read).
 ///
 /// ```
 /// oxicord_model::flags! {
-///     /// 例のフラグ (JSON では数値)。
+///     /// Example flags (a number in JSON).
 ///     pub struct ExampleFlags: u64 {
 ///         const A = 1 << 0;
 ///         const B = 1 << 1;
 ///     }
 /// }
 /// oxicord_model::flags! {
-///     /// 例のフラグ (JSON では文字列)。
+///     /// Example flags (a string in JSON).
 ///     pub struct ExampleStringFlags: u64 as string {
 ///         const A = 1 << 0;
 ///     }
@@ -198,50 +198,50 @@ macro_rules! flags {
         #[allow(
             clippy::unreadable_literal,
             dead_code,
-            reason = "ビットの書き方と使う定数は、マクロの展開ごとに変わる"
+            reason = "how bits are written and which constants are used vary per macro expansion"
         )]
         impl $name {
             $( $(#[$fmeta])* pub const $flag: Self = Self($value); )*
 
             const NAMES: &'static [(&'static str, $repr)] = &[ $( (stringify!($flag), $value), )* ];
 
-            /// どのビットも立っていない。
+            /// No bits set.
             #[must_use]
             pub const fn empty() -> Self {
                 Self(0)
             }
 
-            /// 生のビット列から作る (知らないビットもそのまま持つ)。
+            /// Creates flags from raw bits (unknown bits are kept as is).
             #[must_use]
             pub const fn from_bits(bits: $repr) -> Self {
                 Self(bits)
             }
 
-            /// 生のビット列 (知らないビットも含む)。
+            /// The raw bits (including unknown bits).
             #[must_use]
             pub const fn bits(self) -> $repr {
                 self.0
             }
 
-            /// `other` のビットがすべて立っているか。
+            /// Whether all bits of `other` are set.
             #[must_use]
             pub const fn contains(self, other: Self) -> bool {
                 self.0 & other.0 == other.0
             }
 
-            /// `other` のビットのどれかが立っているか。
+            /// Whether any bit of `other` is set.
             #[must_use]
             pub const fn intersects(self, other: Self) -> bool {
                 self.0 & other.0 != 0
             }
 
-            /// どのビットも立っていないか。
+            /// Whether no bits are set.
             #[must_use]
             pub const fn is_empty(self) -> bool {
                 self.0 == 0
             }
 
-            /// この crate が名前を知らないビット。
+            /// The bits whose names are not known to this crate.
             #[must_use]
             pub const fn unknown_bits(self) -> $repr {
                 let mut known: $repr = 0;
@@ -253,12 +253,12 @@ macro_rules! flags {
                 self.0 & !known
             }
 
-            /// `other` のビットを立てる。
+            /// Sets the bits of `other`.
             pub fn insert(&mut self, other: Self) {
                 self.0 |= other.0;
             }
 
-            /// `other` のビットを下ろす。
+            /// Clears the bits of `other`.
             pub fn remove(&mut self, other: Self) {
                 self.0 &= !other.0;
             }
@@ -337,7 +337,7 @@ macro_rules! flags {
             }
         }
 
-        // Discord は文字列で送るが、仕様ではリクエストの値を数値で書いているものもあるので、数値も読む
+        // Discord sends strings, but the spec writes some request values as numbers, so numbers are read too
         impl<'de> ::serde::Deserialize<'de> for $name {
             fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
                 struct BitsVisitor;
@@ -345,7 +345,7 @@ macro_rules! flags {
                 #[allow(
                     clippy::useless_conversion,
                     clippy::unnecessary_fallible_conversions,
-                    reason = "`$repr` が u64 のときだけ変換が要らなくなる"
+                    reason = "no conversion is needed only when `$repr` is u64"
                 )]
                 impl ::serde::de::Visitor<'_> for BitsVisitor {
                     type Value = $name;
@@ -373,10 +373,10 @@ macro_rules! flags {
     };
 }
 
-/// 秘密の文字列 (トークンなど) の newtype。
+/// A newtype for a secret string (a token and so on).
 ///
-/// JSON ではただの文字列。ログに出さないよう Debug は伏せ字にし、Display は実装しない。
-/// 中身が要るとき (送るときなど) だけ `expose` で取り出す。
+/// A plain string in JSON. To keep it out of logs, Debug is redacted and Display is not implemented.
+/// Use `expose` only when the contents are needed (such as when sending).
 macro_rules! secret_string {
     (
         $(#[$meta:meta])*
@@ -388,13 +388,13 @@ macro_rules! secret_string {
         $vis struct $name(::std::string::String);
 
         impl $name {
-            /// 中身の文字列から作る。
+            /// Creates it from the string contents.
             #[must_use]
             pub fn new(value: impl Into<::std::string::String>) -> Self {
                 Self(value.into())
             }
 
-            /// 中身そのもの。送るときだけ使い、ログには出さない。
+            /// The contents themselves. Use only when sending; never log them.
             #[must_use]
             pub fn expose(&self) -> &str {
                 &self.0
@@ -487,7 +487,7 @@ mod tests {
         let f: StrBits = serde_json::from_str(r#""1099511627776""#).unwrap();
         assert!(f.contains(StrBits::X));
         assert_eq!(serde_json::to_string(&f).unwrap(), r#""1099511627776""#);
-        // 数値でも読める (書き出すときは文字列)
+        // Numbers can be read too (written out as a string)
         let n: StrBits = serde_json::from_str("1099511627776").unwrap();
         assert_eq!(n, f);
         assert!(serde_json::from_str::<StrBits>(r#""abc""#).is_err());

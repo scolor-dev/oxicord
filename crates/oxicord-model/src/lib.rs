@@ -1,56 +1,57 @@
-//! Discord API の型。
+//! Discord API types.
 //!
-//! # 責務
-//! - Gateway と REST で共通に使う型 (Snowflake, User, Guild, Channel, Message,
-//!   Interaction, `ApplicationCommand`, `VoiceState`, プレゼンスなど) と、その (デ)シリアライズ。
-//! - Gateway でやり取りする JSON の中身 (`d`) の型: 送るもの (Identify など)、受け取る
-//!   イベント ([`DispatchEvent`])、op コード・close code・Intents。
-//! - Voice Gateway でやり取りする中身の型 (送るもの・受け取るもの・DAVE のバイナリの
-//!   メッセージ)、op コード・close code・暗号化モード。
-//! - Webhook Events (Discord から HTTP で届くイベント) の中身の型 ([`WebhookEvent`])。
-//! - 両方で同じ扱いが要る値 (トークンと秘密の文字列の整え方と伏せ字。`Token` / `BearerToken`
-//!   は整えて持ち、ほかの秘密の文字列は値をそのまま持つ)。
+//! # Responsibilities
+//! - Types shared by the Gateway and REST (Snowflake, User, Guild, Channel, Message,
+//!   Interaction, `ApplicationCommand`, `VoiceState`, presence, and so on) and their (de)serialization.
+//! - Types for the JSON payload (`d`) exchanged over the Gateway: what is sent (Identify and so on),
+//!   received events ([`DispatchEvent`]), opcodes, close codes, and Intents.
+//! - Types for the payloads exchanged over the Voice Gateway (sent, received, and DAVE binary
+//!   messages), opcodes, close codes, and encryption modes.
+//! - Types for the payloads of Webhook Events (events Discord delivers over HTTP) ([`WebhookEvent`]).
+//! - Values that need the same handling on both sides (normalizing and redacting tokens and secret
+//!   strings. `Token` / `BearerToken` are stored normalized; other secret strings keep the value as is).
 //!
-//! # 責務でないもの
-//! - 通信。この crate は I/O を一切しない。
-//! - 状態の保持やキャッシュ。
-//! - 通信路の封筒 (Gateway の `{ op, d, s, t }`、Voice Gateway の `{ op, d, seq }`、
-//!   REST のエラー本文など)。それは oxicord-gateway / oxicord-voice / oxicord-rest がそれぞれ持つ。
-//! - HTTP で届くものの署名の確かめ (oxicord-webhook-server の役目)。
+//! # Out of scope
+//! - Communication. This crate does no I/O at all.
+//! - Holding state or caching.
+//! - Transport envelopes (the Gateway's `{ op, d, s, t }`, the Voice Gateway's `{ op, d, seq }`,
+//!   REST error bodies, and so on). Those belong to oxicord-gateway / oxicord-voice / oxicord-rest respectively.
+//! - Verifying signatures of what arrives over HTTP (the job of oxicord-webhook-server).
 //!
-//! # 省かれうる項目の書き方
-//! 公式の表の「省かれうる (`?`)」と「null になりうる (`?` が型の側)」を区別して書く。
+//! # How optional fields are written
+//! Distinguishes, as the official tables do, between "may be omitted (`?` on the name)" and
+//! "may be null (`?` on the type)".
 //!
-//! 受け取る型 (Discord から届くもの):
-//! - `Option` には `#[serde(default)]` を付けない。serde は項目がないときも
-//!   null のときも `None` にする。
-//! - 省かれうる項目 (`?`) の `Option` には `skip_serializing_if = "Option::is_none"` を付ける。
-//!   必ずあって null になりうるだけの項目には付けない (`None` を null として書き出す)。
-//!   読んだものを公式の形どおりに書き戻せるようにするため (tests/coverage で確かめる)。
-//! - bool や数値で Discord が項目ごと省くことがあるものには `#[serde(default)]` を
-//!   付ける (`false` / 0 になる)。付けないと、省かれたときにデコードが失敗する。
-//!   省かれたら `true` とみなすもの (絵文字の `available` など) は
-//!   `#[serde(default = "crate::serde_helpers::default_true")]` にする。
-//! - 配列で Discord が省くことがあるものは `#[serde(default)]` で空にする。
-//! - 公式の表で `?` の bool と配列は、さらに `skip_serializing_if` (`crate::serde_helpers::is_false`
-//!   / `Vec::is_empty`) を付ける。必ずある項目に付けるのは `default` だけ。
+//! Received types (what Discord sends):
+//! - Do not put `#[serde(default)]` on an `Option`. serde makes it `None` both when the field is
+//!   missing and when it is null.
+//! - Put `skip_serializing_if = "Option::is_none"` on the `Option` of a field that may be omitted (`?`).
+//!   Do not put it on a field that is always present and may only be null (`None` is written as null).
+//!   This lets what was read be written back in the official shape (checked by tests/coverage).
+//! - Put `#[serde(default)]` on bools and numbers that Discord sometimes omits entirely
+//!   (they become `false` / 0). Without it, decoding fails when the field is omitted.
+//!   For fields treated as `true` when omitted (such as an emoji's `available`), use
+//!   `#[serde(default = "crate::serde_helpers::default_true")]`.
+//! - Arrays that Discord sometimes omits become empty via `#[serde(default)]`.
+//! - Bools and arrays marked `?` in the official tables additionally get `skip_serializing_if`
+//!   (`crate::serde_helpers::is_false` / `Vec::is_empty`). Always-present fields only get `default`.
 //!
-//! 送る型 (リクエストの本文。`Create*` / `Edit*` など):
-//! - 省ける項目はすべて `Option` (配列も `Option<Vec<_>>`) にし、`skip_serializing_if = "Option::is_none"`
-//!   を付けて、入れなかった項目を送らない。必ず送る項目は `Option` にしない
-//!   (`AddGuildMember::access_token` など。そういう型は `Default` を持てないので、必ず送る
-//!   項目を受け取る `new` を置く)。
-//! - 「触らない (送らない)」と「消す (null)」を区別する項目は [`Nullable`] にする。
-//!   例外として、いつも送り `None` を null として送る項目もある
-//!   (`EditVoiceChannelStatus::status`。省くことがないので [`Nullable`] にしない)。
+//! Sent types (request bodies: `Create*` / `Edit*` and so on):
+//! - Every field that may be left out is an `Option` (arrays too, as `Option<Vec<_>>`) with
+//!   `skip_serializing_if = "Option::is_none"`, so fields not set are not sent. Fields that are
+//!   always sent are not `Option` (such as `AddGuildMember::access_token`. Such types cannot
+//!   implement `Default`, so they provide a `new` that takes the always-sent fields).
+//! - Fields that distinguish "leave unchanged (do not send)" from "clear (null)" use [`Nullable`].
+//!   As an exception, some fields are always sent and send `None` as null
+//!   (`EditVoiceChannelStatus::status`. It is never omitted, so it is not [`Nullable`]).
 //!
-//! そのほか:
-//! - serde に渡す補助の関数は `serde_helpers` にまとめ、`crate::serde_helpers::x` で参照する。
-//! - 知らない項目の受け皿 (`#[serde(flatten)]`) の名前は `other` にする。JSON のまま持つときの
-//!   型は `Map<String, Value>`。
-//! - Gateway のイベントで REST の型に項目が足されるときは、包む型を作って `#[serde(flatten)]`
-//!   するのではなく、元の型に省かれうる項目として足す。包むと読み落とした項目を
-//!   見つけられなくなるため。
+//! Other conventions:
+//! - Helper functions passed to serde live in `serde_helpers` and are referenced as `crate::serde_helpers::x`.
+//! - The catch-all for unknown fields (`#[serde(flatten)]`) is named `other`. When kept as JSON,
+//!   its type is `Map<String, Value>`.
+//! - When a Gateway event adds fields to a REST type, add them to the original type as fields that
+//!   may be omitted, instead of creating a wrapper type with `#[serde(flatten)]`. Wrapping would
+//!   make it impossible to detect fields that were missed while reading.
 
 #[macro_use]
 mod macros;

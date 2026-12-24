@@ -1,7 +1,7 @@
-//! チャンネルとスレッド。
+//! Channels and threads.
 //!
-//! Discord はサーバーのチャンネル・スレッド・DM・グループ DM を同じ「チャンネル」として扱う。
-//! ここでも 1 つの型 [`Channel`] にまとめ、種類によって入る項目を `Option` にする。
+//! Discord treats server channels, threads, DMs, and group DMs all as "channels".
+//! Here they are likewise combined into one type, [`Channel`], with fields that depend on the type as `Option`.
 
 use std::collections::BTreeMap;
 
@@ -12,160 +12,160 @@ use crate::{
     Member, MessageId, Nullable, Permissions, Presence, Timestamp, User, UserId,
 };
 
-/// チャンネル。サーバーのチャンネル、スレッド、DM、グループ DM のどれか。
+/// A channel: a server channel, a thread, a DM, or a group DM.
 ///
-/// 見る権限のないチャンネルが Gateway で届くときは、`id`, `type`, `position`, `parent_id`
-/// 以外が省かれることがある (`flags` に [`ChannelFlags::CHANNEL_OBFUSCATED`] が付く)。
+/// When a channel the bot cannot view arrives over the Gateway, everything except `id`, `type`, `position`,
+/// and `parent_id` may be omitted (`flags` has [`ChannelFlags::CHANNEL_OBFUSCATED`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channel {
     pub id: ChannelId,
     #[serde(rename = "type")]
     pub kind: ChannelType,
-    /// サーバーのチャンネルのとき。Gateway のサーバーのイベントの中では省かれることがある。
+    /// For a server channel. May be omitted inside the Gateway's server events.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// 並び順 (同じ値なら ID 順)。
+    /// The sort position (ties are ordered by ID).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<i32>,
-    /// ロール・メンバーごとの権限の上書き。
+    /// Permission overwrites per role and member.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub permission_overwrites: Vec<PermissionOverwrite>,
-    /// 名前 (1-100 文字)。DM では `None`。
+    /// The name (1-100 characters). `None` for DMs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// トピック。フォーラムとメディアチャンネルでは投稿の案内。
+    /// The topic. For forum and media channels, the guidelines for posts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub topic: Option<String>,
     #[serde(default)]
     pub nsfw: bool,
-    /// 最後のメッセージ (スレッドでは最後のメッセージ、フォーラムでは最後のスレッド)。
-    /// 本当にあるとは限らない。
+    /// The last message (for a thread, the last message; for a forum, the last thread).
+    /// It does not necessarily exist.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_message_id: Option<MessageId>,
-    /// ボイスチャンネルのビットレート (bps)。
+    /// The bitrate of a voice channel (bps).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bitrate: Option<u32>,
-    /// ボイスチャンネルの人数の上限 (0 は無制限)。
+    /// The user limit of a voice channel (0 means unlimited).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_limit: Option<u32>,
-    /// 低速モードの秒数 (0-21600)。スレッドを作るときにも効く。
+    /// The slowmode in seconds (0-21600). Also applies to creating threads.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rate_limit_per_user: Option<u32>,
-    /// DM の相手。
+    /// The recipients of a DM.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recipients: Vec<User>,
-    /// グループ DM のアイコンの画像のハッシュ。
+    /// The hash of the group DM icon image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    /// グループ DM・スレッドを作った人。
+    /// The creator of a group DM or thread.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner_id: Option<UserId>,
-    /// グループ DM を作ったアプリケーション。
+    /// The application that created the group DM.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application_id: Option<ApplicationId>,
-    /// グループ DM をアプリケーションが管理しているか。
+    /// Whether the group DM is managed by an application.
     #[serde(default)]
     pub managed: bool,
-    /// 親。サーバーのチャンネルではカテゴリー、スレッドでは作られたチャンネル。
+    /// The parent. For a server channel, the category; for a thread, the channel it was created in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<ChannelId>,
-    /// 最後にピン留めした時刻。
+    /// When a message was last pinned.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_pin_timestamp: Option<Timestamp>,
-    /// ボイスのリージョン。`None` は自動。
+    /// The voice region. `None` means automatic.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rtc_region: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub video_quality_mode: Option<VideoQualityMode>,
-    /// スレッドのメッセージ数 (最初のメッセージと消したメッセージは数えない)。
+    /// The number of messages in a thread (excluding the initial message and deleted messages).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_count: Option<u32>,
-    /// スレッドのメンバー数のおおよそ (50 で頭打ち)。
+    /// The approximate number of members in a thread (stops counting at 50).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member_count: Option<u32>,
-    /// スレッドだけが持つ情報。
+    /// Information only threads have.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread_metadata: Option<ThreadMetadata>,
-    /// 自分がスレッドに参加していれば、その情報 (一部のエンドポイントだけ)。
+    /// The bot's thread member information if it has joined the thread (only some endpoints).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member: Option<ThreadMember>,
-    /// 作られるスレッドが自動でアーカイブされるまでの既定の時間。
+    /// The default duration before newly created threads are automatically archived.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_auto_archive_duration: Option<AutoArchiveDuration>,
-    /// 呼び出した人のこのチャンネルでの権限 (interaction の `resolved` など)。
+    /// The invoking user's permissions in this channel (an interaction's `resolved` and so on).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permissions: Option<Permissions>,
-    /// アプリケーションのこのチャンネルでの権限。
+    /// The application's permissions in this channel.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub app_permissions: Option<Permissions>,
     #[serde(default)]
     pub flags: ChannelFlags,
-    /// スレッドでこれまでに送られたメッセージの数 (消しても減らない)。
+    /// The number of messages ever sent in a thread (does not decrease when messages are deleted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_message_sent: Option<u32>,
-    /// フォーラム・メディアチャンネルで使えるタグ。
+    /// The tags available in a forum or media channel.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub available_tags: Vec<ForumTag>,
-    /// スレッドに付いているタグ。
+    /// The tags applied to a thread.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub applied_tags: Vec<ForumTagId>,
-    /// フォーラム・メディアチャンネルの投稿に出す既定のリアクション。
+    /// The default reaction shown on posts in a forum or media channel.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_reaction_emoji: Option<DefaultReaction>,
-    /// 作られるスレッドの低速モードの既定の秒数。
+    /// The default slowmode in seconds for newly created threads.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_thread_rate_limit_per_user: Option<u32>,
-    /// フォーラム・メディアチャンネルの投稿の既定の並び順。
+    /// The default sort order of posts in a forum or media channel.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_sort_order: Option<ForumSortOrder>,
-    /// フォーラムの投稿の既定の表示。
+    /// The default layout of forum posts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_forum_layout: Option<ForumLayout>,
-    /// タグで絞り込むときの既定の条件。
+    /// The default condition when filtering by tags.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_tag_setting: Option<ThreadSearchTagSetting>,
-    /// 作られたばかりのスレッドか (`THREAD_CREATE` のときだけ)。
+    /// Whether the thread was just created (only in `THREAD_CREATE`).
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub newly_created: bool,
 }
 
 int_enum! {
-    /// チャンネルの種類。
+    /// The type of a channel.
     ///
-    /// 値は公式の仕様と公式ドキュメント (developers/resources/channel.mdx の Channel Types) から
-    /// (`GUILD_MEDIA` はドキュメントだけにある)。
+    /// Values from the `OpenAPI` spec and the official docs (Channel Types in developers/resources/channel.mdx)
+    /// (`GUILD_MEDIA` is only in the docs).
     pub enum ChannelType: u8 {
-        /// サーバーのテキストチャンネル。
+        /// A server text channel.
         GuildText = 0,
-        /// DM。
+        /// A DM.
         Dm = 1,
-        /// サーバーのボイスチャンネル。
+        /// A server voice channel.
         GuildVoice = 2,
-        /// グループ DM。
+        /// A group DM.
         GroupDm = 3,
-        /// カテゴリー。
+        /// A category.
         GuildCategory = 4,
-        /// アナウンスチャンネル。
+        /// An announcement channel.
         GuildAnnouncement = 5,
-        /// アナウンスチャンネルのスレッド。
+        /// A thread in an announcement channel.
         AnnouncementThread = 10,
-        /// 公開スレッド (テキスト・フォーラム・メディアチャンネル)。
+        /// A public thread (in a text, forum, or media channel).
         PublicThread = 11,
-        /// プライベートスレッド (招待された人とモデレーターだけが見える)。
+        /// A private thread (visible only to invited members and moderators).
         PrivateThread = 12,
-        /// ステージチャンネル。
+        /// A stage channel.
         GuildStageVoice = 13,
-        /// ハブのサーバー一覧のチャンネル。
+        /// The channel listing servers in a hub.
         GuildDirectory = 14,
-        /// フォーラムチャンネル (スレッドだけを持つ)。
+        /// A forum channel (contains only threads).
         GuildForum = 15,
-        /// メディアチャンネル (スレッドだけを持つ。フォーラムに似ている)。
+        /// A media channel (contains only threads; similar to a forum).
         GuildMedia = 16,
     }
 }
 
 impl ChannelType {
-    /// スレッドか。
+    /// Whether this is a thread.
     #[must_use]
     pub const fn is_thread(self) -> bool {
         matches!(
@@ -176,67 +176,67 @@ impl ChannelType {
 }
 
 flags! {
-    /// チャンネルのフラグ。
+    /// Channel flags.
     ///
-    /// ビットは公式ドキュメント (developers/resources/channel.mdx の Channel Flags) から。
+    /// Bits from the official docs (Channel Flags in developers/resources/channel.mdx).
     pub struct ChannelFlags: u64 {
-        /// フォーラム・メディアチャンネルの一番上にピン留めされたスレッド。
+        /// A thread pinned at the top of a forum or media channel.
         const PINNED = 1 << 1;
-        /// フォーラム・メディアチャンネルでスレッドを作るときにタグが要る。
+        /// A tag is required to create a thread in a forum or media channel.
         const REQUIRE_TAG = 1 << 4;
-        /// メディアチャンネルで、埋め込みのダウンロードの選択肢を隠す。
+        /// Hides the embedded media download options in a media channel.
         const HIDE_MEDIA_DOWNLOAD_OPTIONS = 1 << 15;
-        /// 見る権限がないため、中身が伏せられている。
+        /// The contents are hidden because the bot lacks permission to view it.
         const CHANNEL_OBFUSCATED = 1 << 17;
-        /// ネタバレのチャンネル (見るには同意が要る)。
+        /// A spoiler channel (viewing requires consent).
         const IS_SPOILER_CHANNEL = 1 << 21;
     }
 }
 
 int_enum! {
-    /// ボイスチャンネルのカメラの画質。
+    /// The camera video quality of a voice channel.
     pub enum VideoQualityMode: u8 {
-        /// Discord が選ぶ。
+        /// Chosen by Discord.
         Auto = 1,
-        /// 720p。
+        /// 720p.
         Full = 2,
     }
 }
 
 int_enum! {
-    /// フォーラム・メディアチャンネルの投稿の並び順。
+    /// The sort order of posts in a forum or media channel.
     pub enum ForumSortOrder: u8 {
-        /// 最近の動きの順。
+        /// By recent activity.
         LatestActivity = 0,
-        /// 作られた順 (新しいものから)。
+        /// By creation time (newest first).
         CreationDate = 1,
     }
 }
 
 int_enum! {
-    /// フォーラムの投稿の表示。
+    /// The layout of forum posts.
     pub enum ForumLayout: u8 {
-        /// 決めていない。
+        /// Not set.
         NotSet = 0,
-        /// 一覧。
+        /// A list.
         ListView = 1,
-        /// タイル。
+        /// A gallery of tiles.
         GalleryView = 2,
     }
 }
 
 str_enum! {
-    /// タグでスレッドを絞り込むときの条件。
+    /// The condition when filtering threads by tags.
     pub enum ThreadSearchTagSetting {
-        /// すべてのタグが付いている。
+        /// Has all of the tags.
         MatchAll = "match_all",
-        /// どれかのタグが付いている。
+        /// Has any of the tags.
         MatchSome = "match_some",
     }
 }
 
 int_enum! {
-    /// スレッドが自動でアーカイブされるまでの時間 (分)。
+    /// The time before a thread is automatically archived (in minutes).
     pub enum AutoArchiveDuration: u16 {
         OneHour = 60,
         OneDay = 1440,
@@ -245,12 +245,12 @@ int_enum! {
     }
 }
 
-/// 権限の上書き。
+/// A permission overwrite.
 ///
-/// 送るときは `allow` / `deny` を省くと `"0"` になる。
+/// When sent, omitting `allow` / `deny` makes them `"0"`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PermissionOverwrite {
-    /// ロールかユーザーの ID (`type` で決まる)。
+    /// The ID of a role or user (determined by `type`).
     pub id: GenericId,
     #[serde(rename = "type")]
     pub kind: PermissionOverwriteType,
@@ -261,92 +261,92 @@ pub struct PermissionOverwrite {
 }
 
 int_enum! {
-    /// 権限の上書きの対象の種類。
+    /// The kind of target of a permission overwrite.
     pub enum PermissionOverwriteType: u8 {
         Role = 0,
         Member = 1,
     }
 }
 
-/// スレッドだけが持つ情報。
+/// Information only threads have.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThreadMetadata {
     pub archived: bool,
-    /// 動きがないとき、この時間でアーカイブされる。
+    /// The thread is archived after this long without activity.
     pub auto_archive_duration: AutoArchiveDuration,
-    /// アーカイブの状態が最後に変わった時刻。
+    /// When the archive status last changed.
     pub archive_timestamp: Option<Timestamp>,
-    /// ロックされているか (`MANAGE_THREADS` がないとアーカイブを解けない)。
+    /// Whether it is locked (without `MANAGE_THREADS` it cannot be unarchived).
     pub locked: bool,
-    /// モデレーター以外がほかの人を招待できるか (プライベートスレッドだけ)。
+    /// Whether non-moderators can invite others (private threads only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invitable: Option<bool>,
-    /// 作られた時刻 (2022-01-09 より後に作られたスレッドだけ)。
+    /// When it was created (only for threads created after 2022-01-09).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub create_timestamp: Option<Timestamp>,
 }
 
-/// スレッドに参加している人。
+/// A member of a thread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThreadMember {
-    /// スレッド。`GUILD_CREATE` の中では省かれる。
+    /// The thread. Omitted inside `GUILD_CREATE`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<ChannelId>,
-    /// `GUILD_CREATE` の中では省かれる。
+    /// Omitted inside `GUILD_CREATE`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_id: Option<UserId>,
-    /// 最後に参加した時刻。
+    /// When the user last joined.
     pub join_timestamp: Timestamp,
-    /// 通知などの設定 (中身のビットは公開されていない)。
+    /// Notification and other settings (the meaning of the bits is not public).
     #[serde(default)]
     pub flags: u64,
-    /// メンバーの情報 (`with_member=true` で一覧を取ったときと、Gateway の
-    /// `THREAD_MEMBERS_UPDATE` の `added_members`)。
+    /// The member information (when listed with `with_member=true`, and in `added_members` of the
+    /// Gateway's `THREAD_MEMBERS_UPDATE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member: Option<Member>,
-    /// プレゼンス (Gateway の `THREAD_MEMBERS_UPDATE` の `added_members` だけ。null のこともある)。
+    /// The presence (only in `added_members` of the Gateway's `THREAD_MEMBERS_UPDATE`; may be null).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub presence: Option<Box<Presence>>,
-    /// サーバー (Gateway の `THREAD_MEMBER_UPDATE` だけ)。
+    /// The server (only in the Gateway's `THREAD_MEMBER_UPDATE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
 }
 
-/// フォーラム・メディアチャンネルの投稿に出す既定のリアクション。
-/// `emoji_id` と `emoji_name` のどちらか一方が入る。
+/// The default reaction shown on posts in a forum or media channel.
+/// Exactly one of `emoji_id` and `emoji_name` is set.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct DefaultReaction {
-    /// サーバーのカスタム絵文字。
+    /// A custom emoji of the server.
     pub emoji_id: Option<EmojiId>,
-    /// Unicode の絵文字。
+    /// A Unicode emoji.
     pub emoji_name: Option<String>,
 }
 
-/// フォーラム・メディアチャンネルのタグ。
+/// A tag of a forum or media channel.
 ///
-/// 受け取るときは `id` が必ずある。チャンネルを作る・変えるときに送るものでは、
-/// 新しいタグは `id` を省き、既にあるタグは `id` を入れる。
+/// When received, `id` is always present. In what is sent when creating or editing a channel,
+/// new tags omit `id` and existing tags include it.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ForumTag {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<ForumTagId>,
-    /// 名前 (0-20 文字)。
+    /// The name (0-20 characters).
     pub name: String,
-    /// `MANAGE_THREADS` を持つ人だけが付け外しできるか。
+    /// Whether only members with `MANAGE_THREADS` can add or remove it.
     #[serde(default)]
     pub moderated: bool,
-    /// サーバーのカスタム絵文字 (`emoji_name` とどちらか一方まで)。
+    /// A custom emoji of the server (at most one of this and `emoji_name`).
     pub emoji_id: Option<EmojiId>,
-    /// Unicode の絵文字。
+    /// A Unicode emoji.
     pub emoji_name: Option<String>,
 }
 
-/// サーバーにチャンネルを作る (`POST /guilds/{id}/channels`)。
+/// Creates a channel in a server (`POST /guilds/{id}/channels`).
 ///
-/// 入れなかった項目は既定の値になる。
+/// Fields not set take the default value.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CreateGuildChannel {
-    /// 名前 (1-100 文字)。
+    /// The name (1-100 characters).
     pub name: String,
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub kind: Option<ChannelType>,
@@ -384,24 +384,24 @@ pub struct CreateGuildChannel {
     pub default_thread_rate_limit_per_user: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_tag_setting: Option<ThreadSearchTagSetting>,
-    /// 公式ドキュメントにだけある項目。
+    /// A field only in the official docs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<ChannelFlags>,
 }
 
-/// チャンネルを変える (`PATCH /channels/{id}`)。
+/// Edits a channel (`PATCH /channels/{id}`).
 ///
-/// サーバーのチャンネル・スレッド・グループ DM のどれにも使う (種類によって使える項目が違う)。
-/// 入れなかった項目はそのまま。[`Nullable`] の項目は null を送ると消える (既定に戻る)。
+/// Used for server channels, threads, and group DMs alike (the usable fields depend on the type).
+/// Fields not set stay unchanged. Sending null for a [`Nullable`] field clears it (resets it to the default).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditChannel {
-    /// 名前 (1-100 文字)。
+    /// The name (1-100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// グループ DM のアイコン (data URI)。
+    /// The group DM icon (a data URI).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub icon: Nullable<String>,
-    /// 種類 (テキストとアナウンスの間だけ変えられる)。
+    /// The type (can only be changed between text and announcement).
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub kind: Option<ChannelType>,
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
@@ -418,10 +418,10 @@ pub struct EditChannel {
     pub user_limit: Nullable<u32>,
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub permission_overwrites: Nullable<Vec<PermissionOverwrite>>,
-    /// カテゴリー。null でカテゴリーから出す。
+    /// The category. Null removes the channel from its category.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub parent_id: Nullable<ChannelId>,
-    /// ボイスのリージョン。null で自動。
+    /// The voice region. Null means automatic.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub rtc_region: Nullable<String>,
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
@@ -430,7 +430,7 @@ pub struct EditChannel {
     pub default_auto_archive_duration: Nullable<AutoArchiveDuration>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<ChannelFlags>,
-    /// フォーラム・メディアチャンネルのタグ (全部を送り直す)。
+    /// The tags of a forum or media channel (all of them are resent).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub available_tags: Option<Vec<ForumTag>>,
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
@@ -443,67 +443,67 @@ pub struct EditChannel {
     pub default_forum_layout: Option<ForumLayout>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_tag_setting: Option<ThreadSearchTagSetting>,
-    /// スレッドをアーカイブするか。
+    /// Whether to archive the thread.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub archived: Option<bool>,
-    /// スレッドが自動でアーカイブされるまでの時間。
+    /// The time before the thread is automatically archived.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_archive_duration: Option<AutoArchiveDuration>,
-    /// スレッドをロックするか。
+    /// Whether to lock the thread.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locked: Option<bool>,
-    /// プライベートスレッドに、モデレーター以外がほかの人を招待できるか。
+    /// Whether non-moderators can invite others to a private thread.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invitable: Option<bool>,
-    /// スレッドに付けるタグ (5 個まで)。
+    /// The tags to apply to a thread (up to 5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub applied_tags: Option<Vec<ForumTagId>>,
 }
 
-/// スレッドを作る (`POST /channels/{id}/messages/{id}/threads` と `POST /channels/{id}/threads`)。
+/// Starts a thread (`POST /channels/{id}/messages/{id}/threads` and `POST /channels/{id}/threads`).
 ///
-/// メッセージから作るときは `type` と `invitable` を使わない。
-/// フォーラム・メディアチャンネルでは `message` (最初のメッセージ) が要り、`applied_tags` も使える。
+/// When starting from a message, do not use `type` and `invitable`.
+/// In forum and media channels, `message` (the initial message) is required and `applied_tags` can also be used.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct CreateThread {
-    /// 名前 (1-100 文字)。
+    /// The name (1-100 characters).
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_archive_duration: Option<AutoArchiveDuration>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rate_limit_per_user: Option<u32>,
-    /// スレッドの種類 (省くとプライベートスレッド)。
+    /// The thread type (a private thread if omitted).
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub kind: Option<ChannelType>,
-    /// プライベートスレッドに、モデレーター以外がほかの人を招待できるか。
+    /// Whether non-moderators can invite others to a private thread.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invitable: Option<bool>,
-    /// フォーラム・メディアチャンネルのスレッドに付けるタグ (5 個まで)。
+    /// The tags to apply to a thread in a forum or media channel (up to 5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub applied_tags: Option<Vec<ForumTagId>>,
-    /// フォーラム・メディアチャンネルのスレッドの最初のメッセージ。
+    /// The initial message of a thread in a forum or media channel.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<CreateMessage>,
 }
 
-/// DM・グループ DM を開く (`POST /users/@me/channels`)。
+/// Opens a DM or group DM (`POST /users/@me/channels`).
 ///
-/// DM なら `recipient_id`、グループ DM なら `access_tokens` と `nicks` を入れる。
+/// Set `recipient_id` for a DM, and `access_tokens` and `nicks` for a group DM.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CreatePrivateChannel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recipient_id: Option<UserId>,
-    /// グループ DM に入れる人の `OAuth2` のアクセストークン (`gdm.join` スコープ)。
+    /// `OAuth2` access tokens of the users to add to the group DM (`gdm.join` scope).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access_tokens: Option<Vec<BearerToken>>,
-    /// グループ DM での各ユーザーのニックネーム。
+    /// The nickname of each user in the group DM.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nicks: Option<BTreeMap<UserId, String>>,
 }
 
-/// 権限の上書きを作る・変える (`PUT /channels/{id}/permissions/{overwrite_id}`)。
+/// Creates or edits a permission overwrite (`PUT /channels/{id}/permissions/{overwrite_id}`).
 ///
-/// 対象 (ロールかユーザー) の ID はパスに入れる。`allow` / `deny` を省くと 0 になる。
+/// The ID of the target (a role or user) goes in the path. Omitting `allow` / `deny` makes them 0.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditChannelPermissions {
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
@@ -514,35 +514,35 @@ pub struct EditChannelPermissions {
     pub deny: Option<Permissions>,
 }
 
-/// サーバーのチャンネルの並び順を変える (`PATCH /guilds/{id}/channels` の配列の要素)。
+/// Changes the position of a server channel (an element of the array for `PATCH /guilds/{id}/channels`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChannelPosition {
     pub id: ChannelId,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<i32>,
-    /// 親のカテゴリ。null でカテゴリの外に出す。
+    /// The parent category. Null moves the channel out of its category.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub parent_id: Nullable<ChannelId>,
-    /// カテゴリを移すとき、カテゴリの権限に合わせるか。
+    /// When moving to a category, whether to sync with the category's permissions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lock_permissions: Option<bool>,
 }
 
-/// グループ DM にユーザーを入れる (`PUT /channels/{id}/recipients/{user_id}`)。
+/// Adds a user to a group DM (`PUT /channels/{id}/recipients/{user_id}`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct AddGroupDmRecipient {
-    /// 入れるユーザーの `OAuth2` のアクセストークン (`gdm.join` スコープ)。
+    /// The `OAuth2` access token of the user to add (`gdm.join` scope).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access_token: Option<BearerToken>,
-    /// グループ DM でのニックネーム。
+    /// The nickname in the group DM.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nick: Option<String>,
 }
 
-/// ボイスチャンネルの状態の文を変える (`PUT /channels/{id}/voice-status`)。
+/// Changes the status text of a voice channel (`PUT /channels/{id}/voice-status`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditVoiceChannelStatus {
-    /// 状態の文 (500 文字まで)。`None` (null) で消す。
+    /// The status text (up to 500 characters). `None` (null) clears it.
     pub status: Option<String>,
 }
 
@@ -552,7 +552,7 @@ mod tests {
 
     #[test]
     fn decodes_guild_text_channel() {
-        // 公式ドキュメントの Guild Text Channel の例
+        // The Guild Text Channel example from the official docs
         let channel: Channel = serde_json::from_str(
             r#"{
               "id": "41771983423143937",
@@ -582,7 +582,7 @@ mod tests {
 
     #[test]
     fn decodes_dm_channel() {
-        // 公式ドキュメントの DM Channel の例
+        // The DM Channel example from the official docs
         let channel: Channel = serde_json::from_str(
             r#"{
               "last_message_id": "3343820033257021450",
@@ -602,7 +602,7 @@ mod tests {
 
     #[test]
     fn decodes_thread_channel() {
-        // 公式ドキュメントの Thread Channel の例
+        // The Thread Channel example from the official docs
         let channel: Channel = serde_json::from_str(
             r#"{
               "id": "41771983423143937",

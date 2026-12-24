@@ -1,4 +1,4 @@
-//! Discord の時刻 (ISO 8601 / RFC 3339 の文字列)。
+//! Discord timestamps (ISO 8601 / RFC 3339 strings).
 
 use std::fmt;
 
@@ -6,7 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-/// Discord の時刻。JSON では `2026-01-01T00:00:00.000000+00:00` のような文字列。
+/// A Discord timestamp. In JSON, a string such as `2026-01-01T00:00:00.000000+00:00`.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Timestamp(OffsetDateTime);
 
@@ -16,7 +16,7 @@ impl Timestamp {
         Self(at)
     }
 
-    /// Unix 時刻 (ミリ秒) から作る。範囲外なら `None`。
+    /// Creates a timestamp from Unix time in milliseconds. Returns `None` if out of range.
     #[must_use]
     pub fn from_unix_millis(millis: i64) -> Option<Self> {
         OffsetDateTime::from_unix_timestamp_nanos(i128::from(millis) * 1_000_000)
@@ -29,10 +29,10 @@ impl Timestamp {
         self.0
     }
 
-    /// Unix 時刻 (ミリ秒)。
+    /// Unix time in milliseconds.
     #[must_use]
     pub fn unix_millis(self) -> i64 {
-        // 範囲は i64 のミリ秒に十分収まる
+        // The range fits comfortably in i64 milliseconds
         i64::try_from(self.0.unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX)
     }
 }

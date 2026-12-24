@@ -1,35 +1,35 @@
-//! 検索の並べ方 (メッセージの検索とスレッドの検索のクエリ)。
+//! Search sort orders (queries for message search and thread search).
 
 str_enum! {
-    /// メッセージの検索結果の並べ方。
+    /// How message search results are sorted.
     pub enum SortingMode {
-        /// 関連の高い順。
+        /// By relevance, highest first.
         Relevance = "relevance",
-        /// 時刻の順。
+        /// By time.
         Timestamp = "timestamp",
     }
 }
 
 str_enum! {
-    /// 検索結果の向き。
+    /// The direction of search results.
     pub enum SortingOrder {
-        /// 昇順。
+        /// Ascending.
         Asc = "asc",
-        /// 降順。
+        /// Descending.
         Desc = "desc",
     }
 }
 
 str_enum! {
-    /// スレッドの検索結果の並べ方。
+    /// How thread search results are sorted.
     pub enum ThreadSortingMode {
-        /// 関連の高い順。
+        /// By relevance, highest first.
         Relevance = "relevance",
-        /// 作られた時刻の順。
+        /// By creation time.
         CreationTime = "creation_time",
-        /// 最後のメッセージの時刻の順。
+        /// By the time of the last message.
         LastMessageTime = "last_message_time",
-        /// アーカイブされた時刻の順。
+        /// By archive time.
         ArchiveTime = "archive_time",
     }
 }

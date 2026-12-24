@@ -1,4 +1,4 @@
-//! サーバーのメンバー。
+//! Server members.
 
 use serde::{Deserialize, Serialize};
 
@@ -7,109 +7,109 @@ use crate::{
     RoleId, Timestamp, User,
 };
 
-/// サーバーのメンバー。
+/// A server member.
 ///
-/// 送られてくる場所によって省かれる項目がある。
-/// - `MESSAGE_CREATE` / `MESSAGE_UPDATE` と interaction の `resolved` では `user` がない。
-/// - `GUILD_` 以外のイベントでは `pending` がない (`false` になる)。
-/// - Gateway の `GUILD_MEMBER_ADD` / `GUILD_MEMBER_UPDATE` では `guild_id` が入る。
+/// Some fields are omitted depending on where it is sent from.
+/// - `MESSAGE_CREATE` / `MESSAGE_UPDATE` and an interaction's `resolved` have no `user`.
+/// - Events other than `GUILD_` ones have no `pending` (it becomes `false`).
+/// - The Gateway's `GUILD_MEMBER_ADD` / `GUILD_MEMBER_UPDATE` include `guild_id`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Member {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
-    /// サーバーでのニックネーム。
+    /// The nickname in the server.
     pub nick: Option<String>,
-    /// サーバーでのアバターの画像のハッシュ。
+    /// The hash of the server avatar image.
     pub avatar: Option<String>,
-    /// サーバーでのバナーの画像のハッシュ。
+    /// The hash of the server banner image.
     pub banner: Option<String>,
     pub roles: Vec<RoleId>,
-    /// 参加した時刻。ゲストとして招待されたメンバー (`VOICE_STATE_UPDATE`) では null。
+    /// When the member joined. Null for members invited as guests (`VOICE_STATE_UPDATE`).
     pub joined_at: Option<Timestamp>,
-    /// ブーストを始めた時刻。
+    /// When the member started boosting.
     pub premium_since: Option<Timestamp>,
-    /// サーバーでスピーカーミュートされているか。
+    /// Whether the member is deafened in the server.
     #[serde(default)]
     pub deaf: bool,
-    /// サーバーでミュートされているか。
+    /// Whether the member is muted in the server.
     #[serde(default)]
     pub mute: bool,
     #[serde(default)]
     pub flags: MemberFlags,
-    /// メンバーシップスクリーニングをまだ通っていないか。
+    /// Whether the member has not yet passed membership screening.
     #[serde(default)]
     pub pending: bool,
-    /// チャンネルでの権限 (上書きを含む)。interaction で届くときと、自分のメンバー情報のときだけ。
+    /// Permissions in the channel (including overwrites). Only when delivered with an interaction, and for the bot's own member.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permissions: Option<Permissions>,
-    /// タイムアウトが終わる時刻。タイムアウトされていなければ `None` (過去の時刻のこともある)。
+    /// When the timeout ends. `None` if not timed out (may also be a time in the past).
     pub communication_disabled_until: Option<Timestamp>,
-    /// サーバーでのアバターの飾り。
+    /// The avatar decoration in the server.
     pub avatar_decoration_data: Option<AvatarDecorationData>,
-    /// サーバーでのコレクション。
+    /// Collectibles in the server.
     pub collectibles: Option<Collectibles>,
-    /// サーバー (Gateway の `GUILD_MEMBER_ADD` / `GUILD_MEMBER_UPDATE` だけ。
-    /// 公式ドキュメントにだけある)。
+    /// The server (only in the Gateway's `GUILD_MEMBER_ADD` / `GUILD_MEMBER_UPDATE`.
+    /// Only in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
 }
 
 flags! {
-    /// メンバーのフラグ。
+    /// Member flags.
     ///
-    /// ビットは公式ドキュメント (developers/resources/guild.mdx の Guild Member Flags) から。
+    /// Bits from the official docs (Guild Member Flags in developers/resources/guild.mdx).
     pub struct MemberFlags: u64 {
-        /// 抜けてから入り直した。
+        /// Left and rejoined.
         const DID_REJOIN = 1 << 0;
-        /// オンボーディングを終えた。
+        /// Completed onboarding.
         const COMPLETED_ONBOARDING = 1 << 1;
-        /// サーバーの認証レベルの条件を免除されている (変更できる)。
+        /// Exempt from the server's verification level requirements (can be changed).
         const BYPASSES_VERIFICATION = 1 << 2;
-        /// オンボーディングを始めた。
+        /// Started onboarding.
         const STARTED_ONBOARDING = 1 << 3;
-        /// ゲスト (招待されたボイスチャンネルにだけ入れる)。
+        /// A guest (can join only the voice channel it was invited to).
         const IS_GUEST = 1 << 4;
-        /// サーバーガイドの新メンバー向けの行動を始めた。
+        /// Started the server guide's new member actions.
         const STARTED_HOME_ACTIONS = 1 << 5;
-        /// サーバーガイドの新メンバー向けの行動を終えた。
+        /// Completed the server guide's new member actions.
         const COMPLETED_HOME_ACTIONS = 1 << 6;
-        /// ユーザー名・表示名・ニックネームが `AutoMod` に止められている。
+        /// The username, display name, or nickname is blocked by `AutoMod`.
         const AUTOMOD_QUARANTINED_USERNAME = 1 << 7;
-        /// DM の設定の案内を閉じた。
+        /// Dismissed the DM settings upsell.
         const DM_SETTINGS_UPSELL_ACKNOWLEDGED = 1 << 9;
-        /// サーバータグが `AutoMod` に止められている。
+        /// The server tag is blocked by `AutoMod`.
         const AUTOMOD_QUARANTINED_GUILD_TAG = 1 << 10;
     }
 }
 
-/// `OAuth2` のアクセストークンでユーザーをサーバーに入れる
-/// (`PUT /guilds/{id}/members/{user_id}`)。
+/// Adds a user to a server with an `OAuth2` access token
+/// (`PUT /guilds/{id}/members/{user_id}`).
 ///
-/// トークンには `guilds.join` のスコープが要る。認証は、同じアプリの bot のトークンで行う。
-/// `access_token` 以外は省ける (それぞれ書いた権限が要る)。
+/// The token needs the `guilds.join` scope. Authenticate with the bot token of the same application.
+/// Everything except `access_token` may be omitted (each needs the permission noted).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddGuildMember {
-    /// 入れるユーザーのアクセストークン。
+    /// The access token of the user to add.
     pub access_token: BearerToken,
-    /// ニックネーム (`MANAGE_NICKNAMES`)。
+    /// The nickname (`MANAGE_NICKNAMES`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nick: Option<String>,
-    /// ロール (`MANAGE_ROLES`)。
+    /// The roles (`MANAGE_ROLES`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roles: Option<Vec<RoleId>>,
-    /// ボイスでミュートするか (`MUTE_MEMBERS`)。
+    /// Whether to mute in voice (`MUTE_MEMBERS`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mute: Option<bool>,
-    /// ボイスでスピーカーを切るか (`DEAFEN_MEMBERS`)。
+    /// Whether to deafen in voice (`DEAFEN_MEMBERS`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deaf: Option<bool>,
-    /// フラグ (仕様にだけある)。
+    /// The flags (only in the `OpenAPI` spec).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<MemberFlags>,
 }
 
 impl AddGuildMember {
-    /// アクセストークンだけを入れて作る (ほかの項目は `None`)。
+    /// Creates it with only the access token (other fields are `None`).
     #[must_use]
     pub fn new(access_token: impl Into<BearerToken>) -> Self {
         Self {
@@ -123,60 +123,60 @@ impl AddGuildMember {
     }
 }
 
-/// メンバーを変える (`PATCH /guilds/{id}/members/{user_id}`)。
+/// Edits a member (`PATCH /guilds/{id}/members/{user_id}`).
 ///
-/// 送った項目だけが変わる。項目ごとに書いた権限が要る。
+/// Only the fields sent are changed. Each field needs the permission noted.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditMember {
-    /// ニックネーム (`MANAGE_NICKNAMES`)。null で消す。
+    /// The nickname (`MANAGE_NICKNAMES`). Null clears it.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub nick: Nullable<String>,
-    /// ロール (`MANAGE_ROLES`)。ここに書いたものだけになる。
+    /// The roles (`MANAGE_ROLES`). Replaced with exactly those listed here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roles: Option<Vec<RoleId>>,
-    /// ボイスでミュートするか (`MUTE_MEMBERS`)。
+    /// Whether to mute in voice (`MUTE_MEMBERS`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mute: Option<bool>,
-    /// ボイスでスピーカーを切るか (`DEAFEN_MEMBERS`)。
+    /// Whether to deafen in voice (`DEAFEN_MEMBERS`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deaf: Option<bool>,
-    /// 移すボイスチャンネル (`MOVE_MEMBERS`)。null でボイスから切断する。
+    /// The voice channel to move to (`MOVE_MEMBERS`). Null disconnects from voice.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub channel_id: Nullable<ChannelId>,
-    /// タイムアウトが終わる時刻 (`MODERATE_MEMBERS`。28 日先まで)。null で解く。
+    /// When the timeout ends (`MODERATE_MEMBERS`; up to 28 days ahead). Null removes it.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub communication_disabled_until: Nullable<Timestamp>,
-    /// フラグ (`MANAGE_GUILD` などが要る。変えられるのは `BYPASSES_VERIFICATION` だけ)。
+    /// The flags (needs `MANAGE_GUILD` or similar; only `BYPASSES_VERIFICATION` can be changed).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<MemberFlags>,
 }
 
-/// 自分のメンバー情報を変える (`PATCH /guilds/{id}/members/@me`)。
+/// Edits the bot's own member (`PATCH /guilds/{id}/members/@me`).
 ///
-/// 送った項目だけが変わる。null で消す。
+/// Only the fields sent are changed. Null clears a field.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditCurrentMember {
-    /// ニックネーム (`CHANGE_NICKNAME`)。
+    /// The nickname (`CHANGE_NICKNAME`).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub nick: Nullable<String>,
-    /// サーバーでのアバター (data URI)。
+    /// The server avatar (a data URI).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub avatar: Nullable<String>,
-    /// サーバーでのバナー (data URI)。
+    /// The server banner (a data URI).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub banner: Nullable<String>,
-    /// サーバーでの自己紹介。
+    /// The bio in the server.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub bio: Nullable<String>,
 }
 
-/// 自分のニックネームを変える (`PATCH /guilds/{id}/members/@me/nick`。非推奨。
-/// 代わりに [`EditCurrentMember`] を使う)。
+/// Changes the bot's own nickname (`PATCH /guilds/{id}/members/@me/nick`; deprecated.
+/// Use [`EditCurrentMember`] instead).
 ///
-/// 成功したときの応答も同じ形 (変えたあとのニックネーム) として読む。
+/// A successful response is also read in the same shape (the nickname after the change).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditCurrentUserNick {
-    /// ニックネーム (`CHANGE_NICKNAME`)。null で消す。
+    /// The nickname (`CHANGE_NICKNAME`). Null clears it.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub nick: Nullable<String>,
 }
@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントの Guild Member の例 (user は中身を足した)
+        // The Guild Member example from the official docs (with the user contents filled in)
         let member: Member = serde_json::from_str(
             r#"{
               "user": {"id": "1", "username": "nelly", "discriminator": "0", "avatar": null, "global_name": null},
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn decodes_member_without_user() {
-        // MESSAGE_CREATE の member には user がない
+        // The member in MESSAGE_CREATE has no user
         let member: Member = serde_json::from_str(
             r#"{"roles":["2"],"premium_since":null,"pending":false,"nick":null,"mute":false,
                 "joined_at":"2020-01-01T00:00:00+00:00","flags":3,"deaf":false,

@@ -1,29 +1,29 @@
-//! bot のトークン・`OAuth2` のアクセストークン・ボイスサーバーのトークンとセッションの ID (整え方と伏せ字)。
+//! Bot tokens, `OAuth2` access tokens, and voice server tokens and session IDs (normalization and redaction).
 
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// bot のトークン。
+/// A bot token.
 ///
-/// 前後の空白と先頭の `Bot ` を取り除いた形で持つ (どちらの形で渡されても同じになる)。
-/// ログやエラーに出さないよう、Debug は伏せ字にし、Display は実装しない。
-/// 中身が要るとき (認証ヘッダや Identify) だけ [`Token::expose`] で取り出す。
+/// Stored with surrounding whitespace and a leading `Bot ` removed (either form yields the same value).
+/// To keep it out of logs and errors, Debug is redacted and Display is not implemented.
+/// Use [`Token::expose`] only when the contents are needed (the authorization header or Identify).
 ///
-/// JSON では文字列 (Gateway の Identify / Resume で送るため)。読むときも [`Token::new`] と
-/// 同じく整える。
+/// In JSON, a string (sent in the Gateway's Identify / Resume). When read, it is normalized the same
+/// way as [`Token::new`].
 #[derive(Clone, PartialEq, Eq)]
 pub struct Token(String);
 
 impl Token {
-    /// 前後の空白と先頭の `Bot ` を取り除いて作る。
+    /// Creates a token, removing surrounding whitespace and a leading `Bot `.
     #[must_use]
     pub fn new(raw: &str) -> Self {
         let raw = raw.trim();
         Self(raw.strip_prefix("Bot ").unwrap_or(raw).trim().to_owned())
     }
 
-    /// トークンそのもの。送信するときだけ使い、ログには出さない。
+    /// The token itself. Use only when sending; never log it.
     #[must_use]
     pub fn expose(&self) -> &str {
         &self.0
@@ -67,23 +67,23 @@ impl From<String> for Token {
     }
 }
 
-/// `OAuth2` のアクセストークン (`Authorization: Bearer` で送るもの)。
+/// An `OAuth2` access token (sent as `Authorization: Bearer`).
 ///
-/// 前後の空白と先頭の `Bearer ` を取り除いた形で持つ。Debug は伏せ字にし、Display は
-/// 実装しない。JSON では文字列 (トークンの応答の `access_token` など)。読むときも
-/// [`BearerToken::new`] と同じく整える。
+/// Stored with surrounding whitespace and a leading `Bearer ` removed. Debug is redacted and Display
+/// is not implemented. In JSON, a string (such as `access_token` in a token response). When read,
+/// it is normalized the same way as [`BearerToken::new`].
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct BearerToken(String);
 
 impl BearerToken {
-    /// 前後の空白と先頭の `Bearer ` を取り除いて作る。
+    /// Creates a token, removing surrounding whitespace and a leading `Bearer `.
     #[must_use]
     pub fn new(raw: &str) -> Self {
         let raw = raw.trim();
         Self(raw.strip_prefix("Bearer ").unwrap_or(raw).trim().to_owned())
     }
 
-    /// トークンそのもの。送信するときだけ使い、ログには出さない。
+    /// The token itself. Use only when sending; never log it.
     #[must_use]
     pub fn expose(&self) -> &str {
         &self.0
@@ -122,17 +122,17 @@ impl From<String> for BearerToken {
 }
 
 secret_string! {
-    /// ボイスサーバーに接続するためのトークン (`VOICE_SERVER_UPDATE` の `token`)。
+    /// A token for connecting to a voice server (`token` of `VOICE_SERVER_UPDATE`).
     ///
-    /// bot のトークン ([`Token`]) とは別物で、手を加えずにそのまま持つ。Debug は伏せ字にする。
+    /// Distinct from the bot token ([`Token`]); kept as is without modification. Debug is redacted.
     pub struct VoiceToken;
 }
 
 secret_string! {
-    /// Voice Gateway のセッションの ID (自分の `VOICE_STATE_UPDATE` の `session_id`)。
+    /// A Voice Gateway session ID (`session_id` of the bot's own `VOICE_STATE_UPDATE`).
     ///
-    /// ボイスサーバーのトークンと組みで VC の接続に使うので、Debug は伏せ字にする。
-    /// 値には手を加えない。
+    /// Used together with the voice server token to connect to voice, so Debug is redacted.
+    /// The value is not modified.
     pub struct VoiceSessionId;
 }
 

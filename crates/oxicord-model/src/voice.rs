@@ -1,58 +1,58 @@
-//! ボイスの状態。
+//! Voice states.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{ChannelId, GuildId, Member, Nullable, Timestamp, UserId};
 
-/// ユーザーのボイスの状態。
+/// A user's voice state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// 接続しているチャンネル。切断していれば `None`。
+    /// The connected channel. `None` if disconnected.
     pub channel_id: Option<ChannelId>,
     pub user_id: UserId,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member: Option<Member>,
     pub session_id: String,
-    /// サーバーにスピーカーミュートされているか。
+    /// Whether the user is deafened by the server.
     #[serde(default)]
     pub deaf: bool,
-    /// サーバーにミュートされているか。
+    /// Whether the user is muted by the server.
     #[serde(default)]
     pub mute: bool,
-    /// 自分でスピーカーミュートしているか。
+    /// Whether the user has deafened themselves.
     #[serde(default)]
     pub self_deaf: bool,
-    /// 自分でミュートしているか。
+    /// Whether the user has muted themselves.
     #[serde(default)]
     pub self_mute: bool,
-    /// 画面共有 (Go Live) をしているか。
+    /// Whether the user is screen sharing (Go Live).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub self_stream: Option<bool>,
-    /// カメラをオンにしているか。
+    /// Whether the user's camera is on.
     #[serde(default)]
     pub self_video: bool,
-    /// 話す権限を止められているか (ステージの聞き手など)。
+    /// Whether the user's permission to speak is suppressed (such as a stage listener).
     #[serde(default)]
     pub suppress: bool,
-    /// ステージで発言をリクエストした時刻。
+    /// When the user requested to speak on a stage.
     pub request_to_speak_timestamp: Option<Timestamp>,
 }
 
-/// ステージでのボイスの状態を変える
-/// (`PATCH /guilds/{id}/voice-states/@me` と `PATCH /guilds/{id}/voice-states/{user_id}`)。
+/// Edits a voice state on a stage
+/// (`PATCH /guilds/{id}/voice-states/@me` and `PATCH /guilds/{id}/voice-states/{user_id}`).
 ///
-/// ほかの人の状態を変えるときは `request_to_speak_timestamp` を使わない。
+/// Do not use `request_to_speak_timestamp` when editing another user's state.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditVoiceState {
-    /// ステージチャンネル (いま入っているもの)。
+    /// The stage channel (the one currently joined).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,
-    /// 話す権限を止めるか。
+    /// Whether to suppress the permission to speak.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suppress: Option<bool>,
-    /// 発言をリクエストした時刻 (現在か未来)。null でリクエストを取り下げる。
+    /// When the user requested to speak (now or in the future). Null withdraws the request.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub request_to_speak_timestamp: Nullable<Timestamp>,
 }
@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントの Voice State の例
+        // The Voice State example from the official docs
         let state: VoiceState = serde_json::from_str(
             r#"{
               "channel_id": "157733188964188161",

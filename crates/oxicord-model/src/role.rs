@@ -1,39 +1,39 @@
-//! ロール。
+//! Roles.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{IntegrationId, Nullable, Permissions, RoleId, SkuId, UserId};
 
-/// サーバーのロール。
+/// A server role.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Role {
     pub id: RoleId,
     pub name: String,
-    /// 色 (0xRRGGBB、0 は色なし)。非推奨で、`colors.primary_color` と同じ値。
+    /// The color (0xRRGGBB, 0 means no color). Deprecated; the same value as `colors.primary_color`.
     pub color: u32,
     pub colors: RoleColors,
-    /// メンバー一覧で分けて表示するか。
+    /// Whether it is displayed separately in the member list.
     pub hoist: bool,
-    /// アイコンの画像のハッシュ。
+    /// The hash of the icon image.
     pub icon: Option<String>,
-    /// アイコン代わりの Unicode 絵文字。
+    /// A Unicode emoji used in place of an icon.
     pub unicode_emoji: Option<String>,
-    /// 並び順 (同じ値なら ID 順)。
+    /// The sort position (ties are ordered by ID).
     pub position: i32,
     pub permissions: Permissions,
-    /// 連携 (bot など) が管理しているか。
+    /// Whether it is managed by an integration (a bot and so on).
     pub managed: bool,
-    /// メンションできるか。
+    /// Whether it is mentionable.
     pub mentionable: bool,
     pub tags: Option<RoleTags>,
     #[serde(default)]
     pub flags: RoleFlags,
 }
 
-/// ロールの色。
+/// The colors of a role.
 ///
-/// 受け取るときは `primary_color` が必ずある (0 は色なし)。
-/// 送るときは、`secondary_color` を入れるとグラデーション、`tertiary_color` も入れるとホログラフになる。
+/// When received, `primary_color` is always present (0 means no color).
+/// When sent, setting `secondary_color` makes a gradient, and also setting `tertiary_color` makes it holographic.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct RoleColors {
     #[serde(default)]
@@ -42,36 +42,36 @@ pub struct RoleColors {
     pub tertiary_color: Option<u32>,
 }
 
-/// ロールの由来。
+/// The origin of a role.
 ///
-/// Discord は、真偽を「項目が null で入っていれば `true`、なければ `false`」で表す
-/// (`premium_subscriber` など)。ここでは bool にする。
+/// Discord represents booleans as "`true` if the field is present as null, `false` if absent"
+/// (`premium_subscriber` and so on). Here they are bools.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct RoleTags {
-    /// この bot のロール。
+    /// The role of this bot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bot_id: Option<UserId>,
-    /// この連携のロール。
+    /// The role of this integration.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integration_id: Option<IntegrationId>,
-    /// サーバーブースターのロールか。
+    /// Whether this is the server booster role.
     #[serde(
         default,
         with = "crate::serde_helpers::null_flag",
         skip_serializing_if = "crate::serde_helpers::is_false"
     )]
     pub premium_subscriber: bool,
-    /// ロールのサブスクリプションの SKU (とリスティング)。
+    /// The SKU (and listing) of the role subscription.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subscription_listing_id: Option<SkuId>,
-    /// 購入できるロールか。
+    /// Whether the role is purchasable.
     #[serde(
         default,
         with = "crate::serde_helpers::null_flag",
         skip_serializing_if = "crate::serde_helpers::is_false"
     )]
     pub available_for_purchase: bool,
-    /// サーバーのリンクロールか。
+    /// Whether this is a linked role of the server.
     #[serde(
         default,
         with = "crate::serde_helpers::null_flag",
@@ -81,25 +81,25 @@ pub struct RoleTags {
 }
 
 flags! {
-    /// ロールのフラグ。
+    /// Role flags.
     ///
-    /// ビットは公式ドキュメント (developers/topics/permissions.mdx の Role Flags) から。
+    /// Bits from the official docs (Role Flags in developers/topics/permissions.mdx).
     pub struct RoleFlags: u64 {
-        /// オンボーディングの質問でメンバーが選べる。
+        /// Members can select it in an onboarding prompt.
         const IN_PROMPT = 1 << 0;
     }
 }
 
-/// ロールを作る・変える (`POST /guilds/{id}/roles` と `PATCH /guilds/{id}/roles/{id}`)。
+/// Creates or edits a role (`POST /guilds/{id}/roles` and `PATCH /guilds/{id}/roles/{id}`).
 ///
-/// 入れなかった項目は、作るときは既定の値、変えるときはそのまま。
+/// Fields not set take the default value when creating and stay unchanged when editing.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditRole {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permissions: Option<Permissions>,
-    /// 色 (非推奨。`colors` を使う)。
+    /// The color (deprecated; use `colors`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -108,15 +108,15 @@ pub struct EditRole {
     pub hoist: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mentionable: Option<bool>,
-    /// アイコンの画像 (data URI)。null で消す。
+    /// The icon image (a data URI). Null clears it.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub icon: Nullable<String>,
-    /// アイコン代わりの Unicode 絵文字。null で消す。
+    /// A Unicode emoji used in place of an icon. Null clears it.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub unicode_emoji: Nullable<String>,
 }
 
-/// ロールの並び順を変える (`PATCH /guilds/{id}/roles` の配列の要素)。
+/// Changes the position of a role (an element of the array for `PATCH /guilds/{id}/roles`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateRolePosition {
     pub id: RoleId,
@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントのロールの例
+        // The role example from the official docs
         let role: Role = serde_json::from_str(
             r#"{
               "id": "41771983423143936",

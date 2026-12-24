@@ -1,16 +1,16 @@
-//! Discord の Snowflake ID。
+//! Discord Snowflake IDs.
 //!
-//! 何の ID かを型で区別する ([`GuildId`], [`ChannelId`], [`UserId`] など)。
-//! `guild_id` に `channel_id` を渡すような取り違えは、コンパイルの時点で分かる。
+//! The type tells what an ID refers to ([`GuildId`], [`ChannelId`], [`UserId`], and so on).
+//! Mix-ups such as passing a `channel_id` as a `guild_id` are caught at compile time.
 //!
 //! ```compile_fail
 //! use oxicord_model::{ChannelId, GuildId};
 //!
 //! fn leave(guild: GuildId) {}
-//! leave(ChannelId::new(1)); // 型が違うのでコンパイルできない
+//! leave(ChannelId::new(1)); // does not compile because the types differ
 //! ```
 //!
-//! ID の種類を足すときは、[`marker`] に目印の型を 1 つ足し、下に別名を 1 行足す。
+//! To add a kind of ID, add one marker type to [`marker`] and one alias line below.
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -24,16 +24,16 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::Timestamp;
 
-/// ID の種類を表す目印。値は持たない。
+/// Markers that represent the kind of an ID. They hold no value.
 pub mod marker {
-    /// 目印の型が持つ名前 (Debug に出す)。
+    /// The name of the marker type (shown in Debug).
     pub trait Marker {
         const NAME: &'static str;
     }
 
     macro_rules! markers {
         ($($name:ident => $label:literal),* $(,)?) => {$(
-            #[doc = concat!("[`", $label, "`](crate::", $label, ") の目印。")]
+            #[doc = concat!("The marker for [`", $label, "`](crate::", $label, ").")]
             #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
             pub enum $name {}
 
@@ -85,26 +85,26 @@ pub type AuditLogEntryId = Id<marker::AuditLogEntry>;
 pub type AutoModerationRuleId = Id<marker::AutoModerationRule>;
 pub type ChannelId = Id<marker::Channel>;
 pub type CommandId = Id<marker::Command>;
-/// コマンドの権限の対象 (ロール・ユーザー・チャンネルのどれか、またはサーバー全体)。
+/// The target of a command permission (a role, a user, a channel, or the whole server).
 pub type CommandPermissionId = Id<marker::CommandPermission>;
 pub type EmojiId = Id<marker::Emoji>;
 pub type EntitlementId = Id<marker::Entitlement>;
-/// フォーラム・メディアチャンネルのタグ。
+/// A tag of a forum or media channel.
 pub type ForumTagId = Id<marker::ForumTag>;
-/// 何の ID かが文脈で変わるもの (権限の上書きの対象、監査ログの対象など)。
-/// 使うときに [`Id::cast`] で決まった種類にする。
+/// An ID whose kind depends on context (the target of a permission overwrite, of an audit log entry, and so on).
+/// Convert it to a concrete kind with [`Id::cast`] when using it.
 pub type GenericId = Id<marker::Generic>;
 pub type GuildId = Id<marker::Guild>;
 pub type IntegrationId = Id<marker::Integration>;
 pub type InteractionId = Id<marker::Interaction>;
-/// サーバーへの参加申請。
+/// A request to join a server.
 pub type JoinRequestId = Id<marker::JoinRequest>;
 pub type LobbyId = Id<marker::Lobby>;
 pub type MessageId = Id<marker::Message>;
 pub type OAuth2ApplicationId = Id<marker::OAuth2Application>;
-/// オンボーディングの質問。
+/// An onboarding prompt.
 pub type OnboardingPromptId = Id<marker::OnboardingPrompt>;
-/// オンボーディングの質問の選択肢。
+/// An option of an onboarding prompt.
 pub type OnboardingPromptOptionId = Id<marker::OnboardingPromptOption>;
 pub type RoleId = Id<marker::Role>;
 pub type ScheduledEventId = Id<marker::ScheduledEvent>;
@@ -119,15 +119,15 @@ pub type TeamId = Id<marker::Team>;
 pub type UserId = Id<marker::User>;
 pub type WebhookId = Id<marker::Webhook>;
 
-/// Discord の紀元 (2015-01-01T00:00:00Z) の Unix 時刻 (ミリ秒)。
+/// The Discord epoch (2015-01-01T00:00:00Z) as Unix time in milliseconds.
 pub const DISCORD_EPOCH_MILLIS: u64 = 1_420_070_400_000;
 
-/// Snowflake ID。`T` は何の ID かを表す目印 ([`marker`])。
+/// A Snowflake ID. `T` is a marker for what the ID refers to ([`marker`]).
 ///
-/// JSON では文字列で届くが、内部では u64 で持つ。数値で届いても読める。
+/// Arrives as a string in JSON but is stored internally as a u64. Numbers can be read too.
 pub struct Id<T> {
     value: u64,
-    // fn() -> T にしておくと、T によって Send / Sync などが変わらない
+    // Using fn() -> T keeps Send / Sync and the like independent of T
     _marker: PhantomData<fn() -> T>,
 }
 
@@ -145,31 +145,31 @@ impl<T> Id<T> {
         self.value
     }
 
-    /// 作られた時刻 (Unix 時刻のミリ秒)。Snowflake の上位 42 ビットは Discord の紀元 (2015 年) からのミリ秒。
+    /// The creation time (Unix time in milliseconds). The top 42 bits of a Snowflake are milliseconds since the Discord epoch (2015).
     #[must_use]
     pub const fn created_at_millis(self) -> u64 {
         (self.value >> 22) + DISCORD_EPOCH_MILLIS
     }
 
-    /// 作られた時刻。
+    /// The creation time.
     #[must_use]
     pub fn created_at(self) -> Timestamp {
-        // 上位 42 ビット + 紀元なので i64 に必ず収まり、時刻の範囲にも収まる
+        // The top 42 bits plus the epoch always fit in an i64 and within the timestamp range
         let millis = i64::try_from(self.created_at_millis()).unwrap_or(i64::MAX);
         Timestamp::from_unix_millis(millis).expect("snowflake time is always in range")
     }
 
-    /// 別の種類の ID として扱う。
+    /// Treats this as an ID of another kind.
     ///
-    /// Discord には同じ値を別の意味で使うものがある (サーバーの ID と、その
-    /// サーバーの @everyone ロールの ID など)。そういうときだけ明示的に使う。
+    /// Discord uses the same value with different meanings in some places (a server's ID and the ID
+    /// of that server's @everyone role, and so on). Use this explicitly only in such cases.
     #[must_use]
     pub const fn cast<U>(self) -> Id<U> {
         Id::new(self.value)
     }
 }
 
-// derive は T にも Clone などを求めてしまうので、手で書く (中身は u64 だけ)
+// derive would also require Clone and the like on T, so these are written by hand (the contents are just a u64)
 
 impl<T> Clone for Id<T> {
     fn clone(&self) -> Self {
@@ -281,7 +281,7 @@ mod tests {
 
     #[test]
     fn knows_when_it_was_made() {
-        // 公式ドキュメントの例 (175928847299117063 は 2016-04-30T11:18:25.796Z)
+        // The example from the official docs (175928847299117063 is 2016-04-30T11:18:25.796Z)
         let id = UserId::new(175928847299117063);
         assert_eq!(id.created_at_millis(), 1_462_015_105_796);
         assert_eq!(id.created_at().unix_millis(), 1_462_015_105_796);

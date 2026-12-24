@@ -1,48 +1,48 @@
-//! スタンプ。
+//! Stickers.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{GenericId, GuildId, Nullable, SkuId, StickerId, StickerPackId, User};
 
-/// スタンプ。公式のスタンプ (パックに入っているもの) とサーバーのスタンプの両方。
+/// A sticker. Covers both standard stickers (those in packs) and server stickers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sticker {
     pub id: StickerId,
-    /// 公式のスタンプのとき、入っているパック。
+    /// For a standard sticker, the pack it belongs to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pack_id: Option<StickerPackId>,
     pub name: String,
     pub description: Option<String>,
-    /// 候補に出すための語 (公式のスタンプではカンマ区切り)。
+    /// Words used for suggestions (comma-separated for standard stickers).
     pub tags: String,
     #[serde(rename = "type")]
     pub kind: StickerType,
     pub format_type: Option<StickerFormatType>,
-    /// サーバーのスタンプが使えるか (ブーストが減って使えなくなると `false`)。省かれたら `true`。
+    /// Whether a server sticker is usable (`false` when it becomes unusable because boosts were lost). `true` if omitted.
     #[serde(default = "crate::serde_helpers::default_true")]
     pub available: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// サーバーのスタンプを登録したユーザー (権限があるときだけ)。
+    /// The user who uploaded the server sticker (only with the required permissions).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
-    /// 公式のスタンプの、パックの中での並び順。
+    /// The sort order of a standard sticker within its pack.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sort_value: Option<i32>,
 }
 
 int_enum! {
-    /// スタンプの種類。
+    /// The type of a sticker.
     pub enum StickerType: u8 {
-        /// 公式のスタンプ (パックに入っている)。
+        /// A standard sticker (in a pack).
         Standard = 1,
-        /// サーバーのスタンプ。
+        /// A server sticker.
         Guild = 2,
     }
 }
 
 int_enum! {
-    /// スタンプの画像の形式。
+    /// The image format of a sticker.
     pub enum StickerFormatType: u8 {
         Png = 1,
         Apng = 2,
@@ -51,50 +51,50 @@ int_enum! {
     }
 }
 
-/// 公式のスタンプのパック。
+/// A pack of standard stickers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StickerPack {
     pub id: StickerPackId,
     pub stickers: Vec<Sticker>,
     pub name: String,
     pub sku_id: SkuId,
-    /// 表紙に出すスタンプ。
+    /// The sticker shown on the cover.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover_sticker_id: Option<StickerId>,
     pub description: Option<String>,
-    /// バナーの画像の ID。
+    /// The ID of the banner image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub banner_asset_id: Option<GenericId>,
 }
 
-/// スタンプのパックの一覧 (`GET /sticker-packs`)。
+/// A list of sticker packs (`GET /sticker-packs`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StickerPacks {
     pub sticker_packs: Vec<StickerPack>,
 }
 
-/// サーバーのスタンプを作るときの、ファイル以外の項目 (`POST /guilds/{id}/stickers`)。
+/// The non-file fields used when creating a server sticker (`POST /guilds/{id}/stickers`).
 ///
-/// JSON ではなく `multipart/form-data` の項目として、画像のファイル (`file`) と一緒に送る。
+/// Sent not as JSON but as `multipart/form-data` fields, together with the image file (`file`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CreateSticker {
-    /// 名前 (2-30 文字)。
+    /// The name (2-30 characters).
     pub name: String,
-    /// 自動補完・候補に使う語 (200 文字まで)。
+    /// Words used for autocomplete and suggestions (up to 200 characters).
     pub tags: String,
-    /// 説明 (空か 2-100 文字)。
+    /// The description (empty or 2-100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
 }
 
-/// サーバーのスタンプを変える (`PATCH /guilds/{id}/stickers/{sticker_id}`)。送った項目だけが変わる。
+/// Edits a server sticker (`PATCH /guilds/{id}/stickers/{sticker_id}`). Only the fields sent are changed.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EditSticker {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<String>,
-    /// 説明。null で消す。
+    /// The description. Null clears it.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub description: Nullable<String>,
 }
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn decodes_documented_example() {
-        // 公式ドキュメントの Sticker の例
+        // The Sticker example from the official docs
         let sticker: Sticker = serde_json::from_str(
             r#"{
               "id": "749054660769218631",

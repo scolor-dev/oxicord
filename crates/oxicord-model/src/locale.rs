@@ -1,77 +1,77 @@
-//! 言語 (ロケール)。
+//! Languages (locales).
 
 str_enum! {
-    /// Discord が対応している言語。
+    /// A language supported by Discord.
     ///
-    /// 値は公式の仕様 (`AvailableLocalesEnum`) と公式ドキュメント (developers/reference.mdx の Locales) から。
+    /// Values from the `OpenAPI` spec (`AvailableLocalesEnum`) and the official docs (Locales in developers/reference.mdx).
     pub enum Locale {
-        /// アラビア語。
+        /// Arabic.
         Arabic = "ar",
-        /// ブルガリア語。
+        /// Bulgarian.
         Bulgarian = "bg",
-        /// チェコ語。
+        /// Czech.
         Czech = "cs",
-        /// デンマーク語。
+        /// Danish.
         Danish = "da",
-        /// ドイツ語。
+        /// German.
         German = "de",
-        /// ギリシャ語。
+        /// Greek.
         Greek = "el",
-        /// 英語 (イギリス)。
+        /// English (United Kingdom).
         EnglishGb = "en-GB",
-        /// 英語 (アメリカ)。
+        /// English (United States).
         EnglishUs = "en-US",
-        /// スペイン語 (中南米)。
+        /// Spanish (Latin America).
         SpanishLatam = "es-419",
-        /// スペイン語 (スペイン)。
+        /// Spanish (Spain).
         SpanishEs = "es-ES",
-        /// フィンランド語。
+        /// Finnish.
         Finnish = "fi",
-        /// フランス語。
+        /// French.
         French = "fr",
-        /// ヘブライ語。
+        /// Hebrew.
         Hebrew = "he",
-        /// ヒンディー語。
+        /// Hindi.
         Hindi = "hi",
-        /// クロアチア語。
+        /// Croatian.
         Croatian = "hr",
-        /// ハンガリー語。
+        /// Hungarian.
         Hungarian = "hu",
-        /// インドネシア語。
+        /// Indonesian.
         Indonesian = "id",
-        /// イタリア語。
+        /// Italian.
         Italian = "it",
-        /// 日本語。
+        /// Japanese.
         Japanese = "ja",
-        /// 韓国語。
+        /// Korean.
         Korean = "ko",
-        /// リトアニア語。
+        /// Lithuanian.
         Lithuanian = "lt",
-        /// オランダ語。
+        /// Dutch.
         Dutch = "nl",
-        /// ノルウェー語。
+        /// Norwegian.
         Norwegian = "no",
-        /// ポーランド語。
+        /// Polish.
         Polish = "pl",
-        /// ポルトガル語 (ブラジル)。
+        /// Portuguese (Brazil).
         PortugueseBr = "pt-BR",
-        /// ルーマニア語。
+        /// Romanian.
         Romanian = "ro",
-        /// ロシア語。
+        /// Russian.
         Russian = "ru",
-        /// スウェーデン語。
+        /// Swedish.
         Swedish = "sv-SE",
-        /// タイ語。
+        /// Thai.
         Thai = "th",
-        /// トルコ語。
+        /// Turkish.
         Turkish = "tr",
-        /// ウクライナ語。
+        /// Ukrainian.
         Ukrainian = "uk",
-        /// ベトナム語。
+        /// Vietnamese.
         Vietnamese = "vi",
-        /// 中国語 (中国)。
+        /// Chinese (China).
         ChineseCn = "zh-CN",
-        /// 中国語 (台湾)。
+        /// Chinese (Taiwan).
         ChineseTw = "zh-TW",
     }
 }
