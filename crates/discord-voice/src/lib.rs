@@ -72,9 +72,16 @@ pub mod testing;
 #[cfg(test)]
 mod tests;
 
+use tokio::sync::{mpsc, watch};
+use tokio::task::JoinHandle;
+use tracing::Instrument;
+
 pub use config::{VoiceConfig, VoiceServer};
-pub use crypto::{Cipher, CryptoError, EncryptionMode, SUPPORTED_MODES, SecretKey, choose_mode};
+pub use crypto::{Cipher, CryptoError, SUPPORTED_MODES, choose_mode};
 pub use dave::MAX_DAVE_PROTOCOL_VERSION;
+// 暗号化モードと鍵の型は discord-model にある (Voice Gateway のメッセージに入るため)。
+// [`Cipher`] と一緒に使うので、ここからも使えるようにしておく
+pub use discord_model::{EncryptionMode, SecretKey};
 pub use error::{ConnectionError, Error};
 pub use event::{Disconnected, VoiceAudio, VoiceEvent, VoiceEvents, VoiceReady};
 pub use handle::{HandleError, VoiceHandle};
@@ -83,9 +90,6 @@ pub use pacing::{
     FRAME_DURATION, Pacer, SAMPLES_PER_FRAME, SILENCE_FRAME, SILENCE_FRAMES_BEFORE_STOP,
 };
 pub use packet::{AudioPacket, Incoming, Outgoing, PacketError, SequenceFilter, open};
-
-use tokio::sync::{mpsc, watch};
-use tokio::task::JoinHandle;
 
 /// 起動した VC の接続。
 #[derive(Debug)]
@@ -107,8 +111,10 @@ impl Voice {
         let (frame_tx, frame_rx) = mpsc::channel(handle::FRAME_QUEUE);
         let (command_tx, command_rx) = mpsc::channel(handle::COMMAND_QUEUE);
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        // サーバーごとに別の接続を持つので、ログにサーバーの ID を付ける
+        let span = tracing::info_span!("voice", guild_id = %config.guild_id);
         let runner = connection::Runner::new(config, event_tx, frame_rx, command_rx, shutdown_rx);
-        let task = tokio::spawn(runner.run());
+        let task = tokio::spawn(runner.run().instrument(span));
         Self {
             handle: VoiceHandle::new(frame_tx, command_tx, shutdown_tx),
             events,

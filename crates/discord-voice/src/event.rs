@@ -24,9 +24,15 @@ pub enum VoiceEvent {
         flags: SpeakingFlags,
     },
     /// ほかの人がチャンネルに入った (接続した直後は、すでにいる人の分も届く)。
-    ClientsConnect { user_ids: Vec<UserId> },
+    ClientsConnect {
+        /// 入った人。
+        user_ids: Vec<UserId>,
+    },
     /// ほかの人がチャンネルから抜けた。
-    ClientDisconnect { user_id: UserId },
+    ClientDisconnect {
+        /// 抜けた人。
+        user_id: UserId,
+    },
     /// E2EE (DAVE) のプロトコルのバージョンが変わった (0 なら E2EE なし)。
     DaveProtocolChanged {
         version: u16,

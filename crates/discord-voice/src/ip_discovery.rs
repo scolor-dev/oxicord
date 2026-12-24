@@ -12,6 +12,8 @@ use std::time::Duration;
 
 use tokio::net::UdpSocket;
 
+use crate::packet::MAX_UDP_PACKET;
+
 /// 要求・応答の長さ。
 pub const PACKET_LEN: usize = 74;
 
@@ -36,14 +38,16 @@ pub struct Discovered {
 
 /// IP Discovery に失敗した。
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum IpDiscoveryError {
-    #[error("udp socket error")]
+    /// UDP のソケットの操作に失敗した。
+    #[error("UDP socket error")]
     Io(#[from] std::io::Error),
     /// 決まった回数送り直しても応答がなかった。
-    #[error("no ip discovery response after {0} attempts")]
+    #[error("no IP Discovery response after {0} attempts")]
     Timeout(u32),
     /// 応答の形が違う。
-    #[error("malformed ip discovery response: {0}")]
+    #[error("malformed IP Discovery response: {0}")]
     Malformed(&'static str),
 }
 
@@ -119,20 +123,23 @@ async fn discover_with(
     attempts: u32,
 ) -> Result<Discovered, IpDiscoveryError> {
     let req = request(ssrc);
-    let mut buf = [0u8; 1500];
+    let mut buf = [0u8; MAX_UDP_PACKET];
     for attempt in 1..=attempts {
         socket.send(&req).await?;
         let deadline = tokio::time::Instant::now() + attempt_timeout;
         loop {
             let Ok(received) = tokio::time::timeout_at(deadline, socket.recv(&mut buf)).await
             else {
-                tracing::debug!(attempt, "no ip discovery response yet");
+                tracing::debug!(attempt, "no IP Discovery response yet");
                 break;
             };
             let n = received?;
             match parse_response(&buf[..n], ssrc) {
                 Ok(found) => return Ok(found),
-                Err(e) => tracing::debug!(error = %e, "ignoring a packet during ip discovery"),
+                Err(e) => tracing::debug!(
+                    error = &e as &dyn std::error::Error,
+                    "ignoring a packet during IP Discovery"
+                ),
             }
         }
     }

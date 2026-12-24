@@ -45,6 +45,9 @@ type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 type Sink = SplitSink<Ws, WsMessage>;
 type Stream = SplitStream<Ws>;
 
+/// こちらから閉じるときの close code (ふつうの終わり)。
+const CLOSE_NORMAL: u16 = 1000;
+
 /// close frame を送るのを待つ時間。すでに切れていたり詰まっていたりすることもあるので、
 /// 長くは待たない。
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -233,16 +236,12 @@ impl Runner {
             }
             match result {
                 Ok(Outcome::Shutdown) => return Ok(()),
-                Ok(Outcome::Fatal(code)) => {
-                    tracing::info!(code = code.value(), "voice connection closed by discord");
-                    return Err(Error::Closed(code));
-                }
+                Ok(Outcome::Fatal(code)) => return Err(Error::Closed(code)),
                 Ok(Outcome::ServerChanged) => {
                     tracing::info!("voice server changed; reconnecting");
                     self.failures = 0;
                     self.backoff.reset();
                     resume = false;
-                    continue;
                 }
                 Ok(Outcome::Reconnect { code, resume: r }) => {
                     resume = r && self.can_resume();
@@ -380,13 +379,13 @@ impl Runner {
         let url = server.url();
         let connecting = timeout(timings.connect_timeout, connect_async(&url));
         let ws = tokio::select! {
-            r = connecting => r.map_err(|_| ConnectionError::Timeout("voice gateway connection"))??.0,
+            r = connecting => r.map_err(|_| ConnectionError::Timeout("connecting"))??.0,
             () = Self::shutdown_signal(self.shutdown.clone()) => return Ok(Outcome::Shutdown),
         };
         let (mut sink, mut stream) = ws.split();
 
         let hello = match timeout(timings.hello_timeout, read_hello(&mut stream)).await {
-            Err(_) => return Err(ConnectionError::Timeout("voice hello")),
+            Err(_) => return Err(ConnectionError::Timeout("waiting for Hello")),
             Ok(Err(e)) => return Err(e),
             Ok(Ok(Err(outcome))) => return Ok(outcome),
             Ok(Ok(Ok(hello))) => hello,
@@ -438,7 +437,7 @@ impl Runner {
             };
             match wake {
                 Wake::Shutdown => {
-                    close(&mut sink, 1000).await;
+                    close(&mut sink, CLOSE_NORMAL).await;
                     return Ok(Outcome::Shutdown);
                 }
                 Wake::Message(None) => {
@@ -474,15 +473,17 @@ impl Runner {
                     return Err(ConnectionError::Timeout(if resume {
                         "waiting for Resumed"
                     } else {
-                        "voice session description"
+                        "waiting for Session Description"
                     }));
                 }
                 Wake::Udp(Ok(n)) => self.on_udp(&buf[..n]),
-                Wake::Udp(Err(e)) => tracing::debug!(error = %e, "voice udp receive error"),
+                Wake::Udp(Err(e)) => {
+                    tracing::debug!(error = &e as &dyn std::error::Error, "UDP receive error");
+                }
                 Wake::Command(None) => self.commands_open = false,
                 Wake::Command(Some(c)) => {
                     if self.on_command(c) {
-                        close(&mut sink, 1000).await;
+                        close(&mut sink, CLOSE_NORMAL).await;
                         return Ok(Outcome::ServerChanged);
                     }
                 }
@@ -506,7 +507,10 @@ impl Runner {
                 let envelope: Envelope = match serde_json::from_str(&text) {
                     Ok(e) => e,
                     Err(e) => {
-                        tracing::warn!(error = %e, "unreadable voice gateway message");
+                        tracing::warn!(
+                            error = &e as &dyn std::error::Error,
+                            "unreadable voice gateway message"
+                        );
                         return Ok(None);
                     }
                 };
@@ -524,7 +528,11 @@ impl Runner {
                         self.on_server_message(sink, m, heartbeat, established_at)
                             .await?;
                     }
-                    Err(e) => tracing::warn!(op, error = %e, "failed to decode a voice message"),
+                    Err(e) => tracing::warn!(
+                        op,
+                        error = &e as &dyn std::error::Error,
+                        "failed to decode a voice gateway message"
+                    ),
                 }
                 Ok(None)
             }
@@ -534,7 +542,10 @@ impl Runner {
                         self.seq_ack = Some(seq);
                         self.on_dave_binary(sink, m).await?;
                     }
-                    Err(e) => tracing::warn!(error = %e, "unreadable voice binary message"),
+                    Err(e) => tracing::warn!(
+                        error = &e as &dyn std::error::Error,
+                        "unreadable voice gateway binary message"
+                    ),
                 }
                 Ok(None)
             }
@@ -555,7 +566,7 @@ impl Runner {
             VoiceServerMessage::SessionDescription(sd) => {
                 let Some(udp) = self.pending_udp.take() else {
                     return Err(ConnectionError::Protocol(
-                        "session description before ready".into(),
+                        "Session Description before Ready",
                     ));
                 };
                 let cipher = Cipher::new(&sd.mode, &sd.secret_key)?;
@@ -635,7 +646,10 @@ impl Runner {
                 self.send_replies(sink, replies).await?;
             }
             VoiceServerMessage::MediaSinkWants(_) => {}
-            other => tracing::debug!(op = other.opcode().value(), "ignoring a voice message"),
+            other => tracing::debug!(
+                op = other.opcode().value(),
+                "ignoring a voice gateway message"
+            ),
         }
         Ok(())
     }
@@ -646,9 +660,8 @@ impl Runner {
         sink: &mut Sink,
         ready: VoiceReady,
     ) -> Result<(), ConnectionError> {
-        let mode = choose_mode(&ready.modes).ok_or_else(|| {
-            ConnectionError::Protocol("no supported encryption mode is offered".into())
-        })?;
+        let mode = choose_mode(&ready.modes)
+            .ok_or_else(|| ConnectionError::Protocol("no supported encryption mode is offered"))?;
         let bind = if ready.ip.contains(':') {
             "[::]:0"
         } else {
@@ -657,7 +670,7 @@ impl Runner {
         let socket = UdpSocket::bind(bind).await?;
         socket.connect((ready.ip.as_str(), ready.port)).await?;
         let found = discover(&socket, ready.ssrc).await?;
-        tracing::debug!(port = found.port, "voice ip discovery done");
+        tracing::debug!(port = found.port, "IP Discovery done");
         self.send_json(sink, &SelectProtocol::udp(found.address, found.port, mode))
             .await?;
         self.pending_udp = Some(PendingUdp {
@@ -691,7 +704,7 @@ impl Runner {
                 welcome,
             } => self.dave.on_welcome(transition_id, &welcome, &recognized),
             other => {
-                tracing::debug!(?other, "ignoring a dave message");
+                tracing::debug!(?other, "ignoring a DAVE binary message");
                 Vec::new()
             }
         };
@@ -748,7 +761,10 @@ impl Runner {
             Ok(Incoming::Audio(a)) => a,
             Ok(_) => return,
             Err(e) => {
-                tracing::trace!(error = %e, "dropping an unreadable voice packet");
+                tracing::trace!(
+                    error = &e as &dyn std::error::Error,
+                    "dropping an unreadable voice packet"
+                );
                 return;
             }
         };
@@ -757,10 +773,12 @@ impl Runner {
         }
         let user_id = self.ssrc_users.get(&audio.ssrc).copied();
         let opus = match user_id {
-            Some(user) => match self.dave.decrypt(user.get(), audio.frame) {
-                Some(f) => f,
-                None => return,
-            },
+            Some(user) => {
+                let Some(frame) = self.dave.decrypt(user.get(), audio.frame) else {
+                    return;
+                };
+                frame
+            }
             // 誰の音声か分からないと DAVE の鍵を選べない
             None if self.dave.protocol_version() != 0 => return,
             None => audio.frame,
@@ -833,12 +851,18 @@ impl Runner {
         let packet = match media.out.seal(&encrypted) {
             Ok(p) => p,
             Err(e) => {
-                tracing::warn!(error = %e, "failed to encrypt a voice packet");
+                tracing::warn!(
+                    error = &e as &dyn std::error::Error,
+                    "failed to encrypt a voice packet"
+                );
                 return;
             }
         };
         if let Err(e) = media.socket.send(&packet).await {
-            tracing::debug!(error = %e, "failed to send a voice packet");
+            tracing::debug!(
+                error = &e as &dyn std::error::Error,
+                "failed to send a voice packet"
+            );
         }
     }
 
@@ -854,7 +878,7 @@ impl Runner {
     async fn send_ws(&self, sink: &mut Sink, message: WsMessage) -> Result<(), ConnectionError> {
         timeout(self.config.timings.send_timeout, sink.send(message))
             .await
-            .map_err(|_| ConnectionError::Timeout("voice gateway send"))??;
+            .map_err(|_| ConnectionError::Timeout("sending"))??;
         Ok(())
     }
 }
@@ -879,7 +903,7 @@ async fn read_hello(stream: &mut Stream) -> Result<Result<VoiceHello, Outcome>, 
                 if envelope.op == VoiceOpcode::Hello.value() {
                     return Ok(Ok(serde_json::from_value(envelope.d)?));
                 }
-                tracing::debug!(op = envelope.op, "voice message before hello");
+                tracing::debug!(op = envelope.op, "ignoring a message before Hello");
             }
             Some(Ok(_)) => {}
         }
@@ -917,9 +941,7 @@ async fn close(sink: &mut Sink, code: u16) {
 fn heartbeat_interval(millis: f64) -> Result<Duration, ConnectionError> {
     match Duration::try_from_secs_f64(millis / 1000.0) {
         Ok(interval) if !interval.is_zero() && interval <= MAX_HEARTBEAT_INTERVAL => Ok(interval),
-        _ => Err(ConnectionError::Protocol(
-            "invalid heartbeat interval".into(),
-        )),
+        _ => Err(ConnectionError::Protocol("invalid heartbeat interval")),
     }
 }
 

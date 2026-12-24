@@ -46,6 +46,7 @@ impl RtpHeader {
 
 /// UDP で届いたパケットの種類。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PacketKind {
     /// 音声などの RTP。
     Rtp,
@@ -96,10 +97,12 @@ pub struct Extension {
 
 /// RTP のパケットとして読めなかった。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum RtpError {
     #[error("packet is too short ({0} bytes)")]
     TooShort(usize),
-    #[error("not an rtp version 2 packet")]
+    /// RTP の版が 2 でない。
+    #[error("not an RTP version 2 packet")]
     BadVersion,
     #[error("header extension does not fit in the payload")]
     BadExtension,

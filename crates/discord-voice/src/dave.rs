@@ -25,6 +25,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::fmt;
 use std::num::NonZeroU16;
 
 use davey::{DaveSession, MediaType, ProposalsOperationType};
@@ -77,8 +78,9 @@ pub(crate) struct Dave {
     external_sender: Option<Vec<u8>>,
 }
 
-impl std::fmt::Debug for Dave {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+// davey の `DaveSession` は Debug を持たない (鍵も入っている) ので、状態だけを出す
+impl fmt::Debug for Dave {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Dave")
             .field("protocol_version", &self.protocol_version)
             .field("ready", &self.is_ready())
@@ -127,7 +129,10 @@ impl Dave {
         if let Some(session) = &mut self.session
             && let Err(e) = session.set_external_sender(&data)
         {
-            tracing::warn!(error = %e, "failed to set the dave external sender");
+            tracing::warn!(
+                error = &e as &dyn std::error::Error,
+                "failed to set the DAVE external sender"
+            );
         }
         self.external_sender = Some(data);
     }
@@ -149,14 +154,14 @@ impl Dave {
         recognized_user_ids: &[u64],
     ) -> Vec<DaveReply> {
         let Some(session) = &mut self.session else {
-            tracing::debug!("ignoring dave proposals without a session");
+            tracing::debug!("ignoring DAVE proposals without a session");
             return Vec::new();
         };
         let operation = match operation {
             ProposalsOperation::Append => ProposalsOperationType::APPEND,
             ProposalsOperation::Revoke => ProposalsOperationType::REVOKE,
             ProposalsOperation::Unknown(n) => {
-                tracing::warn!(operation = n, "unknown dave proposals operation");
+                tracing::warn!(operation = n, "unknown DAVE proposals operation");
                 return Vec::new();
             }
         };
@@ -170,7 +175,10 @@ impl Dave {
             }
             Ok(None) => Vec::new(),
             Err(e) => {
-                tracing::warn!(error = %e, "failed to process dave proposals");
+                tracing::warn!(
+                    error = &e as &dyn std::error::Error,
+                    "failed to process DAVE proposals"
+                );
                 Vec::new()
             }
         }
@@ -185,7 +193,11 @@ impl Dave {
             Ok(true) => self.prepare(transition_id),
             Ok(false) => Vec::new(),
             Err(e) => {
-                tracing::warn!(error = %e, transition_id, "failed to process a dave commit");
+                tracing::warn!(
+                    error = &e as &dyn std::error::Error,
+                    transition_id,
+                    "failed to process a DAVE commit"
+                );
                 self.recover(transition_id)
             }
         }
@@ -204,7 +216,11 @@ impl Dave {
         match session.process_welcome(welcome, Some(recognized_user_ids)) {
             Ok(()) => self.prepare(transition_id),
             Err(e) => {
-                tracing::warn!(error = %e, transition_id, "failed to process a dave welcome");
+                tracing::warn!(
+                    error = &e as &dyn std::error::Error,
+                    transition_id,
+                    "failed to process a DAVE welcome"
+                );
                 self.recover(transition_id)
             }
         }
@@ -214,7 +230,10 @@ impl Dave {
     pub(crate) fn on_prepare_transition(&mut self, t: DavePrepareTransition) -> Vec<DaveReply> {
         if let Some(session) = &mut self.session {
             if let Err(e) = session.prepare_transition(t.transition_id, t.protocol_version) {
-                tracing::warn!(error = %e, "failed to prepare a dave transition");
+                tracing::warn!(
+                    error = &e as &dyn std::error::Error,
+                    "failed to prepare an announced DAVE transition"
+                );
             }
             if t.protocol_version == 0 {
                 session.set_passthrough_mode(true, None);
@@ -247,7 +266,10 @@ impl Dave {
         match session.encrypt_opus(frame) {
             Ok(encrypted) => Some(encrypted),
             Err(e) => {
-                tracing::debug!(error = %e, "failed to encrypt a frame with dave");
+                tracing::debug!(
+                    error = &e as &dyn std::error::Error,
+                    "failed to encrypt a frame with DAVE"
+                );
                 None
             }
         }
@@ -272,19 +294,23 @@ impl Dave {
                 tracing::trace!(
                     user_id,
                     len = frame.len(),
-                    "dropping an unencrypted frame while dave is active"
+                    "dropping an unencrypted frame while DAVE is active"
                 );
             }
             return accept.then_some(frame);
         }
         let Some(session) = ready_session else {
-            tracing::trace!(user_id, "dropping a dave frame before joining the group");
+            tracing::trace!(user_id, "dropping a DAVE frame before joining the group");
             return None;
         };
         match session.decrypt(user_id, MediaType::AUDIO, &frame) {
             Ok(decrypted) => Some(decrypted),
             Err(e) => {
-                tracing::trace!(error = %e, user_id, "failed to decrypt a frame with dave");
+                tracing::trace!(
+                    error = &e as &dyn std::error::Error,
+                    user_id,
+                    "failed to decrypt a frame with DAVE"
+                );
                 None
             }
         }
@@ -297,7 +323,10 @@ impl Dave {
         };
         let version = session.protocol_version().get();
         if let Err(e) = session.prepare_transition(transition_id, version) {
-            tracing::warn!(error = %e, "failed to prepare a dave transition");
+            tracing::warn!(
+                error = &e as &dyn std::error::Error,
+                "failed to prepare a DAVE transition"
+            );
         }
         if transition_id == 0 {
             // 切り替えの ID が 0 なら (再) 初期化で、davey はもう新しい鍵を使っている
@@ -311,13 +340,16 @@ impl Dave {
 
     fn execute(&mut self, transition_id: u16) {
         let Some(version) = self.pending.remove(&transition_id) else {
-            tracing::debug!(transition_id, "no prepared dave transition to execute");
+            tracing::debug!(transition_id, "no prepared DAVE transition to execute");
             return;
         };
         if let Some(session) = &mut self.session
             && let Err(e) = session.execute_transition(transition_id)
         {
-            tracing::warn!(error = %e, "failed to execute a dave transition");
+            tracing::warn!(
+                error = &e as &dyn std::error::Error,
+                "failed to execute a DAVE transition"
+            );
         }
         self.protocol_version = version;
         if version != 0
@@ -327,7 +359,7 @@ impl Dave {
             // グループの鍵を使い始めた: 暗号化されていないフレームは、少し待ってから断る
             session.set_passthrough_mode(false, Some(UPGRADE_PASSTHROUGH_SECS));
         }
-        tracing::debug!(transition_id, version, "executed a dave transition");
+        tracing::debug!(transition_id, version, "executed a DAVE transition");
     }
 
     /// 処理できないコミットかウェルカムを受け取った: op 31 を送り、作り直して
@@ -345,7 +377,10 @@ impl Dave {
         let Some(version) = NonZeroU16::new(self.protocol_version) else {
             if let Some(session) = &mut self.session {
                 if let Err(e) = session.reset() {
-                    tracing::warn!(error = %e, "failed to reset the dave session");
+                    tracing::warn!(
+                        error = &e as &dyn std::error::Error,
+                        "failed to reset the DAVE session"
+                    );
                 }
                 session.set_passthrough_mode(true, None);
             }
@@ -360,7 +395,10 @@ impl Dave {
                     if let Some(sender) = &self.external_sender
                         && let Err(e) = session.set_external_sender(sender)
                     {
-                        tracing::warn!(error = %e, "failed to set the dave external sender");
+                        tracing::warn!(
+                            error = &e as &dyn std::error::Error,
+                            "failed to set the DAVE external sender on a new session"
+                        );
                     }
                     self.session = Some(session);
                     Ok(())
@@ -369,7 +407,7 @@ impl Dave {
             },
         };
         if let Err(e) = result {
-            tracing::warn!(error = %e, version, "failed to start a dave session");
+            tracing::warn!(error = %e, version, "failed to start a DAVE session");
             return Vec::new();
         }
         let Some(session) = &mut self.session else {
@@ -382,7 +420,10 @@ impl Dave {
                 key_package,
             ))],
             Err(e) => {
-                tracing::warn!(error = %e, "failed to create a dave key package");
+                tracing::warn!(
+                    error = &e as &dyn std::error::Error,
+                    "failed to create a DAVE key package"
+                );
                 Vec::new()
             }
         }

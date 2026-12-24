@@ -17,7 +17,7 @@ use std::fmt;
 use aes_gcm::Aes256Gcm;
 use aes_gcm::aead::{AeadInOut, KeyInit};
 use chacha20poly1305::XChaCha20Poly1305;
-pub use discord_model::{EncryptionMode, SecretKey};
+use discord_model::{EncryptionMode, SecretKey};
 
 /// 認証タグの長さ (2 つのモードで同じ)。
 pub const TAG_LEN: usize = 16;
@@ -43,6 +43,7 @@ pub fn choose_mode(available: &[EncryptionMode]) -> Option<EncryptionMode> {
 
 /// 暗号化・復号に失敗した。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum CryptoError {
     /// パケットが短すぎて、ヘッダ・認証タグ・nonce が入らない。
     #[error("packet is too short to be encrypted ({0} bytes)")]

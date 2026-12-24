@@ -13,6 +13,9 @@ use crate::rtp::{self, OPUS_PAYLOAD_TYPE, PacketKind, ReceivedHeader, RtpError, 
 /// UDP で受け取るパケットの最大の大きさ (受け取るバッファの長さ)。
 pub(crate) const MAX_UDP_PACKET: usize = 2048;
 
+/// sequence がこれより大きく戻ったら、送り手が数え直した (送り直しではない) とみなして受け入れる。
+const RESTART_GAP: i16 = 1000;
+
 /// 送る側の状態 (sequence・timestamp・nonce)。フレームを 1 つ送るたびに進める。
 #[derive(Debug)]
 pub struct Outgoing {
@@ -107,23 +110,30 @@ pub struct AudioPacket {
 
 /// 受け取った UDP のパケットの中身。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Incoming {
     /// 音声 (Opus)。
     Audio(AudioPacket),
     /// RTCP (送受信の報告)。使わない。
     Rtcp,
     /// 音声でない RTP (映像など)。復号せずに捨てる。
-    Other { payload_type: u8 },
+    Other {
+        /// RTP の payload type。
+        payload_type: u8,
+    },
     /// RTP でない (IP Discovery の応答など)。
     NotRtp,
 }
 
 /// 受け取ったパケットを読めなかった。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum PacketError {
-    #[error("malformed rtp packet")]
+    /// RTP のヘッダとして読めない。
+    #[error("malformed RTP packet")]
     Rtp(#[from] RtpError),
-    #[error("failed to decrypt rtp packet")]
+    /// 通信の暗号化をはずせない。
+    #[error("failed to decrypt RTP packet")]
     Crypto(#[from] CryptoError),
 }
 
@@ -159,9 +169,7 @@ pub struct SequenceFilter {
 }
 
 impl SequenceFilter {
-    /// これより大きく戻ったら、送り手が数え直した (送り直しではない) とみなして受け入れる。
-    const RESTART_GAP: i16 = 1000;
-
+    /// まだ誰の sequence も覚えていないものを作る。
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -177,7 +185,7 @@ impl SequenceFilter {
             Some(last) => {
                 // 16 ビットで回るので、差を符号付きで見る
                 let diff = sequence.wrapping_sub(*last).cast_signed();
-                if !(-Self::RESTART_GAP..=0).contains(&diff) {
+                if !(-RESTART_GAP..=0).contains(&diff) {
                     *last = sequence;
                     true
                 } else {
@@ -196,11 +204,11 @@ impl SequenceFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crypto::{EncryptionMode, SUPPORTED_MODES, SecretKey};
+    use crate::crypto::{KEY_LEN, SUPPORTED_MODES};
+    use crate::{EncryptionMode, SecretKey};
 
-    fn cipher(mode: impl std::borrow::Borrow<EncryptionMode>) -> Cipher {
-        let mode = mode.borrow();
-        Cipher::new(mode, &SecretKey([3; 32])).unwrap()
+    fn cipher(mode: &EncryptionMode) -> Cipher {
+        Cipher::new(mode, &SecretKey([3; KEY_LEN])).unwrap()
     }
 
     #[test]
@@ -234,7 +242,7 @@ mod tests {
     #[test]
     fn skip_moves_only_timestamp() {
         let mut out =
-            Outgoing::starting_at(cipher(EncryptionMode::AeadAes256GcmRtpsize), 1, 5, 0, 0);
+            Outgoing::starting_at(cipher(&EncryptionMode::AeadAes256GcmRtpsize), 1, 5, 0, 0);
         out.skip_frames(10);
         assert_eq!(out.sequence(), 5);
         assert_eq!(out.timestamp(), 9600);
@@ -242,7 +250,7 @@ mod tests {
 
     #[test]
     fn random_start_differs() {
-        let c = cipher(EncryptionMode::AeadAes256GcmRtpsize);
+        let c = cipher(&EncryptionMode::AeadAes256GcmRtpsize);
         let starts: Vec<_> = (0..8)
             .map(|_| {
                 let o = Outgoing::new(c.clone(), 1);
@@ -275,7 +283,7 @@ mod tests {
 
     #[test]
     fn opens_padded_packets() {
-        let c = cipher(EncryptionMode::AeadXChaCha20Poly1305Rtpsize);
+        let c = cipher(&EncryptionMode::AeadXChaCha20Poly1305Rtpsize);
         let header = [0x80 | 0x20, 0x78, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1];
         let packet = c.seal(&header, b"opus\0\x02", 0).unwrap();
         let Incoming::Audio(a) = open(&c, &packet).unwrap() else {
@@ -286,7 +294,7 @@ mod tests {
 
     #[test]
     fn sorts_out_non_audio() {
-        let c = cipher(EncryptionMode::AeadAes256GcmRtpsize);
+        let c = cipher(&EncryptionMode::AeadAes256GcmRtpsize);
         assert_eq!(
             open(&c, &[0x81, 200, 0, 6, 0, 0, 0, 1]).unwrap(),
             Incoming::Rtcp
