@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Discord API types for oxicord: REST, Gateway, Voice Gateway, interactions and Webhook Events"
-readme = "../../README.md"
+readme = "README.md"
 keywords = ["discord", "bot", "api", "types", "serde"]
 categories = ["api-bindings", "encoding"]
 

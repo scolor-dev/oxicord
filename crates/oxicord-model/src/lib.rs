@@ -53,6 +53,12 @@
 //!   may be omitted, instead of creating a wrapper type with `#[serde(flatten)]`. Wrapping would
 //!   make it impossible to detect fields that were missed while reading.
 
+// Compiles the examples in the README files as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+#[doc = include_str!("../README.ja.md")]
+struct ReadmeDoctests;
+
 #[macro_use]
 mod macros;
 
