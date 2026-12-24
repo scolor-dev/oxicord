@@ -105,6 +105,12 @@
 
 #![warn(missing_docs)]
 
+// Compiles the examples in the README files as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+#[doc = include_str!("../README.ja.md")]
+struct ReadmeDoctests;
+
 mod channel;
 mod close_code;
 mod codec;
