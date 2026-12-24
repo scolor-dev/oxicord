@@ -1,3 +1,5 @@
+//! Gateway の送信制限 (コマンドを送る回数の調整)。
+
 use std::collections::VecDeque;
 use std::time::Duration;
 

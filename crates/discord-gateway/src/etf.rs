@@ -231,7 +231,7 @@ impl<'a> Reader<'a> {
         Ok(self.take(len)?.iter().map(|&b| char::from(b)).collect())
     }
 
-    /// atom の名前を読む。atom でなければ None (読み進めない)。
+    /// atom の名前を読む。atom でなければ `None` (読み進めない)。
     fn atom_name(&mut self, tag: u8) -> Result<Option<String>, EtfError> {
         Ok(Some(match tag {
             tag::ATOM => {

@@ -9,6 +9,10 @@ use discord_model::{DispatchEvent, Ready};
 use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
 
+/// Gateway から届いたイベント。
+///
+/// 接続まわりのもの (Ready / Resumed / Disconnected) は型を付けて、ほかの Dispatch は
+/// [`Dispatch`] のまま届く。
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum Event {
@@ -26,9 +30,9 @@ pub enum Event {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Disconnected {
     /// Discord から閉じられたときの close code。こちらから閉じたときや、
-    /// 通信が途切れたときは None。
+    /// 通信が途切れたときは `None`。
     pub code: Option<u16>,
-    /// 次の接続で Resume を試みるか。false ならセッションは新しくなり、
+    /// 次の接続で Resume を試みるか。`false` ならセッションは新しくなり、
     /// その間のイベントは届かない (Ready からやり直し)。
     pub resume: bool,
 }

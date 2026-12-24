@@ -51,7 +51,7 @@ pub enum Compression {
 }
 
 impl Compression {
-    /// 接続 URL の `compress` に付ける値。圧縮しないなら None。
+    /// 接続 URL の `compress` に付ける値。圧縮しないなら `None`。
     pub(crate) fn query(self) -> Option<&'static str> {
         match self {
             Self::None => None,
@@ -65,7 +65,6 @@ impl Compression {
 
 /// 展開に失敗した。その接続の展開の状態はもう使えない。
 #[derive(Debug, thiserror::Error)]
-// 圧縮の feature をすべて外すと、使わない種類が出る
 #[cfg_attr(
     not(any(feature = "zlib-stream", feature = "zstd-stream")),
     allow(
@@ -122,7 +121,7 @@ impl Inflater {
     }
 
     /// binary メッセージを 1 つ渡す。ペイロードがそろったら、展開したバイト列を返す。
-    /// まだ途中なら None。圧縮しないなら、受け取ったものをそのまま返す。
+    /// まだ途中なら `None`。圧縮しないなら、受け取ったものをそのまま返す。
     pub fn push<'a>(&mut self, data: &'a [u8]) -> Result<Option<Cow<'a, [u8]>>, DecompressError> {
         match self {
             Self::None => Ok(Some(Cow::Borrowed(data))),
@@ -149,7 +148,7 @@ impl ZlibStream {
 
     fn new() -> Self {
         Self {
-            // Discord のデータは zlib のヘッダーで始まる
+            // Discord のデータは zlib のヘッダで始まる
             inflate: Decompress::new(true),
             buffer: Vec::new(),
         }
@@ -416,7 +415,7 @@ mod tests {
                 old.push(&first.compress(payload.as_bytes())).unwrap();
             }
 
-            // 新しい接続の最初のデータは zlib のヘッダーから始まる。新しい状態なら読める
+            // 新しい接続の最初のデータは zlib のヘッダから始まる。新しい状態なら読める
             let mut second = ZlibCompressor::new();
             let data = second.compress(payloads[2].as_bytes());
             let mut fresh = Inflater::new(Compression::ZlibStream).unwrap();

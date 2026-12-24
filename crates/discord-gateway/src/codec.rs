@@ -112,7 +112,7 @@ impl Decoder {
     }
 
     /// binary メッセージを 1 つ渡す。ペイロードがそろったら、その JSON を返す。
-    /// まだ途中なら None。読まずに捨てたときも None。
+    /// まだ途中なら `None`。読まずに捨てたときも `None`。
     pub fn binary(&mut self, data: &[u8]) -> Result<Option<String>, DecodeError> {
         // JSON で圧縮しないなら binary は届かないはず。頼んでいないものは読まずに捨てる
         if self.encoding == Encoding::Json && !self.inflater.is_compressed() {

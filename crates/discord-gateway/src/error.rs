@@ -1,3 +1,5 @@
+//! Gateway タスクが外に返すエラー ([`Error`]) と、1 回の接続の中で起きるエラー。
+
 use std::fmt;
 
 use crate::close_code;
@@ -39,7 +41,7 @@ impl Error {
         &self.reason
     }
 
-    /// 閉じられたシャードの番号。シャードを指定していない接続なら None。
+    /// 閉じられたシャードの番号。シャードを指定していない接続なら `None`。
     #[must_use]
     pub fn shard(&self) -> Option<u32> {
         self.shard
@@ -76,6 +78,7 @@ pub(crate) enum ConnectionError {
     #[error("WebSocket error")]
     WebSocket(#[from] tokio_tungstenite::tungstenite::Error),
 
+    /// 受け取った JSON を読めなかった (Hello を待つ間だけ。受信ループでは捨てて続ける)。
     #[error("invalid payload")]
     Json(#[from] serde_json::Error),
 
@@ -88,6 +91,7 @@ pub(crate) enum ConnectionError {
     #[error("failed to decode")]
     Decode(#[from] crate::codec::DecodeError),
 
+    /// Discord が手順どおりでないものを送ってきた。
     #[error("protocol error: {0}")]
     Protocol(&'static str),
 

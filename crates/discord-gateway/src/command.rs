@@ -46,9 +46,11 @@ impl Command {
     }
 }
 
+/// ハンドルからコマンドを送れなかった。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum HandleError {
+    /// Gateway タスクが終わっている (終了を指示した、回復できない切断で止まったなど)。
     #[error("gateway task has stopped")]
     Closed,
     /// 送り先のシャードを、この [`ShardGroup`](crate::ShardGroup) では動かしていない
@@ -94,14 +96,19 @@ impl GatewayHandle {
             .map_err(|_| HandleError::Closed)
     }
 
+    /// ステータスやアクティビティを変える (op 3)。[`send`](Self::send) と同じく送る。
     pub async fn update_presence(&self, presence: UpdatePresence) -> Result<(), HandleError> {
         self.send(Command::UpdatePresence(presence)).await
     }
 
+    /// VC への参加・移動・退出 (op 4)。結果は `VOICE_STATE_UPDATE` と
+    /// `VOICE_SERVER_UPDATE` で届く。[`send`](Self::send) と同じく送る。
     pub async fn update_voice_state(&self, update: UpdateVoiceState) -> Result<(), HandleError> {
         self.send(Command::UpdateVoiceState(update)).await
     }
 
+    /// サーバーのメンバーを要求する (op 8)。結果は `GUILD_MEMBERS_CHUNK` で届く。
+    /// [`send`](Self::send) と同じく送る。
     pub async fn request_guild_members(
         &self,
         request: RequestGuildMembers,
@@ -109,7 +116,7 @@ impl GatewayHandle {
         self.send(Command::RequestGuildMembers(request)).await
     }
 
-    /// 最後のハートビートが往復するのにかかった時間。まだ測れていなければ None。
+    /// 最後のハートビートが往復するのにかかった時間。まだ測れていなければ `None`。
     #[must_use]
     pub fn latency(&self) -> Option<Duration> {
         *self.latency.borrow()

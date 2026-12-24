@@ -1,3 +1,5 @@
+//! Resume のために覚えておくセッションの情報。
+
 /// Resume のために覚えておく情報。
 #[derive(Debug, Default)]
 pub(crate) struct Session {

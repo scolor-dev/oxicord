@@ -122,6 +122,7 @@ impl Events {
 pub struct ShardEvent {
     /// 届いたシャードの番号 (0 から)。
     pub shard: u32,
+    /// 届いたイベント。
     pub event: Event,
 }
 

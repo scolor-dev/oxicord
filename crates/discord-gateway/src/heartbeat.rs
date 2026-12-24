@@ -1,3 +1,5 @@
+//! ハートビートの送信タイミング、ACK、往復時間。
+
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::time::Instant;
@@ -7,7 +9,7 @@ use tokio::time::Instant;
 pub(crate) struct Heartbeat {
     interval: Duration,
     next: Instant,
-    /// 最後に送った時刻。ACK が返ってきたら None。
+    /// 最後に送った時刻。ACK が返ってきたら `None`。
     in_flight: Option<Instant>,
 }
 

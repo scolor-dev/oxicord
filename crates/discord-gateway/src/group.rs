@@ -216,7 +216,7 @@ impl ShardGroupHandle {
         self.first..self.first + len
     }
 
-    /// 番号でシャードを選ぶ。このグループで動かしていなければ None。
+    /// 番号でシャードを選ぶ。このグループで動かしていなければ `None`。
     #[must_use]
     pub fn shard(&self, id: u32) -> Option<&GatewayHandle> {
         let index = usize::try_from(id.checked_sub(self.first)?).ok()?;
@@ -234,7 +234,7 @@ impl ShardGroupHandle {
         shard_for(guild_id, self.total)
     }
 
-    /// サーバーのイベントが届くシャード。このグループで動かしていなければ None。
+    /// サーバーのイベントが届くシャード。このグループで動かしていなければ `None`。
     #[must_use]
     pub fn for_guild(&self, guild_id: impl Into<Option<GuildId>>) -> Option<&GatewayHandle> {
         self.shard(self.shard_for(guild_id))

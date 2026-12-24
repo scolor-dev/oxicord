@@ -1,3 +1,5 @@
+//! Gateway の接続設定 ([`GatewayConfig`]) と、中で使う待ち時間。
+
 use std::fmt;
 use std::time::Duration;
 
@@ -95,13 +97,15 @@ impl GatewayConfig {
         self
     }
 
+    /// Identify で送る Intents ([`new`](Self::new) で渡したもの)。
     #[must_use]
     pub fn intents(&self) -> Intents {
         self.intents
     }
 }
 
-// トークンをログに出さないよう Debug を手書きする
+// 中の待ち時間 (`timings`。テストで縮めるためのもの) は見せないので手書きする。
+// トークンは `Token` の Debug が伏せる
 impl fmt::Debug for GatewayConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("GatewayConfig")
@@ -133,6 +137,7 @@ pub(crate) struct Timings {
     pub invalid_session_delay: (Duration, Duration),
     /// 再接続の待ち時間の単位 (1, 2, 4, ... 倍)。
     pub backoff_unit: Duration,
+    /// 再接続の待ち時間の上限。
     pub backoff_max: Duration,
     /// Ready / Resumed からこれだけ続いた接続が切れたときだけ、再接続の待ち時間を戻す。
     /// 繋がってすぐ切られるのを繰り返すときに、待たずに繋ぎ続けないため。

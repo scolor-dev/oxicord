@@ -50,6 +50,7 @@ type Stream = SplitStream<Ws>;
 
 /// 1000 / 1001 で閉じるとセッションが無効になるので、Resume したいときはこれで閉じる。
 const CLOSE_RESUMABLE: u16 = 4000;
+/// 正常に閉じるとき (終了するとき) の close code。
 const CLOSE_NORMAL: u16 = 1000;
 
 /// 接続 URL の `v` (Gateway の API の版)。
@@ -103,7 +104,7 @@ impl Outcome {
 /// 1 回の接続の結果。
 struct Attempt {
     result: Result<Outcome, ConnectionError>,
-    /// Ready / Resumed を受け取った時刻。受け取る前に終わったら None。
+    /// Ready / Resumed を受け取った時刻。受け取る前に終わったら `None`。
     authenticated_at: Option<Instant>,
 }
 
@@ -112,7 +113,7 @@ struct Connected {
     heartbeat: Heartbeat,
     /// Ready / Resumed を受け取った時刻。
     authenticated_at: Option<Instant>,
-    /// 予約した Identify の時刻。まだ送っていなければ Some。
+    /// 予約した Identify の時刻。まだ送っていなければ `Some`。
     identify_at: Option<Instant>,
 }
 
@@ -127,13 +128,13 @@ enum Wake {
 
 /// 終了指示の受け口。
 ///
-/// [`GatewayHandle::shutdown`](crate::GatewayHandle::shutdown) で true になる。
+/// [`GatewayHandle::shutdown`](crate::GatewayHandle::shutdown) で `true` になる。
 /// ハンドルがすべて drop されると送り手がいなくなるので、それも終了とみなす。
 /// 「ハンドルがすべて drop された」はここでだけ検知する。
 struct Shutdown(watch::Receiver<bool>);
 
 impl Shutdown {
-    /// `f` を終了指示と競わせる。終了指示が先なら None (`f` は途中で drop される)。
+    /// `f` を終了指示と競わせる。終了指示が先なら `None` (`f` は途中で drop される)。
     async fn or_shutdown<F: Future>(&self, f: F) -> Option<F::Output> {
         let mut rx = self.0.clone();
         tokio::select! {
@@ -254,7 +255,7 @@ impl Runner {
     async fn connect_once(&mut self) -> Attempt {
         let ws = match self.connect().await {
             Ok(Some(ws)) => ws,
-            // 終了指示 (Ok(None)) か接続の失敗。閉じるものはまだない
+            // 終了指示 (`Ok(None)`) か接続の失敗。閉じるものはまだない
             other => {
                 return Attempt {
                     result: other.map(|_| Outcome::Shutdown),
@@ -303,7 +304,7 @@ impl Runner {
         }
     }
 
-    /// WebSocket で接続する。終了指示を受けたら None。
+    /// WebSocket で接続する。終了指示を受けたら `None`。
     async fn connect(&self) -> Result<Option<Ws>, ConnectionError> {
         let base = match (&self.session.resume_url, self.session.can_resume()) {
             (Some(url), true) => url.as_str(),
@@ -331,7 +332,7 @@ impl Runner {
     }
 
     /// Hello を待ってハートビートを始め、Identify / Resume を送る (Identify は時刻を
-    /// 予約し、まだなら受信ループで待ってから送る)。終了指示を受けたら None。
+    /// 予約し、まだなら受信ループで待ってから送る)。終了指示を受けたら `None`。
     async fn handshake(
         &mut self,
         sink: &mut Sink,
@@ -368,7 +369,7 @@ impl Runner {
         decoder: &mut Decoder,
         connected: &mut Connected,
     ) -> Result<Outcome, ConnectionError> {
-        // ハンドルがすべて drop されると None が返り続けるので、それ以降は待たない。
+        // ハンドルがすべて drop されると `None` が返り続けるので、それ以降は待たない。
         // 終了そのものは Shutdown の側で検知する (送り手は同じハンドルが持っている)
         let mut commands_open = true;
         loop {
@@ -495,7 +496,7 @@ impl Runner {
         sink: &mut Sink,
         connected: &mut Connected,
     ) -> Result<Option<Outcome>, ConnectionError> {
-        // 1 つ読めないだけで切ると、Resume で同じものが再送されて繰り返しになりうる。
+        // 1 つ読めないだけで切ると、Resume で同じものがまた届いて繰り返しになりうる。
         // 読めないものは捨てて接続は保つ (中身は大きく、個人の発言も含むのでログに出さない)
         let mut payload: Incoming = match serde_json::from_str(text) {
             Ok(payload) => payload,

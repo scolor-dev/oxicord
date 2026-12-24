@@ -132,6 +132,7 @@ impl IdentifyLimiter {
         })
     }
 
+    /// 同時に Identify できる数 (作るときに渡したもの)。
     #[must_use]
     pub fn max_concurrency(&self) -> u32 {
         self.inner.max_concurrency
