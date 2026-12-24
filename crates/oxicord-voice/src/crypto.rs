@@ -1,16 +1,16 @@
-//! 通信の暗号化 (transport encryption)。クライアントと Discord の音声サーバーの間の暗号化で、
-//! E2EE (DAVE) の通話でも、その外側で使う。
+//! Transport encryption: the encryption between the client and Discord's voice server, also used
+//! as the outer layer in E2EE (DAVE) calls.
 //!
-//! 使えるのは rtpsize の AEAD の 2 つだけ (ほかのモードは 2024-11-18 で廃止)。
-//! どちらも、パケットの形は次のとおり。
+//! Only the two rtpsize AEAD modes are available (the other modes were discontinued on
+//! 2024-11-18). Both use the following packet layout.
 //!
 //! ```text
-//! | 平文のヘッダ (追加認証データ) | 暗号文 | 認証タグ (16 バイト) | nonce (4 バイト) |
+//! | plaintext header (AAD) | ciphertext | auth tag (16 bytes) | nonce (4 bytes) |
 //! ```
 //!
-//! nonce は 32 ビットの数を送るたびに 1 ずつ増やし、ビッグエンディアンで末尾に付ける。
-//! 暗号に渡す nonce は、その 4 バイトを先頭に置き、残り (AES-GCM は 8 バイト、
-//! `XChaCha20` は 20 バイト) を 0 で埋めたもの。
+//! The nonce is a 32-bit number incremented by 1 for every packet sent, appended big-endian at
+//! the end. The nonce given to the cipher has those 4 bytes at the start and the rest (8 bytes for
+//! AES-GCM, 20 bytes for `XChaCha20`) filled with zeros.
 
 use std::fmt;
 
@@ -19,47 +19,48 @@ use aes_gcm::aead::{AeadInOut, KeyInit};
 use chacha20poly1305::XChaCha20Poly1305;
 use oxicord_model::{EncryptionMode, SecretKey};
 
-/// 認証タグの長さ (2 つのモードで同じ)。
+/// The length of the auth tag (the same for both modes).
 pub const TAG_LEN: usize = 16;
 
-/// パケットの末尾に付ける nonce の長さ。
+/// The length of the nonce appended to the end of a packet.
 pub const NONCE_LEN: usize = 4;
 
-/// 鍵の長さ (Session Description の `secret_key`)。
+/// The key length (the `secret_key` of Session Description).
 pub const KEY_LEN: usize = 32;
 
-/// 対応している暗号化モード (使いたい順)。ほかのモードは 2024-11-18 で廃止された。
+/// The supported encryption modes (in order of preference). The other modes were discontinued on
+/// 2024-11-18.
 pub const SUPPORTED_MODES: [EncryptionMode; 2] = [
     EncryptionMode::AeadAes256GcmRtpsize,
     EncryptionMode::AeadXChaCha20Poly1305Rtpsize,
 ];
 
-/// Voice Gateway の Ready の `modes` (使えるモード) から、使うモードを選ぶ。
-/// AES-GCM があればそれ (公式の推奨)、なければ `XChaCha20`。どちらもなければ `None`。
+/// Chooses the mode to use from the `modes` (available modes) of the Voice Gateway's Ready.
+/// AES-GCM if present (officially recommended), otherwise `XChaCha20`. `None` if neither is.
 #[must_use]
 pub fn choose_mode(available: &[EncryptionMode]) -> Option<EncryptionMode> {
     SUPPORTED_MODES.into_iter().find(|m| available.contains(m))
 }
 
-/// 暗号化・復号に失敗した。
+/// Encryption or decryption failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum CryptoError {
-    /// パケットが短すぎて、ヘッダ・認証タグ・nonce が入らない。
+    /// The packet is too short to hold the header, auth tag and nonce.
     #[error("packet is too short to be encrypted ({0} bytes)")]
     TooShort(usize),
-    /// 認証タグが合わない (鍵が違う、パケットが壊れている・書き換えられている)。
+    /// The auth tag does not match (wrong key, or the packet is corrupted or tampered with).
     #[error("failed to decrypt the packet")]
     Decrypt,
-    /// 暗号化できなかった (中身が長すぎるなど)。
+    /// Could not encrypt (for example, the payload is too long).
     #[error("failed to encrypt the packet")]
     Encrypt,
-    /// 対応していない (廃止された) 暗号化モード。
+    /// An unsupported (discontinued) encryption mode.
     #[error("unsupported encryption mode: {0}")]
     UnsupportedMode(String),
 }
 
-/// 鍵を入れた暗号。Session Description を受け取ったら作る。
+/// A cipher holding the key. Created once Session Description arrives.
 #[derive(Clone)]
 pub struct Cipher {
     inner: Inner,
@@ -67,12 +68,12 @@ pub struct Cipher {
 
 #[derive(Clone)]
 enum Inner {
-    // AES の鍵の展開した表は大きいので Box に入れる
+    // The expanded AES key schedule is large, so it is boxed
     Aes(Box<Aes256Gcm>),
     XChaCha(Box<XChaCha20Poly1305>),
 }
 
-// 中の暗号の型は Debug を持たない (鍵も入っている) ので、モードだけを出す
+// The inner cipher types have no `Debug` (and hold the key), so only the mode is shown
 impl fmt::Debug for Cipher {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Cipher")
@@ -82,7 +83,8 @@ impl fmt::Debug for Cipher {
 }
 
 impl Cipher {
-    /// 対応していないモード ([`SUPPORTED_MODES`] 以外) ならエラー。
+    /// Creates a cipher. Returns an error for an unsupported mode (anything not in
+    /// [`SUPPORTED_MODES`]).
     pub fn new(mode: &EncryptionMode, key: &SecretKey) -> Result<Self, CryptoError> {
         let inner = match mode {
             EncryptionMode::AeadAes256GcmRtpsize => {
@@ -96,7 +98,7 @@ impl Cipher {
         Ok(Self { inner })
     }
 
-    /// 通信の暗号化のモード。
+    /// The transport encryption mode.
     #[must_use]
     pub fn mode(&self) -> EncryptionMode {
         match self.inner {
@@ -105,8 +107,8 @@ impl Cipher {
         }
     }
 
-    /// パケットを組み立てる: `header` (平文のまま。追加認証データ) + `payload` を暗号化したもの
-    /// + 認証タグ + `nonce` (ビッグエンディアン 4 バイト)。
+    /// Builds a packet: `header` (left as plaintext; additional authenticated data) + the encrypted
+    /// `payload` + the auth tag + `nonce` (4 bytes, big-endian).
     pub fn seal(&self, header: &[u8], payload: &[u8], nonce: u32) -> Result<Vec<u8>, CryptoError> {
         let nonce = nonce.to_be_bytes();
         let mut packet = Vec::with_capacity(header.len() + payload.len() + TAG_LEN + NONCE_LEN);
@@ -127,8 +129,9 @@ impl Cipher {
         Ok(packet)
     }
 
-    /// パケットを復号する。先頭の `plain_len` バイトが平文のヘッダ (追加認証データ)。
-    /// 復号した中身 (rtpsize では拡張の中身を含む) を返す。
+    /// Decrypts a packet. The first `plain_len` bytes are the plaintext header (additional
+    /// authenticated data). Returns the decrypted contents (with rtpsize, including the extension
+    /// body).
     pub fn open(&self, packet: &[u8], plain_len: usize) -> Result<Vec<u8>, CryptoError> {
         let too_short = || CryptoError::TooShort(packet.len());
         let body_end = packet
@@ -163,14 +166,14 @@ impl Cipher {
     }
 }
 
-/// AES-GCM の nonce (12 バイト): 4 バイトを先頭に置き、残りは 0。
+/// The AES-GCM nonce (12 bytes): the 4 bytes at the start, the rest zeros.
 fn aes_nonce(nonce: [u8; NONCE_LEN]) -> aes_gcm::aead::Nonce<Aes256Gcm> {
     let mut full = [0u8; 12];
     full[..NONCE_LEN].copy_from_slice(&nonce);
     full.into()
 }
 
-/// XChaCha20-Poly1305 の nonce (24 バイト): 4 バイトを先頭に置き、残りは 0。
+/// The XChaCha20-Poly1305 nonce (24 bytes): the 4 bytes at the start, the rest zeros.
 fn xchacha_nonce(nonce: [u8; NONCE_LEN]) -> chacha20poly1305::XNonce {
     let mut full = [0u8; 24];
     full[..NONCE_LEN].copy_from_slice(&nonce);
@@ -214,11 +217,11 @@ mod tests {
         for c in both() {
             let header = [0x80, 0x78, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3];
             let packet = c.seal(&header, b"hello opus", 0x0102_0304).unwrap();
-            // ヘッダは平文のまま、末尾に nonce (ビッグエンディアン)
+            // The header stays plaintext, with the nonce (big-endian) at the end
             assert_eq!(&packet[..12], &header);
             assert_eq!(&packet[packet.len() - 4..], &[1, 2, 3, 4]);
             assert_eq!(packet.len(), 12 + 10 + TAG_LEN + NONCE_LEN);
-            // 中身は暗号化されている
+            // The payload is encrypted
             assert_ne!(&packet[12..22], b"hello opus");
             assert_eq!(
                 c.open(&packet, 12).unwrap(),
@@ -236,7 +239,7 @@ mod tests {
         let a = aes.seal(&h, b"same", 1).unwrap();
         let x = xchacha.seal(&h, b"same", 1).unwrap();
         assert_ne!(a, x);
-        // ほかのモードの鍵では開けない
+        // A key for the other mode cannot open it
         assert_eq!(aes.open(&x, 12), Err(CryptoError::Decrypt));
         assert_eq!(xchacha.open(&a, 12), Err(CryptoError::Decrypt));
     }
@@ -254,13 +257,13 @@ mod tests {
     fn detects_tampering_with_header_body_tag_and_nonce() {
         for c in both() {
             let packet = c.seal(&[0x80; 12], b"payload", 9).unwrap();
-            // 平文のヘッダも認証される (追加認証データ)
+            // The plaintext header is authenticated too (additional authenticated data)
             for i in [0, 11, 12, packet.len() - 5, packet.len() - 1] {
                 let mut bad = packet.clone();
                 bad[i] ^= 1;
                 assert_eq!(c.open(&bad, 12), Err(CryptoError::Decrypt), "byte {i}");
             }
-            // 違う鍵
+            // A different key
             let other = Cipher::new(&c.mode(), &SecretKey::new([8; KEY_LEN])).unwrap();
             assert_eq!(other.open(&packet, 12), Err(CryptoError::Decrypt));
         }
@@ -268,7 +271,7 @@ mod tests {
 
     #[test]
     fn aad_range_matters() {
-        // 平文のヘッダの範囲 (plain_len) を間違えると開けない
+        // Getting the plaintext header range (plain_len) wrong makes it fail to open
         for c in both() {
             let packet = c.seal(&[0x90; 16], b"payload", 3).unwrap();
             assert!(c.open(&packet, 16).is_ok());
@@ -280,7 +283,7 @@ mod tests {
     fn rejects_short_packets() {
         for c in both() {
             assert_eq!(c.open(&[0; 31], 12), Err(CryptoError::TooShort(31)));
-            // ちょうど (中身が空)
+            // Exactly the minimum (empty payload)
             let empty = c.seal(&[0; 12], b"", 0).unwrap();
             assert_eq!(empty.len(), 32);
             assert_eq!(c.open(&empty, 12).unwrap(), b"");

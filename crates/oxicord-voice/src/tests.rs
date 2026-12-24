@@ -1,4 +1,4 @@
-//! 手元に立てた偽の音声サーバー (Voice Gateway と UDP) に繋いで、接続の流れを確かめる。
+//! Checks the connection flow by connecting to a local fake voice server (Voice Gateway and UDP).
 
 use std::time::Duration;
 
@@ -39,7 +39,7 @@ async fn next_event(events: &mut VoiceEvents) -> VoiceEvent {
         .expect("voice task ended")
 }
 
-/// タスクが終わるのを待つ。
+/// Waits for the task to end.
 async fn join(voice: Voice) -> Result<(), Error> {
     timeout(WAIT, voice.task)
         .await
@@ -47,7 +47,7 @@ async fn join(voice: Voice) -> Result<(), Error> {
         .expect("voice task panicked")
 }
 
-/// 条件に合うイベントまで読み飛ばす。
+/// Skips events until one matches the condition.
 async fn wait_event(events: &mut VoiceEvents, f: impl Fn(&VoiceEvent) -> bool) -> VoiceEvent {
     loop {
         let e = next_event(events).await;
@@ -57,7 +57,7 @@ async fn wait_event(events: &mut VoiceEvents, f: impl Fn(&VoiceEvent) -> bool) -
     }
 }
 
-/// 接続して Session Description まで進める。
+/// Connects and proceeds up to Session Description.
 async fn connect(dave: u16) -> (FakeVoiceServer, FakeVoiceConn, Voice) {
     let server = FakeVoiceServer::new().await;
     let mut voice = Voice::spawn(config(&server));
@@ -85,7 +85,7 @@ async fn connects_and_sends_and_receives_audio() {
     let (server, mut conn, mut voice) = connect(0).await;
     let client = conn.client_udp.unwrap();
 
-    // ほかの人の出入りと SSRC の対応
+    // Other users joining and leaving, and the SSRC mapping
     conn.send_json(Op::ClientsConnect, json!({"user_ids": ["7"]}), None)
         .await;
     conn.send_json(
@@ -105,7 +105,7 @@ async fn connects_and_sends_and_receives_audio() {
         VoiceEvent::Speaking(VoiceSpeaking { user_id, ssrc: 99, .. }) if user_id == UserId::new(7)
     ));
 
-    // 受信: 7 の音声 (同じパケットを 2 回送っても 1 回だけ届く)
+    // Receiving: audio from user 7 (the same packet sent twice arrives only once)
     let cipher = FakeVoiceServer::cipher(&EncryptionMode::AeadAes256GcmRtpsize);
     let mut out = Outgoing::starting_at(cipher.clone(), 99, 100, 5000, 0);
     let packet = out.seal(b"opus!").unwrap();
@@ -124,7 +124,7 @@ async fn connects_and_sends_and_receives_audio() {
     };
     assert_eq!((a.sequence, a.opus.as_slice()), (101, b"next".as_slice()));
 
-    // 送信: Speaking を送ってから音声、そのあと無音 5 つと Speaking 0
+    // Sending: Speaking, then audio, then five silence frames and Speaking 0
     voice.handle.send_opus(vec![1, 2, 3]).await.unwrap();
     voice.handle.send_opus(vec![4, 5]).await.unwrap();
     let speaking = conn.expect(Op::Speaking).await;
@@ -145,14 +145,14 @@ async fn connects_and_sends_and_receives_audio() {
     for f in &frames[2..] {
         assert_eq!(f, &SILENCE_FRAME);
     }
-    // sequence は 1 ずつ進む
+    // The sequence advances by 1
     for w in sequences.windows(2) {
         assert_eq!(w[1], w[0].wrapping_add(1));
     }
     let stopped = conn.expect(Op::Speaking).await;
     assert_eq!(stopped["speaking"], 0);
 
-    // 抜けた人の SSRC は忘れる
+    // The SSRC of a user who left is forgotten
     conn.send_json(Op::ClientDisconnect, json!({"user_id": "7"}), None)
         .await;
     assert_eq!(
@@ -182,7 +182,7 @@ async fn clear_drops_queued_frames() {
     }
     conn.expect(Op::Speaking).await;
     voice.handle.clear().await.unwrap();
-    // 捨てたあとは無音 5 つで止まる (20 個全部は送られない)
+    // After clearing, it stops with five silence frames (not all 20 are sent)
     let mut sent = 0;
     loop {
         let (packet, _) = server.recv_udp().await;
@@ -202,7 +202,7 @@ async fn clear_drops_queued_frames() {
 #[tokio::test]
 async fn resumes_after_a_resumable_close() {
     let (server, mut conn, mut voice) = connect(0).await;
-    // シーケンス番号つきのメッセージ
+    // A message with a sequence number
     conn.send_json(Op::ClientsConnect, json!({"user_ids": ["7"]}), Some(5))
         .await;
     next_event(&mut voice.events).await;
@@ -224,7 +224,7 @@ async fn resumes_after_a_resumable_close() {
     conn.send_json(Op::Resumed, json!(null), None).await;
     assert_eq!(next_event(&mut voice.events).await, VoiceEvent::Resumed);
 
-    // UDP と鍵はそのまま使う
+    // The UDP socket and keys are reused
     voice.handle.send_opus(vec![9]).await.unwrap();
     conn.expect(Op::Speaking).await;
     let (packet, _) = server.recv_udp().await;
@@ -274,7 +274,7 @@ async fn gives_up_after_repeated_failures() {
     let mut c = config(&server);
     c.timings.max_failures = 2;
     let voice = Voice::spawn(c);
-    // 3 回とも Hello のあと Identify に答えず閉じる
+    // All three times, close after Hello without answering Identify
     for _ in 0..3 {
         let mut conn = server.accept().await;
         conn.hello().await;
@@ -314,7 +314,7 @@ async fn moves_to_a_new_server() {
 #[tokio::test]
 async fn sends_a_dave_key_package_and_recovers_from_an_invalid_commit() {
     let (_server, mut conn, mut voice) = connect(1).await;
-    // Session Description のあと、キーパッケージ (op 26) を送ってくる
+    // After Session Description, it sends a key package (op 26)
     let ClientMessage::Binary(DaveBinaryMessage::KeyPackage(kp)) = conn.recv().await else {
         panic!("expected a key package");
     };
@@ -328,7 +328,7 @@ async fn sends_a_dave_key_package_and_recovers_from_an_invalid_commit() {
         VoiceEvent::DaveProtocolChanged(VoiceDaveProtocolChanged { version: 1, .. })
     ));
 
-    // 外部送信者 (op 25)。グループに入る前のコミット (op 29) は読み飛ばす
+    // The external sender (op 25). The commit before joining the group (op 29) is skipped
     let sender = TestExternalSender::new(CHANNEL);
     conn.send_binary(&DaveBinaryMessage::ExternalSender(sender.package()))
         .await;
@@ -337,7 +337,7 @@ async fn sends_a_dave_key_package_and_recovers_from_an_invalid_commit() {
         commit: b"not for us".to_vec(),
     })
     .await;
-    // 処理できないウェルカム (op 30) → op 31 で知らせ、キーパッケージを送り直す
+    // An unprocessable welcome (op 30) -> reported with op 31, and the key package is resent
     conn.send_binary(&DaveBinaryMessage::Welcome {
         transition_id: 4,
         welcome: b"broken".to_vec(),
@@ -355,7 +355,7 @@ async fn sends_a_dave_key_package_and_recovers_from_an_invalid_commit() {
         panic!("expected a new key package");
     };
 
-    // 切り替えの予告 (op 21) には準備できた (op 23) と答える
+    // A transition announcement (op 21) is answered with ready (op 23)
     conn.send_json(
         Op::DavePrepareTransition,
         json!({"protocol_version": 0, "transition_id": 6}),
@@ -388,7 +388,7 @@ async fn stops_when_all_handles_are_dropped() {
     timeout(WAIT, task).await.unwrap().unwrap().unwrap();
 }
 
-/// サーバーがおかしなハートビートの間隔を送ってきても panic せず、繋ぎ直す。
+/// Even if the server sends a bad heartbeat interval, it does not panic but reconnects.
 #[tokio::test]
 async fn reconnects_after_a_broken_heartbeat_interval() {
     let server = FakeVoiceServer::new().await;
@@ -417,7 +417,7 @@ async fn reconnects_after_a_broken_heartbeat_interval() {
     join(voice).await.unwrap();
 }
 
-/// 接続の途中で届いた Hello の間隔がおかしくても、接続を切らずに続ける。
+/// Even if a Hello arriving mid-connection has a bad interval, it keeps the connection going.
 #[tokio::test]
 async fn keeps_connection_after_a_broken_mid_connection_hello() {
     let (_server, mut conn, mut voice) = connect(0).await;
@@ -439,7 +439,7 @@ async fn keeps_connection_after_a_broken_mid_connection_hello() {
     join(voice).await.unwrap();
 }
 
-/// Session Description のすぐあとに切られるのを繰り返すと、待ち時間を延ばしていく。
+/// When connections keep getting closed right after Session Description, the delay keeps growing.
 #[tokio::test]
 async fn backs_off_when_closed_right_after_connecting() {
     const UNIT: Duration = Duration::from_millis(200);
@@ -466,7 +466,7 @@ async fn backs_off_when_closed_right_after_connecting() {
     voice.handle.shutdown();
 }
 
-/// `update_session` のあとは、Resume できる切断でも新しいセッションで Identify する。
+/// After `update_session`, even a resumable disconnect leads to Identify with a new session.
 #[tokio::test]
 async fn identifies_with_the_new_session_after_update_session() {
     let (server, mut conn, mut voice) = connect(0).await;
@@ -475,7 +475,7 @@ async fn identifies_with_the_new_session_after_update_session() {
         .update_session("session-2", ChannelId::new(CHANNEL))
         .await
         .unwrap();
-    // 指示を処理し終えてから閉じる
+    // Close only after the commands have been processed
     voice.handle.wait_commands_taken().await;
     conn.close(VoiceCloseCode::VoiceServerCrashed.value()).await;
     assert_eq!(

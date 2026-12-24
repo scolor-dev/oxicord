@@ -1,7 +1,7 @@
-//! テスト用の偽の音声サーバー (Voice Gateway の WebSocket と UDP)。
+//! A fake voice server for tests (the Voice Gateway WebSocket and UDP).
 //!
-//! この crate のテストと、oxicord crate のテスト (VC 参加の段取り) で使う。
-//! `testing` の feature を付けたときだけ使える。
+//! Used by this crate's tests and by the oxicord crate's tests (the VC join steps).
+//! Available only with the `testing` feature.
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -19,45 +19,45 @@ use crate::crypto::{Cipher, KEY_LEN};
 use crate::packet::MAX_UDP_PACKET;
 use crate::{EncryptionMode, SecretKey, ip_discovery};
 
-/// 待つ時間の上限。
+/// The maximum time to wait.
 pub const WAIT: Duration = Duration::from_secs(5);
-/// Session Description で渡す鍵。
+/// The key handed out in Session Description.
 pub const KEY: [u8; KEY_LEN] = [5; KEY_LEN];
 
-/// 偽の音声サーバー。
+/// A fake voice server.
 pub struct FakeVoiceServer {
     listener: TcpListener,
-    /// 音声の UDP。
+    /// The voice UDP socket.
     pub udp: UdpSocket,
-    /// `VOICE_SERVER_UPDATE` の `endpoint` に入れる値 (`ws://127.0.0.1:port`)。
+    /// The value to put into the `endpoint` of `VOICE_SERVER_UPDATE` (`ws://127.0.0.1:port`).
     pub endpoint: String,
 }
 
-/// クライアントから届いたもの。
+/// Something received from the client.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum ClientMessage {
-    /// JSON のメッセージ (op コードと `d`)。
+    /// A JSON message (op code and `d`).
     Json {
-        /// op コード。
+        /// The op code.
         op: u8,
-        /// 中身。
+        /// The payload.
         d: Value,
     },
-    /// DAVE のバイナリのメッセージ。
+    /// A DAVE binary message.
     Binary(DaveBinaryMessage),
 }
 
-/// 偽のサーバーの 1 つの接続。
+/// A single connection of the fake server.
 pub struct FakeVoiceConn {
     ws: WebSocketStream<TcpStream>,
     seq: u16,
-    /// IP Discovery で分かったクライアントの UDP のアドレス。
+    /// The client's UDP address, learned through IP Discovery.
     pub client_udp: Option<SocketAddr>,
 }
 
 impl FakeVoiceServer {
-    /// 手元のポートで待ち受ける (WebSocket と UDP)。
+    /// Listens on local ports (WebSocket and UDP).
     pub async fn new() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -69,7 +69,7 @@ impl FakeVoiceServer {
         }
     }
 
-    /// 次の接続を受け付ける。
+    /// Accepts the next connection.
     pub async fn accept(&self) -> FakeVoiceConn {
         let (tcp, _) = timeout(WAIT, self.listener.accept())
             .await
@@ -82,13 +82,13 @@ impl FakeVoiceServer {
         }
     }
 
-    /// 受け取った音声のパケットを復号する。
+    /// Decrypts a received audio packet.
     #[must_use]
     pub fn cipher(mode: &EncryptionMode) -> Cipher {
         Cipher::new(mode, &SecretKey::new(KEY)).unwrap()
     }
 
-    /// 次の UDP のパケットを受け取る (IP Discovery のあと、クライアントは音声だけを送る)。
+    /// Receives the next UDP packet (after IP Discovery, the client sends only audio).
     pub async fn recv_udp(&self) -> (Vec<u8>, SocketAddr) {
         let mut buf = vec![0u8; MAX_UDP_PACKET];
         let (n, from) = timeout(WAIT, self.udp.recv_from(&mut buf))
@@ -101,7 +101,7 @@ impl FakeVoiceServer {
 }
 
 impl FakeVoiceConn {
-    /// JSON のメッセージを送る (`seq` を付けると、その番号を送る)。
+    /// Sends a JSON message (with `seq`, that number is sent).
     pub async fn send_json(&mut self, op: VoiceOpcode, d: Value, seq: Option<u16>) {
         let mut message = json!({ "op": op.value(), "d": d });
         if let Some(seq) = seq {
@@ -114,14 +114,14 @@ impl FakeVoiceConn {
             .unwrap();
     }
 
-    /// DAVE のバイナリのメッセージを送る (シーケンス番号は 1 つ進める)。
+    /// Sends a DAVE binary message (advancing the sequence number by one).
     pub async fn send_binary(&mut self, message: &DaveBinaryMessage) {
         self.seq = self.seq.wrapping_add(1);
         let bytes = message.encode_from_server(self.seq);
         self.ws.send(WsMessage::Binary(bytes.into())).await.unwrap();
     }
 
-    /// 次のメッセージを受け取る。ハートビートには ACK を返して読み飛ばす。
+    /// Receives the next message. Heartbeats are answered with an ACK and skipped.
     pub async fn recv(&mut self) -> ClientMessage {
         loop {
             let message = timeout(WAIT, self.ws.next())
@@ -155,8 +155,8 @@ impl FakeVoiceConn {
         }
     }
 
-    /// 次の JSON のメッセージを受け取り、op コードを確かめて中身を返す
-    /// (DAVE のバイナリのメッセージは読み飛ばす)。
+    /// Receives the next JSON message, checks its op code and returns the payload
+    /// (DAVE binary messages are skipped).
     pub async fn expect(&mut self, op: VoiceOpcode) -> Value {
         loop {
             match self.recv().await {
@@ -169,7 +169,7 @@ impl FakeVoiceConn {
         }
     }
 
-    /// 次の JSON のメッセージ (ハートビート以外) を、op コードと一緒に返す。
+    /// Returns the next JSON message (other than heartbeats) together with its op code.
     pub async fn next_json(&mut self) -> (u8, Value) {
         loop {
             if let ClientMessage::Json { op, d } = self.recv().await {
@@ -178,7 +178,7 @@ impl FakeVoiceConn {
         }
     }
 
-    /// 閉じる。
+    /// Closes the connection.
     pub async fn close(&mut self, code: u16) {
         let frame = CloseFrame {
             code: code.into(),
@@ -187,7 +187,7 @@ impl FakeVoiceConn {
         let _ = self.ws.send(WsMessage::Close(Some(frame))).await;
     }
 
-    /// クライアントが閉じるのを待つ (Close を受け取るか、接続が切れるまで)。
+    /// Waits for the client to close (until a Close arrives or the connection drops).
     pub async fn wait_closed(&mut self) -> Option<u16> {
         loop {
             match timeout(WAIT, self.ws.next()).await.expect("not closed") {
@@ -198,7 +198,7 @@ impl FakeVoiceConn {
         }
     }
 
-    /// Hello を送り、Identify を受け取る。Identify の中身を返す。
+    /// Sends Hello and receives Identify. Returns the Identify payload.
     pub async fn hello(&mut self) -> Value {
         self.send_json(
             VoiceOpcode::Hello,
@@ -214,10 +214,10 @@ impl FakeVoiceConn {
         d
     }
 
-    /// Hello から Session Description までの流れ。Identify の中身を返す。
+    /// The steps from Hello to Session Description. Returns the Identify payload.
     ///
-    /// Ready で UDP の接続先 (偽のサーバーの UDP) を渡し、IP Discovery に答え、
-    /// Select Protocol (AES-GCM を選ぶはず) を受け取ってから Session Description を送る。
+    /// Hands out the UDP address (the fake server's UDP) in Ready, answers IP Discovery, receives
+    /// Select Protocol (which should choose AES-GCM), then sends Session Description.
     pub async fn handshake(&mut self, server: &FakeVoiceServer, ssrc: u32, dave: u16) -> Value {
         let identify = self.hello().await;
         let port = server.udp.local_addr().unwrap().port();

@@ -1,37 +1,38 @@
-//! RTP のヘッダ (RFC 3550) の組み立てと読み取り。
+//! Building and parsing RTP headers (RFC 3550).
 //!
-//! 送るパケットは 12 バイトの固定ヘッダだけ (CSRC・拡張なし)。受け取るパケットは
-//! CSRC、ヘッダ拡張、パディングが付いていることがあるので、それを読み分ける。
+//! Outgoing packets have only the 12-byte fixed header (no CSRC or extension). Incoming packets
+//! may carry CSRCs, a header extension and padding, so those are told apart.
 //!
-//! rtpsize の暗号化モードでは、平文のまま送るヘッダ (暗号化の追加認証データ) は
-//! SRTP と同じく「固定ヘッダ + CSRC + (拡張があれば) 拡張の最初の 4 バイト」。
-//! 拡張の中身は暗号文の側に入るので、復号したあとで飛ばす。
+//! In the rtpsize encryption modes, the header sent as plaintext (the additional authenticated
+//! data of the encryption) is, as in SRTP, "fixed header + CSRCs + (if there is an extension) the
+//! first 4 bytes of the extension". The extension body is on the ciphertext side, so it is
+//! skipped after decryption.
 
-/// 固定ヘッダの長さ。
+/// The length of the fixed header.
 pub const HEADER_LEN: usize = 12;
 
-/// RTP の版 (2) を上位 2 ビットに入れた最初のバイト (パディング・拡張・CSRC なし)。
+/// The first byte with the RTP version (2) in its top 2 bits (no padding, extension or CSRC).
 pub const VERSION_BYTE: u8 = 0x80;
 
-/// Discord の音声 (Opus) の payload type。
+/// The payload type of Discord audio (Opus).
 pub const OPUS_PAYLOAD_TYPE: u8 = 0x78;
 
-/// 拡張の最初の 4 バイト (profile と長さ) の長さ。
+/// The length of the first 4 bytes of an extension (profile and length).
 const EXTENSION_PREAMBLE_LEN: usize = 4;
 
-/// 送るパケットの RTP ヘッダ。
+/// The RTP header of an outgoing packet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RtpHeader {
-    /// パケットごとに 1 ずつ増える (16 ビットで回る)。
+    /// Incremented by 1 per packet (wraps at 16 bits).
     pub sequence: u16,
-    /// 48 kHz のサンプル数で数えた時刻。20 ms のフレームごとに 960 増える。
+    /// The time counted in 48 kHz samples. Increases by 960 per 20 ms frame.
     pub timestamp: u32,
-    /// 送り手の番号。Voice Gateway の Ready で教わる。
+    /// The sender's identifier. Learned from the Voice Gateway's Ready.
     pub ssrc: u32,
 }
 
 impl RtpHeader {
-    /// 12 バイトの固定ヘッダにする (版 2、payload type 0x78)。
+    /// Converts it into the 12-byte fixed header (version 2, payload type 0x78).
     #[must_use]
     pub fn to_bytes(&self) -> [u8; HEADER_LEN] {
         let mut b = [0u8; HEADER_LEN];
@@ -44,82 +45,85 @@ impl RtpHeader {
     }
 }
 
-/// UDP で届いたパケットの種類。
+/// The kind of a packet received over UDP.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PacketKind {
-    /// 音声などの RTP。
+    /// RTP, such as audio.
     Rtp,
-    /// RTCP (送受信の報告など。payload type 72-76 = パケット種別 200-204)。読まずに捨ててよい。
+    /// RTCP (sender/receiver reports, etc.; payload type 72-76 = packet type 200-204). Can be
+    /// dropped without reading.
     Rtcp,
 }
 
-/// パケットの種類を見分ける。RTP の版 (2) でなければ `None` (IP Discovery の応答など)。
+/// Tells the kind of a packet. `None` if it is not RTP version 2 (such as an IP Discovery
+/// response).
 #[must_use]
 pub fn classify(packet: &[u8]) -> Option<PacketKind> {
     if packet.len() < 2 || packet[0] >> 6 != 2 {
         return None;
     }
-    // RTCP のパケット種別 (200-204) は、RTP の marker ビットと payload type (7 ビット) の位置に入る
+    // The RTCP packet type (200-204) sits where the RTP marker bit and payload type (7 bits) are
     match packet[1] & 0x7F {
         72..=76 => Some(PacketKind::Rtcp),
         _ => Some(PacketKind::Rtp),
     }
 }
 
-/// 受け取った RTP パケットのヘッダ。
+/// The header of a received RTP packet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReceivedHeader {
-    /// marker ビット。
+    /// The marker bit.
     pub marker: bool,
-    /// payload type (音声は [`OPUS_PAYLOAD_TYPE`])。
+    /// The payload type ([`OPUS_PAYLOAD_TYPE`] for audio).
     pub payload_type: u8,
-    /// パケットごとに 1 ずつ増える番号 (16 ビットで回る)。
+    /// A number incremented by 1 per packet (wraps at 16 bits).
     pub sequence: u16,
-    /// 48 kHz のサンプル数で数えた時刻。
+    /// The time counted in 48 kHz samples.
     pub timestamp: u32,
-    /// 送り手の番号。
+    /// The sender's identifier.
     pub ssrc: u32,
-    /// CSRC の数。
+    /// The number of CSRCs.
     pub csrc_count: u8,
-    /// パディングがあるか (復号したあとの最後のバイトがパディングの長さ)。
+    /// Whether there is padding (the last byte after decryption is the padding length).
     pub padding: bool,
-    /// ヘッダ拡張があれば、その profile (`0xBEDE` など) と、中身の長さ (バイト)。
+    /// The header extension's profile (such as `0xBEDE`) and body length (in bytes), if any.
     pub extension: Option<Extension>,
-    /// 平文のまま送られる部分の長さ (固定ヘッダ + CSRC + 拡張の最初の 4 バイト)。
-    /// rtpsize の暗号化モードでは、ここまでが追加認証データで、ここからが暗号文。
+    /// The length of the part sent as plaintext (fixed header + CSRCs + first 4 bytes of the
+    /// extension). In the rtpsize encryption modes, everything up to here is the additional
+    /// authenticated data and the ciphertext starts here.
     pub plain_len: usize,
 }
 
-/// RTP のヘッダ拡張。
+/// An RTP header extension.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Extension {
-    /// 拡張の種類 (`0xBEDE` は RFC 8285 の 1 バイトヘッダの形式)。
+    /// The kind of extension (`0xBEDE` is the one-byte header format of RFC 8285).
     pub profile: u16,
-    /// 中身の長さ (バイト)。rtpsize では暗号文の先頭に入っている。
+    /// The body length (in bytes). With rtpsize, it is at the start of the ciphertext.
     pub len: usize,
 }
 
-/// RTP のパケットとして読めなかった。
+/// The packet could not be read as RTP.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum RtpError {
-    /// ヘッダが入りきらない (中身はパケットの長さ)。
+    /// The header does not fit (the value is the packet length).
     #[error("packet is too short ({0} bytes)")]
     TooShort(usize),
-    /// RTP の版が 2 でない。
+    /// The RTP version is not 2.
     #[error("not an RTP version 2 packet")]
     BadVersion,
-    /// ヘッダ拡張の中身が、復号した中身に入りきらない。
+    /// The header extension body does not fit in the decrypted contents.
     #[error("header extension does not fit in the payload")]
     BadExtension,
-    /// パディングの長さがおかしい (0 か、中身より長い)。
+    /// The padding length is invalid (0, or longer than the contents).
     #[error("padding is longer than the payload")]
     BadPadding,
 }
 
 impl ReceivedHeader {
-    /// パケットの先頭からヘッダを読む。
+    /// Reads the header from the start of a packet.
     pub fn parse(packet: &[u8]) -> Result<Self, RtpError> {
         if packet.len() < HEADER_LEN {
             return Err(RtpError::TooShort(packet.len()));
@@ -159,7 +163,8 @@ impl ReceivedHeader {
         })
     }
 
-    /// 復号した中身から、拡張の中身とパディングを取り除いた本体 (Opus のフレーム) を返す。
+    /// Returns the body (the Opus frame) of the decrypted contents with the extension body and
+    /// padding removed.
     pub fn payload<'a>(&self, decrypted: &'a [u8]) -> Result<&'a [u8], RtpError> {
         let mut body = decrypted;
         if self.padding {
@@ -199,11 +204,11 @@ mod tests {
 
     #[test]
     fn reads_csrc_and_extension_preamble_as_plain_header() {
-        // CSRC 2 個 + 拡張 (0xBEDE, 中身 1 ワード)
+        // Two CSRCs + an extension (0xBEDE, a one-word body)
         let mut p = vec![0x80 | 0x10 | 2, 0x80 | 0x78, 0, 9, 0, 0, 0, 1, 0, 0, 0, 7];
         p.extend_from_slice(&[0xAA; 8]); // CSRC
-        p.extend_from_slice(&[0xBE, 0xDE, 0, 1]); // 拡張の最初の 4 バイト
-        p.extend_from_slice(&[0x11; 4]); // (暗号文の側) 拡張の中身
+        p.extend_from_slice(&[0xBE, 0xDE, 0, 1]); // first 4 bytes of the extension
+        p.extend_from_slice(&[0x11; 4]); // extension body (ciphertext side)
         p.extend_from_slice(b"opus");
         let h = ReceivedHeader::parse(&p).unwrap();
         assert!(h.marker);
@@ -216,7 +221,7 @@ mod tests {
             })
         );
         assert_eq!(h.plain_len, 12 + 8 + 4);
-        // 復号したあとの中身 = 拡張の中身 + Opus
+        // Decrypted contents = extension body + Opus
         assert_eq!(h.payload(&p[h.plain_len..]).unwrap(), b"opus");
     }
 
@@ -241,17 +246,17 @@ mod tests {
             ReceivedHeader::parse(&[0x40; 12]),
             Err(RtpError::BadVersion)
         );
-        // CSRC が 15 個あるはずなのに足りない
+        // Should have 15 CSRCs, but they are missing
         assert!(matches!(
             ReceivedHeader::parse(&[0x8F, 0x78, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
             Err(RtpError::TooShort(12))
         ));
-        // 拡張があるはずなのに最初の 4 バイトがない
+        // Should have an extension, but its first 4 bytes are missing
         assert!(matches!(
             ReceivedHeader::parse(&[0x90, 0x78, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xBE]),
             Err(RtpError::TooShort(13))
         ));
-        // 拡張の中身が復号した中身より長い
+        // The extension body is longer than the decrypted contents
         let h =
             ReceivedHeader::parse(&[0x90, 0x78, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xBE, 0xDE, 0, 2])
                 .unwrap();
@@ -278,7 +283,7 @@ mod tests {
                 "{kind}"
             );
         }
-        // IP Discovery の応答 (先頭が 0x00 0x02)
+        // An IP Discovery response (starts with 0x00 0x02)
         assert_eq!(classify(&[0x00, 0x02, 0, 70]), None);
         assert_eq!(classify(&[0x80]), None);
     }

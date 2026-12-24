@@ -1,7 +1,7 @@
-//! 音声のフレーム (Opus) と、UDP で送受信する暗号化された RTP パケットの間の変換。
+//! Conversion between audio frames (Opus) and the encrypted RTP packets sent and received over UDP.
 //!
-//! ここで扱う「フレーム」は、通信の暗号化の内側の中身。E2EE (DAVE) の通話では、
-//! Opus のフレームを DAVE で暗号化したものがフレームになる (DAVE はこの外側の層で挟む)。
+//! A "frame" here is the content inside the transport encryption. In E2EE (DAVE) calls, the frame
+//! is the Opus frame encrypted with DAVE (DAVE is applied as a layer outside this one).
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
@@ -10,13 +10,14 @@ use crate::crypto::{Cipher, CryptoError};
 use crate::pacing::SAMPLES_PER_FRAME;
 use crate::rtp::{self, OPUS_PAYLOAD_TYPE, PacketKind, ReceivedHeader, RtpError, RtpHeader};
 
-/// UDP で受け取るパケットの最大の大きさ (受け取るバッファの長さ)。
+/// The maximum size of a packet received over UDP (the length of the receive buffer).
 pub(crate) const MAX_UDP_PACKET: usize = 2048;
 
-/// sequence がこれより大きく戻ったら、送り手が数え直した (送り直しではない) とみなして受け入れる。
+/// When the sequence goes back by more than this, the sender is taken to have restarted counting
+/// (not resending), and the packet is accepted.
 const RESTART_GAP: i16 = 1000;
 
-/// 送る側の状態 (sequence・timestamp・nonce)。フレームを 1 つ送るたびに進める。
+/// The sending state (sequence, timestamp, nonce). Advanced each time a frame is sent.
 #[derive(Debug)]
 pub struct Outgoing {
     cipher: Cipher,
@@ -27,15 +28,16 @@ pub struct Outgoing {
 }
 
 impl Outgoing {
-    /// sequence と timestamp は (RTP の決まりどおり) でたらめな値から始める。nonce は 0 から。
+    /// Creates the sending state. The sequence and timestamp start from random values (as RTP
+    /// requires); the nonce starts at 0.
     #[must_use]
     pub fn new(cipher: Cipher, ssrc: u32) -> Self {
         let random = RandomState::new().hash_one(ssrc);
-        // でたらめな 64 ビットの値から 16 ビットと 32 ビットを切り出す (切り捨ては意図どおり)
+        // Take 16 and 32 bits out of a random 64-bit value (the truncation is intended)
         Self::starting_at(cipher, ssrc, (random >> 32) as u16, random as u32, 0)
     }
 
-    /// 始めの値を決めて作る (テスト用)。
+    /// Creates one with the given starting values (for tests).
     #[must_use]
     pub fn starting_at(
         cipher: Cipher,
@@ -53,26 +55,26 @@ impl Outgoing {
         }
     }
 
-    /// 自分の音声の SSRC。
+    /// The SSRC of the bot's own audio.
     #[must_use]
     pub fn ssrc(&self) -> u32 {
         self.ssrc
     }
 
-    /// 次に送るパケットの sequence。
+    /// The sequence of the next packet to send.
     #[must_use]
     pub fn sequence(&self) -> u16 {
         self.sequence
     }
 
-    /// 次に送るパケットの timestamp。
+    /// The timestamp of the next packet to send.
     #[must_use]
     pub fn timestamp(&self) -> u32 {
         self.timestamp
     }
 
-    /// 20 ms のフレームを 1 つパケットにする。sequence を 1、timestamp を 960、nonce を 1 進める
-    /// (どれも桁があふれたら 0 に戻る)。
+    /// Turns one 20 ms frame into a packet. Advances the sequence by 1, the timestamp by 960 and
+    /// the nonce by 1 (each wraps to 0 on overflow).
     pub fn seal(&mut self, frame: &[u8]) -> Result<Vec<u8>, CryptoError> {
         let header = RtpHeader {
             sequence: self.sequence,
@@ -87,10 +89,10 @@ impl Outgoing {
         Ok(packet)
     }
 
-    /// 送らなかった時間の分だけ timestamp を進める (sequence は進めない)。
+    /// Advances the timestamp by the time not sent (the sequence does not advance).
     ///
-    /// 黙っていた間も timestamp は実際の時間に合わせて進めておくと、受け取る側が
-    /// 間の長さを正しく扱える。
+    /// Keeping the timestamp in step with real time while silent lets the receiver handle the
+    /// length of the gap correctly.
     pub fn skip_frames(&mut self, frames: u32) {
         self.timestamp = self
             .timestamp
@@ -98,50 +100,50 @@ impl Outgoing {
     }
 }
 
-/// 受け取った音声のパケット。
+/// A received audio packet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioPacket {
-    /// 送り手の番号 (Voice Gateway の Speaking でユーザーと結び付ける)。
+    /// The sender's identifier (tied to a user by the Voice Gateway's Speaking).
     pub ssrc: u32,
-    /// RTP の sequence。
+    /// The RTP sequence.
     pub sequence: u16,
-    /// RTP の timestamp (48 kHz のサンプル数)。
+    /// The RTP timestamp (in 48 kHz samples).
     pub timestamp: u32,
-    /// 通信の暗号化をはずし、拡張とパディングを取り除いた中身。
-    /// E2EE の通話では DAVE で暗号化されたままのフレーム。
+    /// The contents with the transport encryption removed and the extension and padding stripped.
+    /// In E2EE calls, this is the frame still encrypted with DAVE.
     pub frame: Vec<u8>,
 }
 
-/// 受け取った UDP のパケットの中身。
+/// The contents of a received UDP packet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Incoming {
-    /// 音声 (Opus)。
+    /// Audio (Opus).
     Audio(AudioPacket),
-    /// RTCP (送受信の報告)。使わない。
+    /// RTCP (sender/receiver reports). Not used.
     Rtcp,
-    /// 音声でない RTP (映像など)。復号せずに捨てる。
+    /// RTP that is not audio (such as video). Dropped without decrypting.
     Other {
-        /// RTP の payload type。
+        /// The RTP payload type.
         payload_type: u8,
     },
-    /// RTP でない (IP Discovery の応答など)。
+    /// Not RTP (such as an IP Discovery response).
     NotRtp,
 }
 
-/// 受け取ったパケットを読めなかった。
+/// A received packet could not be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum PacketError {
-    /// RTP のヘッダとして読めない。
+    /// It cannot be read as an RTP header.
     #[error("malformed RTP packet")]
     Rtp(#[from] RtpError),
-    /// 通信の暗号化をはずせない。
+    /// The transport encryption cannot be removed.
     #[error("failed to decrypt RTP packet")]
     Crypto(#[from] CryptoError),
 }
 
-/// 受け取ったパケットを読む。音声なら復号してフレームを取り出す。
+/// Reads a received packet. For audio, decrypts it and extracts the frame.
 pub fn open(cipher: &Cipher, packet: &[u8]) -> Result<Incoming, PacketError> {
     match rtp::classify(packet) {
         None => return Ok(Incoming::NotRtp),
@@ -164,22 +166,24 @@ pub fn open(cipher: &Cipher, packet: &[u8]) -> Result<Incoming, PacketError> {
     }))
 }
 
-/// 送り手 (SSRC) ごとに、重複したパケットと遅れて届いた古いパケットを捨てる。
+/// Drops duplicate packets and stale packets that arrived late, per sender (SSRC).
 ///
-/// 並べ替えのための待ち (ジッターバッファ) はしない。順番が入れ替わって届いた古い方は捨てる。
+/// There is no waiting for reordering (no jitter buffer). Of packets that arrive out of order,
+/// the older one is dropped.
 #[derive(Debug, Default)]
 pub struct SequenceFilter {
     last: HashMap<u32, u16>,
 }
 
 impl SequenceFilter {
-    /// まだ誰の sequence も覚えていないものを作る。
+    /// Creates a filter that remembers no one's sequence yet.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// 受け入れるなら `true` (最後の sequence を覚える)。重複・古いパケットなら `false`。
+    /// Returns `true` to accept (and remembers the last sequence), or `false` for a duplicate or
+    /// stale packet.
     pub fn accept(&mut self, ssrc: u32, sequence: u16) -> bool {
         match self.last.get_mut(&ssrc) {
             None => {
@@ -187,7 +191,7 @@ impl SequenceFilter {
                 true
             }
             Some(last) => {
-                // 16 ビットで回るので、差を符号付きで見る
+                // The sequence wraps at 16 bits, so look at the difference as signed
                 let diff = sequence.wrapping_sub(*last).cast_signed();
                 if !(-RESTART_GAP..=0).contains(&diff) {
                     *last = sequence;
@@ -199,7 +203,7 @@ impl SequenceFilter {
         }
     }
 
-    /// 送り手を忘れる (VC から抜けたときなど)。
+    /// Forgets a sender (such as when they leave the VC).
     pub fn forget(&mut self, ssrc: u32) {
         self.last.remove(&ssrc);
     }
@@ -228,7 +232,7 @@ mod tests {
             assert_eq!(h1.timestamp, u32::MAX - 100);
             assert_eq!(h2.timestamp, (u32::MAX - 100).wrapping_add(960));
             assert_eq!(h1.ssrc, 9);
-            // nonce もあふれたら 0 に戻る
+            // The nonce also wraps to 0 on overflow
             assert_eq!(&p1[p1.len() - 4..], &[0xFF; 4]);
             assert_eq!(&p2[p2.len() - 4..], &[0; 4]);
             assert_eq!(out.sequence(), 1);
@@ -264,15 +268,16 @@ mod tests {
         assert!(starts.iter().any(|s| *s != starts[0]));
     }
 
-    /// Discord から届く形のパケット (拡張あり・CSRC あり) を組み立てて読む。
+    /// Builds and reads a packet in the shape Discord sends (with an extension and a CSRC).
     #[test]
     fn opens_packets_with_extension_like_discord_sends() {
         for mode in SUPPORTED_MODES {
             let c = cipher(&mode);
             let mut header = vec![0x90 | 1, 0x78, 0, 7, 0, 0, 1, 0, 0, 0, 0, 42];
-            header.extend_from_slice(&[0, 0, 0, 5]); // CSRC 1 個
-            header.extend_from_slice(&[0xBE, 0xDE, 0, 2]); // 拡張 (中身 2 ワード)
-            let mut body = vec![0x10, 0xAA, 0, 0, 0x21, 0xBB, 0xCC, 0]; // 拡張の中身 (暗号文の側)
+            header.extend_from_slice(&[0, 0, 0, 5]); // one CSRC
+            header.extend_from_slice(&[0xBE, 0xDE, 0, 2]); // extension (two-word body)
+            // Extension body (ciphertext side)
+            let mut body = vec![0x10, 0xAA, 0, 0, 0x21, 0xBB, 0xCC, 0];
             body.extend_from_slice(b"opus frame");
             let packet = c.seal(&header, &body, 77).unwrap();
             let Incoming::Audio(a) = open(&c, &packet).unwrap() else {
@@ -304,13 +309,13 @@ mod tests {
             Incoming::Rtcp
         );
         assert_eq!(open(&c, &[0, 2, 0, 70]).unwrap(), Incoming::NotRtp);
-        // 映像 (payload type 101) は復号しない (鍵が違っていてもエラーにならない)
+        // Video (payload type 101) is not decrypted (no error even with the wrong key)
         let video = [0x80, 101, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 3];
         assert_eq!(
             open(&c, &video).unwrap(),
             Incoming::Other { payload_type: 101 }
         );
-        // 音声なのに壊れている
+        // Audio, but corrupted
         let audio = [0x80, 0x78, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 3];
         assert!(matches!(open(&c, &audio), Err(PacketError::Crypto(_))));
         let short = [0x80, 0x78, 0, 1];
@@ -324,13 +329,13 @@ mod tests {
         assert!(!f.accept(1, 10), "duplicate");
         assert!(f.accept(1, 12), "gap is fine");
         assert!(!f.accept(1, 11), "late");
-        // ほかの送り手とは別に数える
+        // Counted separately from other senders
         assert!(f.accept(2, 11));
-        // 16 ビットで回る
+        // Wraps at 16 bits
         assert!(f.accept(3, u16::MAX));
         assert!(f.accept(3, 0));
         assert!(!f.accept(3, u16::MAX));
-        // 大きく戻ったら数え直しとみなす
+        // A large step back is taken as a restart of counting
         assert!(f.accept(1, 12u16.wrapping_sub(5000)));
         f.forget(1);
         assert!(f.accept(1, 0));
