@@ -212,7 +212,7 @@ mod tests {
     use crate::{EncryptionMode, SecretKey};
 
     fn cipher(mode: &EncryptionMode) -> Cipher {
-        Cipher::new(mode, &SecretKey([3; KEY_LEN])).unwrap()
+        Cipher::new(mode, &SecretKey::new([3; KEY_LEN])).unwrap()
     }
 
     #[test]

@@ -86,10 +86,10 @@ impl Cipher {
     pub fn new(mode: &EncryptionMode, key: &SecretKey) -> Result<Self, CryptoError> {
         let inner = match mode {
             EncryptionMode::AeadAes256GcmRtpsize => {
-                Inner::Aes(Box::new(Aes256Gcm::new(&key.0.into())))
+                Inner::Aes(Box::new(Aes256Gcm::new(&(*key.expose()).into())))
             }
             EncryptionMode::AeadXChaCha20Poly1305Rtpsize => {
-                Inner::XChaCha(Box::new(XChaCha20Poly1305::new(&key.0.into())))
+                Inner::XChaCha(Box::new(XChaCha20Poly1305::new(&(*key.expose()).into())))
             }
             other => return Err(CryptoError::UnsupportedMode(other.as_str().to_owned())),
         };
@@ -181,7 +181,7 @@ fn xchacha_nonce(nonce: [u8; NONCE_LEN]) -> chacha20poly1305::XNonce {
 mod tests {
     use super::*;
 
-    const KEY: SecretKey = SecretKey([7; KEY_LEN]);
+    const KEY: SecretKey = SecretKey::new([7; KEY_LEN]);
 
     fn both() -> [Cipher; 2] {
         SUPPORTED_MODES.map(|m| Cipher::new(&m, &KEY).unwrap())
@@ -261,7 +261,7 @@ mod tests {
                 assert_eq!(c.open(&bad, 12), Err(CryptoError::Decrypt), "byte {i}");
             }
             // 違う鍵
-            let other = Cipher::new(&c.mode(), &SecretKey([8; KEY_LEN])).unwrap();
+            let other = Cipher::new(&c.mode(), &SecretKey::new([8; KEY_LEN])).unwrap();
             assert_eq!(other.open(&packet, 12), Err(CryptoError::Decrypt));
         }
     }

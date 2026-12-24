@@ -85,7 +85,7 @@ impl FakeVoiceServer {
     /// 受け取った音声のパケットを復号する。
     #[must_use]
     pub fn cipher(mode: &EncryptionMode) -> Cipher {
-        Cipher::new(mode, &SecretKey(KEY)).unwrap()
+        Cipher::new(mode, &SecretKey::new(KEY)).unwrap()
     }
 
     /// 次の UDP のパケットを受け取る (IP Discovery のあと、クライアントは音声だけを送る)。

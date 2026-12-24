@@ -119,7 +119,7 @@ fn hides_the_32_byte_secret_key() {
         "mode": "aead_aes256_gcm_rtpsize", "secret_key": key, "dave_protocol_version": 1
     }))
     .unwrap();
-    assert_eq!(d.secret_key.0[31], 31);
+    assert_eq!(d.secret_key.expose()[31], 31);
     assert!(!format!("{d:?}").contains("31"));
     // 32 バイトでなければ読まない
     assert!(

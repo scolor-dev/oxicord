@@ -143,7 +143,21 @@ pub struct SessionDescription {
 /// 音声の暗号化の鍵 (32 バイト)。ログに出さないよう Debug は伏せ字にする。
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct SecretKey(pub [u8; 32]);
+pub struct SecretKey([u8; 32]);
+
+impl SecretKey {
+    /// 鍵のバイト列から作る。
+    #[must_use]
+    pub const fn new(key: [u8; 32]) -> Self {
+        Self(key)
+    }
+
+    /// 鍵そのもの。暗号化に使うときだけ取り出し、ログには出さない。
+    #[must_use]
+    pub const fn expose(&self) -> &[u8; 32] {
+        &self.0
+    }
+}
 
 impl fmt::Debug for SecretKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
