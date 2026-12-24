@@ -147,6 +147,7 @@ pub(crate) struct Runner {
     silence_left: usize,
     pacer: Pacer,
 
+    /// 続けて接続に失敗した回数 (Session Description / Resumed まで進めば 0 に戻す)。
     failures: u32,
     backoff: Backoff,
     /// セッションが変わった (`update_session`)。次の接続は Resume せず Identify からやり直す。
@@ -293,7 +294,7 @@ impl Runner {
         let _ = rx.wait_for(|&requested| requested).await;
     }
 
-    /// 待つ。終了指示が先に来たら false。
+    /// 待つ。終了指示が先に来たら `false`。
     async fn sleep_or_shutdown(&self, delay: Duration) -> bool {
         tokio::select! {
             () = sleep(delay) => true,
@@ -301,7 +302,7 @@ impl Runner {
         }
     }
 
-    /// 音声サーバーが決まるまで待つ。終了指示が先に来たら false。
+    /// 音声サーバーが決まるまで待つ。終了指示が先に来たら `false`。
     async fn wait_for_server(&mut self) -> bool {
         loop {
             let command = tokio::select! {
@@ -926,6 +927,7 @@ fn on_close(frame: Option<&CloseFrame>) -> Outcome {
     }
 }
 
+/// close frame を送る。失敗は無視し、待つのも [`CLOSE_TIMEOUT`] まで。
 async fn close(sink: &mut Sink, code: u16) {
     let frame = CloseFrame {
         code: CloseCode::from(code),

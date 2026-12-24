@@ -35,7 +35,7 @@ pub const SUPPORTED_MODES: [EncryptionMode; 2] = [
 ];
 
 /// Voice Gateway の Ready の `modes` (使えるモード) から、使うモードを選ぶ。
-/// AES-GCM があればそれ (公式の推奨)、なければ `XChaCha20`。どちらもなければ None。
+/// AES-GCM があればそれ (公式の推奨)、なければ `XChaCha20`。どちらもなければ `None`。
 #[must_use]
 pub fn choose_mode(available: &[EncryptionMode]) -> Option<EncryptionMode> {
     SUPPORTED_MODES.into_iter().find(|m| available.contains(m))
@@ -72,6 +72,7 @@ enum Inner {
     XChaCha(Box<XChaCha20Poly1305>),
 }
 
+// 中の暗号の型は Debug を持たない (鍵も入っている) ので、モードだけを出す
 impl fmt::Debug for Cipher {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Cipher")
@@ -95,6 +96,7 @@ impl Cipher {
         Ok(Self { inner })
     }
 
+    /// 通信の暗号化のモード。
     #[must_use]
     pub fn mode(&self) -> EncryptionMode {
         match self.inner {

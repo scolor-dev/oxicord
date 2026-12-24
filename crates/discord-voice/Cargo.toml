@@ -28,6 +28,7 @@ tokio-tungstenite.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+# DAVE のテストで、偽の外部送信者 (Voice Gateway の MLS の役) を作るため
 openmls.workspace = true
 openmls_basic_credential.workspace = true
 openmls_rust_crypto.workspace = true

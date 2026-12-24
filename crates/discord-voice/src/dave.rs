@@ -1,6 +1,6 @@
 //! E2EE (DAVE プロトコル) の鍵の管理と、音声のフレームの暗号化・復号。
 //!
-//! MLS のグループと、フレームの暗号化そのものは davey クレートの [`DaveSession`] がする。
+//! MLS のグループと、フレームの暗号化そのものは davey crate の [`DaveSession`] がする。
 //! ここでは Voice Gateway から届いた DAVE のメッセージ (op 21-30) を `DaveSession` に渡し、
 //! 返事として送るもの ([`DaveReply`]) を返す。通信 (WebSocket) は持たない。
 //!
@@ -254,7 +254,7 @@ impl Dave {
     }
 
     /// 送る Opus のフレームを暗号化する。E2EE を使っていなければそのまま。
-    /// 暗号化に失敗したら None (送らない)。
+    /// 暗号化に失敗したら `None` (送らない)。
     pub(crate) fn encrypt<'a>(&mut self, frame: &'a [u8]) -> Option<Cow<'a, [u8]>> {
         if self.protocol_version == 0 || frame == SILENCE_FRAME {
             return Some(Cow::Borrowed(frame));
@@ -277,7 +277,7 @@ impl Dave {
 
     /// 受け取ったフレームを復号する。暗号化されていないフレームは、E2EE を使っていないか
     /// 切り替えの途中 (passthrough) ならそのまま。
-    /// 復号できなければ None (グループに入る前に暗号化されたフレームが届いたときなど)。
+    /// 復号できなければ `None` (グループに入る前に暗号化されたフレームが届いたときなど)。
     pub(crate) fn decrypt(&mut self, user_id: u64, frame: Vec<u8>) -> Option<Vec<u8>> {
         if frame == SILENCE_FRAME {
             return Some(frame);

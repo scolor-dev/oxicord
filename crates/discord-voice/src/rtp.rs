@@ -54,7 +54,7 @@ pub enum PacketKind {
     Rtcp,
 }
 
-/// パケットの種類を見分ける。RTP の版 (2) でなければ None (IP Discovery の応答など)。
+/// パケットの種類を見分ける。RTP の版 (2) でなければ `None` (IP Discovery の応答など)。
 #[must_use]
 pub fn classify(packet: &[u8]) -> Option<PacketKind> {
     if packet.len() < 2 || packet[0] >> 6 != 2 {
@@ -70,10 +70,15 @@ pub fn classify(packet: &[u8]) -> Option<PacketKind> {
 /// 受け取った RTP パケットのヘッダ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReceivedHeader {
+    /// marker ビット。
     pub marker: bool,
+    /// payload type (音声は [`OPUS_PAYLOAD_TYPE`])。
     pub payload_type: u8,
+    /// パケットごとに 1 ずつ増える番号 (16 ビットで回る)。
     pub sequence: u16,
+    /// 48 kHz のサンプル数で数えた時刻。
     pub timestamp: u32,
+    /// 送り手の番号。
     pub ssrc: u32,
     /// CSRC の数。
     pub csrc_count: u8,
@@ -99,13 +104,16 @@ pub struct Extension {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum RtpError {
+    /// ヘッダが入りきらない (中身はパケットの長さ)。
     #[error("packet is too short ({0} bytes)")]
     TooShort(usize),
     /// RTP の版が 2 でない。
     #[error("not an RTP version 2 packet")]
     BadVersion,
+    /// ヘッダ拡張の中身が、復号した中身に入りきらない。
     #[error("header extension does not fit in the payload")]
     BadExtension,
+    /// パディングの長さがおかしい (0 か、中身より長い)。
     #[error("padding is longer than the payload")]
     BadPadding,
 }

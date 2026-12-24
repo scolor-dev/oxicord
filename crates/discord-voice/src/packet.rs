@@ -1,4 +1,4 @@
-//! 音声のフレーム (Opus) と、UDP で送り受けする暗号化された RTP パケットの間の変換。
+//! 音声のフレーム (Opus) と、UDP で送受信する暗号化された RTP パケットの間の変換。
 //!
 //! ここで扱う「フレーム」は、通信の暗号化の内側の中身。E2EE (DAVE) の通話では、
 //! Opus のフレームを DAVE で暗号化したものがフレームになる (DAVE はこの外側の層で挟む)。
@@ -31,6 +31,7 @@ impl Outgoing {
     #[must_use]
     pub fn new(cipher: Cipher, ssrc: u32) -> Self {
         let random = RandomState::new().hash_one(ssrc);
+        // でたらめな 64 ビットの値から 16 ビットと 32 ビットを切り出す (切り捨ては意図どおり)
         Self::starting_at(cipher, ssrc, (random >> 32) as u16, random as u32, 0)
     }
 
@@ -52,6 +53,7 @@ impl Outgoing {
         }
     }
 
+    /// 自分の音声の SSRC。
     #[must_use]
     pub fn ssrc(&self) -> u32 {
         self.ssrc
@@ -101,7 +103,9 @@ impl Outgoing {
 pub struct AudioPacket {
     /// 送り手の番号 (Voice Gateway の Speaking でユーザーと結び付ける)。
     pub ssrc: u32,
+    /// RTP の sequence。
     pub sequence: u16,
+    /// RTP の timestamp (48 kHz のサンプル数)。
     pub timestamp: u32,
     /// 通信の暗号化をはずし、拡張とパディングを取り除いた中身。
     /// E2EE の通話では DAVE で暗号化されたままのフレーム。
@@ -175,7 +179,7 @@ impl SequenceFilter {
         Self::default()
     }
 
-    /// 受け入れるなら true (最後の sequence を覚える)。重複・古いパケットなら false。
+    /// 受け入れるなら `true` (最後の sequence を覚える)。重複・古いパケットなら `false`。
     pub fn accept(&mut self, ssrc: u32, sequence: u16) -> bool {
         match self.last.get_mut(&ssrc) {
             None => {

@@ -33,6 +33,7 @@ pub const ATTEMPTS: u32 = 5;
 pub struct Discovered {
     /// IP アドレス (文字列のまま Select Protocol の `address` に入れる)。
     pub address: String,
+    /// UDP のポート (Select Protocol の `port` に入れる)。
     pub port: u16,
 }
 
@@ -61,7 +62,7 @@ pub fn request(ssrc: u32) -> [u8; PACKET_LEN] {
     b
 }
 
-/// 応答を作る (テストや偽のサーバー用)。アドレスが 63 バイトより長ければ None。
+/// 応答を作る (テストや偽のサーバー用)。アドレスが 63 バイトより長ければ `None`。
 #[must_use]
 pub fn response(ssrc: u32, address: &str, port: u16) -> Option<[u8; PACKET_LEN]> {
     if address.len() >= ADDRESS_LEN {

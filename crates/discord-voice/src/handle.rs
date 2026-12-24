@@ -1,4 +1,4 @@
-//! 接続を操作するハンドル。
+//! 接続を操作するハンドル ([`VoiceHandle`]) と、ハンドルから接続のタスクへの指示。
 
 use std::sync::Arc;
 
@@ -10,11 +10,12 @@ use crate::config::VoiceServer;
 /// 送る音声のキューの長さ (フレーム数。50 で 1 秒分)。いっぱいなら
 /// [`VoiceHandle::send_opus`] が空くまで待つ。
 pub(crate) const FRAME_QUEUE: usize = 50;
+/// 指示 (サーバーの変更など) のキューの長さ。いっぱいなら空くまで待つ。
 pub(crate) const COMMAND_QUEUE: usize = 16;
 
 #[derive(Debug)]
 pub(crate) enum Command {
-    /// 音声サーバーが変わった (None なら割り当て直し中)。
+    /// 音声サーバーが変わった (`None` なら割り当て直し中)。
     Server(Option<VoiceServer>),
     /// 自分のセッション (`VOICE_STATE_UPDATE`) が変わった。
     Session {
@@ -28,6 +29,7 @@ pub(crate) enum Command {
 /// 接続のタスクが終わっている。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum HandleError {
+    /// 接続のタスクが終わっていて、受け取れない。
     #[error("voice task has stopped")]
     Closed,
 }
@@ -39,6 +41,8 @@ pub enum HandleError {
 pub struct VoiceHandle {
     frames: mpsc::Sender<Vec<u8>>,
     commands: mpsc::Sender<Command>,
+    // 終了指示は音声や指示と別の経路にして、キューが詰まっていてもすぐ届くようにする。
+    // すべてのハンドルが drop されたことも、この送り手がなくなることで接続のタスクに伝わる
     shutdown: Arc<watch::Sender<bool>>,
 }
 
@@ -73,13 +77,13 @@ impl VoiceHandle {
     }
 
     /// 音声サーバーが変わった (`VOICE_SERVER_UPDATE` がまた届いた)。新しいサーバーに
-    /// 繋ぎ直す。None (`endpoint` が null) なら切断して、次の指定を待つ。
+    /// 繋ぎ直す。`None` (`endpoint` が null) なら切断して、次の指定を待つ。
     pub async fn update_server(&self, server: Option<VoiceServer>) -> Result<(), HandleError> {
         self.command(Command::Server(server)).await
     }
 
     /// 自分のセッションかチャンネルが変わった (自分の `VOICE_STATE_UPDATE` がまた届いた)。
-    /// 次に新しく接続するときから使う。
+    /// 次に新しく接続するときから使う (次の接続は Resume せず、Identify からやり直す)。
     pub async fn update_session(
         &self,
         session_id: impl Into<String>,

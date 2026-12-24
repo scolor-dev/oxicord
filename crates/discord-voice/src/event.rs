@@ -1,4 +1,4 @@
-//! 接続から届くイベント。
+//! 接続から届くイベント ([`VoiceEvent`]) と、その受け口 ([`VoiceEvents`])。
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum VoiceEvent {
-    /// 接続できて、音声を送り受けできるようになった (Session Description を受け取った)。
+    /// 接続できて、音声を送受信できるようになった (Session Description を受け取った)。
     /// 繋ぎ直して新しいセッションになったときにも届く。
     Ready(VoiceReady),
     /// 切れた接続を Resume できた。
@@ -19,8 +19,11 @@ pub enum VoiceEvent {
     Disconnected(Disconnected),
     /// ほかの人の音声の送信元 (SSRC) が分かった (Voice Gateway の op 5)。
     Speaking {
+        /// 話す人。
         user_id: UserId,
+        /// その人の音声の SSRC。
         ssrc: u32,
+        /// 話し方 (マイク・画面共有の音声など)。
         flags: SpeakingFlags,
     },
     /// ほかの人がチャンネルに入った (接続した直後は、すでにいる人の分も届く)。
@@ -35,6 +38,7 @@ pub enum VoiceEvent {
     },
     /// E2EE (DAVE) のプロトコルのバージョンが変わった (0 なら E2EE なし)。
     DaveProtocolChanged {
+        /// 新しいバージョン。
         version: u16,
         /// 通話の参加者で見比べるコード (Discord の画面の「音声のプライバシーコード」)。
         privacy_code: Option<String>,
@@ -57,17 +61,18 @@ pub struct VoiceReady {
 /// 接続が切れたときの情報。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Disconnected {
-    /// Discord から閉じられたときの close code。通信が途切れたときなどは None。
+    /// Discord から閉じられたときの close code。通信が途切れたときなどは `None`。
     pub code: Option<u16>,
-    /// 次の接続で Resume を試みるか。false なら新しいセッションを始める。
+    /// 次の接続で Resume を試みるか。`false` なら新しいセッションを始める。
     pub resume: bool,
 }
 
 /// ほかの人の音声のフレーム (20 ms)。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoiceAudio {
-    /// 話した人。SSRC とユーザーの対応 (op 5) がまだ届いていなければ None。
+    /// 話した人。SSRC とユーザーの対応 (op 5) がまだ届いていなければ `None`。
     pub user_id: Option<UserId>,
+    /// 送り手の SSRC。
     pub ssrc: u32,
     /// RTP の sequence (並べ替えや欠けの検出に使う)。
     pub sequence: u16,
@@ -77,7 +82,8 @@ pub struct VoiceAudio {
     pub opus: Vec<u8>,
 }
 
-/// この件数ごとに警告する。
+/// 溜まったイベントがこの件数の倍数になるたびに警告する。音声は 1 人あたり 1 秒に 50 個
+/// 届くので、discord-gateway (1000) より大きくしてある。
 const BACKLOG_WARN_STEP: usize = 2000;
 
 pub(crate) fn channel() -> (EventSender, VoiceEvents) {
@@ -98,8 +104,10 @@ pub(crate) struct EventSender {
 }
 
 impl EventSender {
-    /// 受け取り手がいなくなっていたら false (音声の接続はそのまま続ける)。
+    /// 受け取り手がいなくなっていたら `false` (音声の接続はそのまま続ける)。
     pub(crate) fn send(&self, event: VoiceEvent) -> bool {
+        // 先に数えてから入れる。入れたあとに数えると、その間に受け取る側が読んで
+        // 引いてしまい、数が 0 を下回ることがある
         let pending = self.backlog.fetch_add(1, Ordering::Relaxed) + 1;
         if self.tx.send(event).is_err() {
             self.backlog.fetch_sub(1, Ordering::Relaxed);
@@ -125,9 +133,10 @@ pub struct VoiceEvents {
 }
 
 impl VoiceEvents {
-    /// 次のイベントを待つ。接続のタスクが終わると None。
+    /// 次のイベントを待つ。接続のタスクが終わると `None`。
     pub async fn recv(&mut self) -> Option<VoiceEvent> {
         let event = self.rx.recv().await?;
+        // 念のため 0 より下には引かない
         let _ = self
             .backlog
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));

@@ -1,4 +1,6 @@
-//! エラー。
+//! 接続のタスクのエラーと、1 回の接続の失敗の理由。
+//!
+//! 表示には自分の層の説明だけを書き、原因のエラーは `source()` でたどる。
 
 use discord_model::VoiceCloseCode;
 
@@ -13,7 +15,9 @@ pub enum Error {
     /// 続けて何度も接続に失敗した。
     #[error("voice connection failed {attempts} times in a row")]
     Failed {
+        /// 続けて失敗した回数。
         attempts: u32,
+        /// 最後の失敗の理由。
         #[source]
         source: ConnectionError,
     },
@@ -23,11 +27,16 @@ pub enum Error {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum ConnectionError {
+    /// WebSocket の接続・送受信に失敗した。
+    ///
+    /// [`Error::Failed`] に入って外に出るので、大きなエラーは `Box` に入れて
+    /// `Error` を小さく保つ。
     #[error("websocket error")]
     WebSocket(#[from] Box<tokio_tungstenite::tungstenite::Error>),
     /// 待ち時間を過ぎた。中身は何をしていたか (`"connecting"` など)。
     #[error("timed out {0}")]
     Timeout(&'static str),
+    /// Voice Gateway が決まりと違うものを送ってきた。
     #[error("voice gateway protocol error: {0}")]
     Protocol(&'static str),
     /// UDP のソケットの操作に失敗した。
@@ -36,6 +45,7 @@ pub enum ConnectionError {
     /// IP Discovery に失敗した。
     #[error("IP Discovery failed")]
     IpDiscovery(#[from] crate::IpDiscoveryError),
+    /// 通信の暗号化の準備に失敗した (対応していないモードなど)。
     #[error("encryption error")]
     Crypto(#[from] crate::CryptoError),
     /// JSON のメッセージを作れなかった・読めなかった。
