@@ -1,6 +1,7 @@
 //! 通信の圧縮 (transport compression)。
 
 use super::*;
+use crate::payload::opcode::{HELLO, RESUME};
 
 /// 圧縮するときの Discord の役。1 つの接続で 1 つの圧縮の状態を使い続ける。
 enum Packer {
@@ -36,7 +37,7 @@ impl Packer {
     }
 }
 
-impl Conn {
+impl FakeGatewayConn {
     /// 圧縮して 1 つの binary メッセージで送る。
     async fn send_packed(&mut self, packer: &mut Packer, v: Value) {
         let data = packer.pack(&self.encode(&v));

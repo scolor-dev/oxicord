@@ -99,6 +99,7 @@
 //! - `zstd-stream` (既定で有効): [`Compression::ZstdStream`] を使えるようにする (zstd)。
 //! - `etf` (既定で有効): [`Encoding::Etf`] を使えるようにする。ETF の読み書きはこの crate で
 //!   書いていて、依存は増えない (Discord が使う項だけを扱う小さなもの)。
+//! - `testing`: テスト用の偽の Gateway (`testing` モジュール)。discord crate のテストで使う。
 //!
 //! 使わないものは `default-features = false` で外せる。
 
@@ -121,7 +122,9 @@ mod payload;
 mod ratelimit;
 mod session;
 mod shard;
-
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod testing;
 #[cfg(test)]
 mod tests;
 

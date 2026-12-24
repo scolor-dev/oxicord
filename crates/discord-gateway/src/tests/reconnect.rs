@@ -14,7 +14,7 @@ async fn resumes_after_resumable_close() {
     let (mut conn, _) = server.accept().await;
     conn.login(&server, 1).await;
     assert!(matches!(next(&mut events).await, GatewayEvent::Ready(_)));
-    conn.dispatch("TYPING_START", 5).await;
+    conn.dispatch("TYPING_START", 5, json!({})).await;
     assert!(matches!(next(&mut events).await, GatewayEvent::Dispatch(_)));
 
     conn.close(4000).await;
@@ -33,8 +33,8 @@ async fn resumes_after_resumable_close() {
     assert_eq!(resume["d"]["session_id"], "sess");
     assert_eq!(resume["d"]["seq"], 5);
 
-    conn.dispatch("TYPING_START", 6).await;
-    conn.dispatch("RESUMED", 7).await;
+    conn.dispatch("TYPING_START", 6, json!({})).await;
+    conn.dispatch("RESUMED", 7, json!({})).await;
     assert!(matches!(next(&mut events).await, GatewayEvent::Dispatch(d) if d.seq == 6));
     assert!(matches!(next(&mut events).await, GatewayEvent::Resumed));
 

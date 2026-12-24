@@ -164,7 +164,7 @@ async fn ignores_unreadable_payload() {
     next(&mut events).await;
 
     conn.ws.send(WsMessage::text("{not json")).await.unwrap();
-    conn.dispatch("TYPING_START", 2).await;
+    conn.dispatch("TYPING_START", 2, json!({})).await;
     // 接続は切れず、次のイベントがそのまま届く
     assert!(matches!(next(&mut events).await, GatewayEvent::Dispatch(d) if d.seq == 2));
     conn.expect_quiet(QUIET).await;

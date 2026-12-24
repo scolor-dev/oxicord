@@ -32,10 +32,10 @@ async fn shards_identify_merge_events_and_route_commands() {
     conn0.send(server.ready(1)).await;
     let e = next_shard(&mut events).await;
     assert!(matches!((e.shard, e.event), (0, GatewayEvent::Ready(_))));
-    conn1.dispatch("TYPING_START", 2).await;
+    conn1.dispatch("TYPING_START", 2, json!({})).await;
     let e = next_shard(&mut events).await;
     assert!(matches!((e.shard, e.event), (1, GatewayEvent::Dispatch(d)) if d.seq == 2));
-    conn0.dispatch("MESSAGE_CREATE", 2).await;
+    conn0.dispatch("MESSAGE_CREATE", 2, json!({})).await;
     let e = next_shard(&mut events).await;
     assert!(
         matches!((e.shard, e.event), (0, GatewayEvent::Dispatch(d)) if d.name == "MESSAGE_CREATE")
@@ -144,7 +144,7 @@ async fn one_shard_reconnects_without_affecting_the_other() {
     ));
 
     // その間もシャード 1 は動いている
-    conn1.dispatch("TYPING_START", 2).await;
+    conn1.dispatch("TYPING_START", 2, json!({})).await;
     let e = next_shard(&mut events).await;
     assert!(matches!((e.shard, e.event), (1, GatewayEvent::Dispatch(d)) if d.seq == 2));
 
@@ -152,7 +152,7 @@ async fn one_shard_reconnects_without_affecting_the_other() {
     let (mut conn0, _) = server.accept().await;
     let resume = conn0.expect_resume().await;
     assert_eq!(resume["d"]["seq"], 1);
-    conn0.dispatch("RESUMED", 2).await;
+    conn0.dispatch("RESUMED", 2, json!({})).await;
     let e = next_shard(&mut events).await;
     assert!(matches!((e.shard, e.event), (0, GatewayEvent::Resumed)));
 
@@ -162,7 +162,7 @@ async fn one_shard_reconnects_without_affecting_the_other() {
     // 1 つのシャードだけを止めることもできる
     handle.shard(0).unwrap().shutdown();
     assert_eq!(conn0.expect_close().await, Some(1000));
-    conn1.dispatch("TYPING_START", 3).await;
+    conn1.dispatch("TYPING_START", 3, json!({})).await;
     let e = next_shard(&mut events).await;
     assert!(matches!((e.shard, e.event), (1, GatewayEvent::Dispatch(d)) if d.seq == 3));
 

@@ -32,7 +32,7 @@ async fn etf_identifies_dispatches_and_resumes() {
     assert_eq!(path, "/?v=10&encoding=etf");
     conn.etf = true;
 
-    // Identify も ETF で届く (Conn が binary を ETF として読み、text なら落ちる)
+    // Identify も ETF で届く (FakeGatewayConn が binary を ETF として読み、text なら落ちる)
     let identify = conn.expect_identify().await;
     assert_eq!(identify["op"], IDENTIFY);
     assert_eq!(identify["d"]["token"], TOKEN);
@@ -142,7 +142,7 @@ async fn etf_ignores_unreadable_payload() {
     ] {
         conn.ws.send(WsMessage::binary(garbage)).await.unwrap();
     }
-    conn.dispatch("TYPING_START", 2).await;
+    conn.dispatch("TYPING_START", 2, json!({})).await;
     assert!(matches!(next(&mut events).await, GatewayEvent::Dispatch(d) if d.seq == 2));
     conn.expect_quiet(QUIET).await;
 
@@ -207,7 +207,7 @@ async fn shards_use_etf() {
     let e = next_shard(&mut events).await;
     assert!(matches!((e.shard, e.event), (0, GatewayEvent::Ready(_))));
 
-    conn1.dispatch("TYPING_START", 2).await;
+    conn1.dispatch("TYPING_START", 2, json!({})).await;
     let e = next_shard(&mut events).await;
     assert!(matches!((e.shard, e.event), (1, GatewayEvent::Dispatch(d)) if d.seq == 2));
 

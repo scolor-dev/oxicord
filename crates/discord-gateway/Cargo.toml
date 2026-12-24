@@ -15,6 +15,8 @@ zlib-stream = ["dep:flate2"]
 zstd-stream = ["dep:zstd"]
 # encoding=etf。読み書きはこの crate で書いているので、依存は増えない
 etf = []
+# テスト用の偽の Gateway (discord crate のテストでも使う)
+testing = []
 
 [dependencies]
 discord-model.workspace = true

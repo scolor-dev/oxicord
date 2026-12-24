@@ -537,7 +537,7 @@ fn write_term(out: &mut Vec<u8>, value: &Value, depth: usize) -> Result<(), EtfE
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub(crate) mod testing {
     //! テストで Discord の役をして、ETF を作る。
     //!
@@ -549,6 +549,8 @@ pub(crate) mod testing {
 
     use super::tag;
 
+    /// JSON の値を、Discord が送る形の ETF にする。
+    #[must_use]
     pub fn discord_etf(value: &Value) -> Vec<u8> {
         let mut out = vec![super::VERSION];
         write(&mut out, value);

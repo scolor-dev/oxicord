@@ -18,9 +18,10 @@ tokio = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
-# テストで偽の音声サーバーを立てる
+# テストで偽の Gateway (WebSocket) と偽の音声サーバーを立てる
+discord-gateway = { workspace = true, features = ["testing"] }
 discord-voice = { workspace = true, features = ["testing"] }
-# テストで偽の REST (HTTP) と偽の Gateway (WebSocket) を立てる
+# テストで偽の REST (HTTP) を立て、偽の Gateway に届いた生のメッセージを読む
 futures-util.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal"] }
