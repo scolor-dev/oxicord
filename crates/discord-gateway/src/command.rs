@@ -18,6 +18,7 @@ pub type UpdateVoiceState = GatewayVoiceStateUpdate;
 /// Gateway に送るコマンド。中身の型は discord-model にある。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum Command {
     /// op 3: ステータスやアクティビティを変える。
     UpdatePresence(UpdatePresence),

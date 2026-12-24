@@ -30,6 +30,7 @@ pub struct UnavailableGuild {
 /// `GUILD_CREATE` の中身。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum GuildCreate {
     /// 使えるサーバー (`GUILD_CREATE` だけの項目 (`members` など) も入る)。
     Available(Box<Guild>),

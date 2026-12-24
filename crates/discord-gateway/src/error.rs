@@ -9,6 +9,7 @@ use crate::close_code;
 /// それ以外の失敗 (通信の切断、タイムアウトなど) は中で繋ぎ直して回復を試み、
 /// ログに出すだけで外には出さない。トークンは含めない。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Error {
     code: u16,
     reason: String,

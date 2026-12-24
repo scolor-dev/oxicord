@@ -160,8 +160,12 @@ impl Dave {
         let operation = match operation {
             ProposalsOperation::Append => ProposalsOperationType::APPEND,
             ProposalsOperation::Revoke => ProposalsOperationType::REVOKE,
-            ProposalsOperation::Unknown(n) => {
-                tracing::warn!(operation = n, "unknown DAVE proposals operation");
+            // `Unknown` と、discord-model があとから足した値
+            other => {
+                tracing::warn!(
+                    operation = other.value(),
+                    "unknown DAVE proposals operation"
+                );
                 return Vec::new();
             }
         };

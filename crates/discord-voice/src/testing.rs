@@ -35,6 +35,7 @@ pub struct FakeVoiceServer {
 
 /// クライアントから届いたもの。
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum ClientMessage {
     /// JSON のメッセージ (op コードと `d`)。
     Json {

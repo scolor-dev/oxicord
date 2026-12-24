@@ -32,6 +32,7 @@ macro_rules! int_enum {
     ) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[non_exhaustive]
         $vis enum $name {
             $( $(#[$vmeta])* $variant, )*
             /// まだ知らない値。受け取った値をそのまま持つ。
@@ -110,6 +111,7 @@ macro_rules! str_enum {
     ) => {
         $(#[$meta])*
         #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+        #[non_exhaustive]
         $vis enum $name {
             $( $(#[$vmeta])* $variant, )*
             /// まだ知らない値。受け取った値をそのまま持つ。

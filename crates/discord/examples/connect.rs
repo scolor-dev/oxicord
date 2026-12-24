@@ -112,6 +112,7 @@ async fn main() -> Result<()> {
                     discord::model::GuildCreate::Unavailable(g) => {
                         println!("[shard {shard}] guild: {} (unavailable)", g.id);
                     }
+                    other => println!("[shard {shard}] guild: {other:?}"),
                 },
                 Event::Dispatch(event) => {
                     println!("[shard {shard}] event: {}", event.name().as_str());
