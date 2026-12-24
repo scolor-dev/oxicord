@@ -28,7 +28,9 @@ pub enum Incoming {
 /// ([`TimeoutAction`](crate::TimeoutAction))。答えずに drop すると、サーバーはすぐに 500 を返す。
 #[derive(Debug)]
 pub struct PendingInteraction {
+    /// 届いた interaction。
     pub interaction: Box<Interaction>,
+    /// 答える口。
     pub responder: Responder,
 }
 
@@ -83,6 +85,7 @@ impl fmt::Debug for Responder {
 #[error("too late to respond over HTTP (timed out or the connection closed)")]
 #[non_exhaustive]
 pub struct Late {
+    /// 渡した応答 (REST で答えるときに使える)。
     pub response: Box<InteractionResponse>,
 }
 
@@ -131,6 +134,7 @@ impl IncomingSender {
 /// サーバーに届いたものの受け口。
 ///
 /// 容量は無制限 (署名を確かめたもの、つまり Discord が送ったものだけが入る)。
+/// 受け取らずにたまっていくと、一定数ごとにログに警告を出す。
 /// drop すると、サーバーはそれからのリクエストに 503 を返す。
 #[derive(Debug)]
 pub struct Events {
@@ -139,7 +143,7 @@ pub struct Events {
 }
 
 impl Events {
-    /// 次に届いたもの。サーバーが止まると None。
+    /// 次に届いたもの。サーバーが止まると `None`。
     pub async fn recv(&mut self) -> Option<Incoming> {
         let item = self.rx.recv().await?;
         // 念のため 0 より下には引かない

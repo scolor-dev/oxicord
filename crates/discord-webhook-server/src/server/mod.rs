@@ -1,6 +1,6 @@
 //! 組みこみの HTTP サーバー (`server` feature)。
 //!
-//! hyper (HTTP/1) で受け、同じプロセスの tokio タスクとして動く。外とはチャネルでつながる。
+//! hyper (HTTP/1) で受け、同じプロセスの tokio タスクとして動く。外とはチャネルで繋がる。
 //!
 //! # 接続の閉じ方 (lingering close)
 //! 本文を読み終える前に答える (404 / 405 / 413 など) と、読んでいない本文がソケットに残る。
@@ -107,7 +107,7 @@ impl ServerHandle {
 
 /// 止める合図 (か、すべてのハンドルの drop) を待つ。
 async fn stopped(shutdown: &mut watch::Receiver<bool>) {
-    // Err はハンドルがすべて drop されたとき。それも止める合図とみなす
+    // `Err` はハンドルがすべて drop されたとき。それも止める合図とみなす
     let _ = shutdown.wait_for(|stop| *stop).await;
 }
 

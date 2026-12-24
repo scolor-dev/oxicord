@@ -90,6 +90,7 @@
 //!   (Discord は 3 秒以内の 204 を求め、返さないと送り直してくる)。中身はまだ読まず
 //!   ([`ReceivedEvent::decode`] で読む)、形が合わなくても 204 を返す。
 //! - (サーバー) app が [`Events`] を drop していたら 503 を返す (Webhook Events は送り直される)。
+//!   [`Events`] の容量は無制限で、受け取らずにたまっていくと一定数ごとにログに警告を出す。
 //! - (サーバー) 受け口のパス (既定 `/interactions` と `/events`) 以外は 404、POST 以外は 405、
 //!   本文が上限 (既定 1 MiB) を超えたら 413。HTTP/1.1 だけを受ける。
 //! - (サーバー) 止めるときは新しい接続を受けるのをやめ、処理中のリクエストが終わるのを待つ。
@@ -99,6 +100,8 @@
 //!
 //! # feature
 //! - `server` (既定で有効): [`WebhookServer`] を使えるようにする (hyper, hyper-util, tokio)。
+
+#![warn(missing_docs)]
 
 mod request;
 mod response;

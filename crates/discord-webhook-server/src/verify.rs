@@ -1,6 +1,6 @@
 //! 署名 (Ed25519) の確かめ。
 //!
-//! Discord は、`X-Signature-Timestamp` の値と本文 (バイト列そのまま) をつなげたものに
+//! Discord は、`X-Signature-Timestamp` の値と本文 (バイト列そのまま) を繋げたものに
 //! アプリの秘密鍵で署名し、署名を `X-Signature-Ed25519` に 16 進で入れて送ってくる。
 //! それをアプリの公開鍵 (開発者ポータルの General Information の Public Key) で確かめる。
 
@@ -23,6 +23,7 @@ pub struct SignatureHeaders<'a> {
 }
 
 impl<'a> SignatureHeaders<'a> {
+    /// 2 つのヘッダの値から作る (どちらもあるとき)。
     #[must_use]
     pub const fn new(signature: &'a str, timestamp: &'a str) -> Self {
         Self {
@@ -69,8 +70,10 @@ pub enum KeyError {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum VerifyError {
+    /// `X-Signature-Ed25519` ヘッダがない。
     #[error("missing X-Signature-Ed25519 header")]
     MissingSignature,
+    /// `X-Signature-Timestamp` ヘッダがない。
     #[error("missing X-Signature-Timestamp header")]
     MissingTimestamp,
     /// 署名が 16 進の 128 文字 (64 バイト) でない。
@@ -135,7 +138,7 @@ impl fmt::Debug for Verifier {
     }
 }
 
-/// 16 進の文字列を、ちょうど `N` バイトに読む。長さが違う・16 進でないなら None。
+/// 16 進の文字列を、ちょうど `N` バイトに読む。長さが違う・16 進でないなら `None`。
 fn decode_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
     let text = text.as_bytes();
     if text.len() != N * 2 {

@@ -147,7 +147,7 @@ async fn interaction(
     }
 }
 
-/// 時間切れのときに代わりに返す応答。None なら 500。
+/// 時間切れのときに代わりに返す応答。`None` なら 500。
 fn timeout_response(action: TimeoutAction, kind: InteractionType) -> Option<InteractionResponse> {
     match action {
         TimeoutAction::Fail => None,

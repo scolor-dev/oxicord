@@ -31,8 +31,9 @@ mod status {
 pub struct Response {
     /// ステータスコード。
     pub status: u16,
-    /// `Content-Type` (本文がなければ None)。
+    /// `Content-Type` (本文がなければ `None`)。
     pub content_type: Option<&'static str>,
+    /// 本文 (なければ空)。
     pub body: Vec<u8>,
 }
 

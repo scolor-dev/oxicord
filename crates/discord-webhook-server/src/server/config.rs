@@ -71,14 +71,16 @@ impl ServerConfig {
         }
     }
 
-    /// interaction の受け口のパス (`/` で始める)。None なら受け付けない (404)。
+    /// interaction の受け口のパス (`/` で始める。既定は `/interactions`)。
+    /// `None` なら受け付けない (404)。
     #[must_use]
     pub fn interactions_path(mut self, path: Option<&str>) -> Self {
         self.interactions_path = path.map(normalize);
         self
     }
 
-    /// Webhook Events の受け口のパス (`/` で始める)。None なら受け付けない (404)。
+    /// Webhook Events の受け口のパス (`/` で始める。既定は `/events`)。
+    /// `None` なら受け付けない (404)。
     #[must_use]
     pub fn events_path(mut self, path: Option<&str>) -> Self {
         self.events_path = path.map(normalize);

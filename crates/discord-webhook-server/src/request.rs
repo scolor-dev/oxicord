@@ -56,6 +56,8 @@ impl ReceivedEvent {
 }
 
 /// 受け付けなかった理由。[`Rejection::response`] を返す。
+///
+/// 表示には自分の層の説明だけを書き、原因のエラーは `source()` でたどる。
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Rejection {
