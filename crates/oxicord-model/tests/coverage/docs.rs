@@ -1,30 +1,35 @@
-//! 公式ドキュメント (spec/discord-docs/*.mdx) の表を読み、サンプルの JSON を作る。
+//! Reads the tables of the official docs (spec/discord-docs/*.mdx) and builds sample JSON values.
 //!
-//! 公式の仕様 (`OpenAPI`) にない Gateway の型 (と Webhook Events の型) を確かめるために使う。
+//! Used to check Gateway types (and Webhook Events types) that are not in the official
+//! `OpenAPI` spec.
 //!
-//! # 読むもの
-//! - 表 (`| Field | Type | Description |` など)。名前は表の直前の見出し。
-//!   - 項目の表 (見出しが `Field` と `Type`): `name?` は省かれうる、型の `?` は null になりうる。
-//!   - 値の表 (それ以外): `Value` / `ID` / `Code` / `Status` の列が値 (`1 << n` も読む)。
-//! - `List of Intents` のコードブロック (Intent の名前とビットと、そのイベント)。
-//! - 見出しの下の、最初の `json` のコードブロック (送るもの・受け取るものの例)。
-//! - [`EXAMPLE_FILES`] のファイルでは、`json` のコードブロックすべて ([`Docs::examples`])。
-//!   Voice Gateway には `Send Events` / `Receive Events` の表がないので、例ごとに確かめる。
-//!   Webhook Events も同じ (表はあるが、例ごとに封筒ごと確かめる)。
-//!   `OAuth2` (oauth2.mdx) は、トークンの URL の応答の例を確かめる (仕様にないので)。
+//! # What is read
+//! - Tables (`| Field | Type | Description |` and so on). The name is the heading right before
+//!   the table.
+//!   - Field tables (header `Field` and `Type`): `name?` may be omitted, and `?` on the type
+//!     means it may be null.
+//!   - Value tables (all others): the `Value` / `ID` / `Code` / `Status` column holds the values
+//!     (`1 << n` is read too).
+//! - The `List of Intents` code block (intent names, bits and their events).
+//! - The first `json` code block under a heading (an example of what is sent or received).
+//! - In the [`EXAMPLE_FILES`] files, every `json` code block ([`Docs::examples`]).
+//!   The Voice Gateway has no `Send Events` / `Receive Events` tables, so each example is checked.
+//!   Webhook Events likewise (they have tables, but each example is checked with its envelope).
+//!   For `OAuth2` (oauth2.mdx), the examples of token URL responses are checked (they are not in
+//!   the `OpenAPI` spec).
 //!
-//! [`SECTIONED`] のファイルでは、エンドポイントの節 (`## `) の中の表と例の名前を
-//! `節: 見出し` にする (どの節にも `Path Parameters` などがあるので)。
+//! In the [`SECTIONED`] files, tables and examples inside an endpoint section (`## `) are named
+//! `<section>: <heading>` (every section has `Path Parameters` and the like).
 //!
-//! [`PREFIXES`] のファイルの表と例の名前には、ファイルごとの前置きを付ける
-//! (webhook-events.mdx の `Payload Structure` が gateway-events.mdx の表と同じ名前なので。
-//! oauth2.mdx も、ほかと分けるために付ける)。
+//! Tables and examples in the [`PREFIXES`] files get a per-file prefix on their names
+//! (`Payload Structure` in webhook-events.mdx has the same name as a table in
+//! gateway-events.mdx; oauth2.mdx gets one too, to keep it apart from the rest).
 //!
-//! # 型の書き方の読み方
+//! # How types are read
 //! `snowflake`, `string`, `integer`, `float` / `double`, `boolean`, `ISO8601 timestamp`,
-//! `array of ...`, `array of two integers`, `X or Y` (最初のほうを使う)、リンク
-//! (同じドキュメントの表か、`DocsRegistry::link` で決めた仕様の型)。
-//! 型が `object` / `array` だけのときは、説明の中のリンクを使う。
+//! `array of ...`, `array of two integers`, `X or Y` (the first is used), and links
+//! (to a table in the same docs, or to a spec type chosen with `DocsRegistry::link`).
+//! When the type is just `object` / `array`, the link in the description is used.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
@@ -34,7 +39,7 @@ use serde_json::{Map, Value, json};
 use crate::docs_registry::{DocsRegistry, TableCheck};
 use crate::spec;
 
-/// 読むファイルと、ドキュメントのサイトでのパス (リンクの解決に使う)。
+/// The files to read, with their paths on the docs site (used to resolve links).
 pub const FILES: &[(&str, &str)] = &[
     ("/developers/events/gateway-events", "gateway-events.mdx"),
     ("/developers/events/gateway", "gateway.mdx"),
@@ -55,7 +60,7 @@ pub const FILES: &[(&str, &str)] = &[
     ),
 ];
 
-/// 表と例の名前に前置きを付けるファイル (ファイル名, 前置き)。
+/// Files whose table and example names get a prefix (file name, prefix).
 pub const PREFIXES: &[(&str, &str)] = &[
     ("webhook-events.mdx", "Webhook Events: "),
     ("oauth2.mdx", "OAuth2: "),
@@ -63,11 +68,13 @@ pub const PREFIXES: &[(&str, &str)] = &[
     ("application-identity-profile.mdx", "Application Identity: "),
 ];
 
-/// エンドポイントの節 (`## `) ごとに同じ名前の表・例 (`Path Parameters` など) が並ぶファイル。
-/// `## ` の節の中の表と例の名前を `節: 見出し` にする (前置きはその前に付く)。
+/// Files where every endpoint section (`## `) has tables and examples with the same names
+/// (`Path Parameters` and so on). Tables and examples inside a `## ` section are named
+/// `<section>: <heading>` (the prefix goes before that).
 pub const SECTIONED: &[&str] = &["application-identity-profile.mdx"];
 
-/// 節で分けるファイルなら、`## ` の節の中の見出し `name` を `節: 見出し` にする。
+/// For a sectioned file, turns the heading `name` inside a `## ` section into
+/// `<section>: <heading>`.
 fn sectioned(file: &str, section: Option<&str>, name: &str) -> String {
     let file = file.rsplit('/').next().unwrap_or(file);
     match section {
@@ -78,7 +85,7 @@ fn sectioned(file: &str, section: Option<&str>, name: &str) -> String {
     }
 }
 
-/// ファイル `file` (spec か spec/discord-docs からのパス) の表・例の名前。
+/// The name of a table or example in `file` (a path from spec or spec/discord-docs).
 fn qualified(file: &str, name: &str) -> String {
     PREFIXES
         .iter()
@@ -86,10 +93,10 @@ fn qualified(file: &str, name: &str) -> String {
         .map_or_else(|| name.to_owned(), |(_, prefix)| format!("{prefix}{name}"))
 }
 
-/// `json` のコードブロック (例) をすべて集めるファイル (spec からのパス)。
-/// 例ごとに、受け持ち済み・除外・未着手のどれかに入れる。
+/// Files from which every `json` code block (example) is collected (paths from spec).
+/// Each example is put into checked, excluded or pending.
 ///
-/// DAVE の whitepaper は、例だけを読む (表は読まない)。
+/// Only the examples of the DAVE whitepaper are read (not its tables).
 pub const EXAMPLE_FILES: &[&str] = &[
     "discord-docs/voice-connections.mdx",
     "dave-protocol/protocol.md",
@@ -99,19 +106,19 @@ pub const EXAMPLE_FILES: &[&str] = &[
     "discord-docs/application-identity-profile.mdx",
 ];
 
-/// `json` のコードブロック (例)。名前は直前の見出し。
+/// A `json` code block (example). The name is the heading right before it.
 #[derive(Debug)]
 pub struct Example {
-    /// どのファイルの例か (spec からのパス)。
+    /// The file the example is in (a path from spec).
     pub file: &'static str,
     pub text: String,
 }
 
 impl Example {
-    /// JSON として読む。
+    /// Decodes it as JSON.
     ///
-    /// 例はところどころ `...` で省略している (`"d": { ..., "x": 1 }`、`[ ...1, 2...]`)。
-    /// `...` を取り除き、空になった行 (と `,` だけの行) を除いてから読む。
+    /// Examples elide parts here and there with `...` (`"d": { ..., "x": 1 }`, `[ ...1, 2...]`).
+    /// Removes `...`, then drops lines that became empty (and lines with only `,`) before decoding.
     pub fn value(&self) -> Result<Value, String> {
         let text: String = self
             .text
@@ -127,12 +134,12 @@ impl Example {
     }
 }
 
-/// `List of Intents` のコードブロックから作る表の名前。
+/// The name of the table built from the `List of Intents` code block.
 pub const INTENTS_TABLE: &str = "List of Intents";
 
 pub static DOCS: LazyLock<Docs> = LazyLock::new(Docs::load);
 
-/// 表。
+/// A table.
 #[derive(Debug)]
 pub struct Table {
     pub name: String,
@@ -141,18 +148,18 @@ pub struct Table {
 }
 
 impl Table {
-    /// 項目の表か (見出しが `Field` と `Type`)。
+    /// Whether this is a field table (header `Field` and `Type`).
     pub fn is_structure(&self) -> bool {
         self.header.first().map(String::as_str) == Some("Field")
             && self.header.get(1).map(String::as_str) == Some("Type")
     }
 
-    /// 列の番号。
+    /// The index of a column.
     pub fn column(&self, name: &str) -> Option<usize> {
         self.header.iter().position(|h| h == name)
     }
 
-    /// 値の表の値 (`Value` / `ID` / `Code` / `Status` の列)。
+    /// The values of a value table (the `Value` / `ID` / `Code` / `Status` column).
     pub fn values(&self) -> Vec<Value> {
         let Some(col) = ["Value", "ID", "Code", "Status"]
             .iter()
@@ -164,24 +171,24 @@ impl Table {
     }
 }
 
-/// 見出し。
+/// A heading.
 #[derive(Debug)]
 pub struct Heading {
     pub file: &'static str,
     pub level: usize,
     pub slug: String,
-    /// ファイルの中の行番号。
+    /// The line number in the file.
     pub line: usize,
 }
 
 pub struct Docs {
-    /// 表 (名前で引く)。
+    /// Tables (by name).
     pub tables: BTreeMap<String, Table>,
-    /// `(ファイル, アンカー)` から、その下の最初の表の名前。
+    /// From `(file, anchor)` to the name of the first table below it.
     anchors: HashMap<(&'static str, String), String>,
     pub headings: Vec<Heading>,
     lines: HashMap<&'static str, Vec<String>>,
-    /// [`EXAMPLE_FILES`] の例 (見出しで引く)。
+    /// Examples from [`EXAMPLE_FILES`] (by heading).
     pub examples: BTreeMap<String, Example>,
 }
 
@@ -212,7 +219,7 @@ impl Docs {
         docs
     }
 
-    /// `json` のコードブロックをすべて、直前の見出しの名前で集める。
+    /// Collects every `json` code block under the name of the heading right before it.
     fn collect_examples(&mut self, file: &'static str, text: &str) {
         let mut heading = String::new();
         let mut section: Option<String> = None;
@@ -242,11 +249,11 @@ impl Docs {
 
     fn parse(&mut self, file: &'static str, text: &str) {
         let lines: Vec<String> = text.lines().map(str::to_owned).collect();
-        // まだ表に結びついていないアンカー (見出しの深さ, アンカー)
+        // Anchors not yet tied to a table (heading level, anchor)
         let mut pending: Vec<(usize, String)> = Vec::new();
         let mut manual: Vec<String> = Vec::new();
         let mut heading = String::new();
-        // 今の `## ` の節 (SECTIONED のファイルで、表の名前に使う)
+        // The current `## ` section (used for table names in SECTIONED files)
         let mut section: Option<String> = None;
         let mut i = 0;
         while i < lines.len() {
@@ -332,7 +339,7 @@ impl Docs {
         assert!(previous.is_none(), "two tables are named {name:?}");
     }
 
-    /// ドキュメントの中のリンク (`/developers/...#anchor`) が指す表。
+    /// The table a link in the docs (`/developers/...#anchor`) points at.
     pub fn table_at(&self, url: &str) -> Option<&Table> {
         let (path, anchor) = url.split_once('#')?;
         let (_, file) = FILES.iter().find(|(p, _)| *p == path)?;
@@ -340,7 +347,7 @@ impl Docs {
         self.tables.get(name)
     }
 
-    /// 見出し (リンクのアンカー) の下の、最初の `json` のコードブロック。`//` の行は除く。
+    /// The first `json` code block under a heading (the link's anchor), without `//` lines.
     pub fn example_at(&self, url: &str) -> Option<Value> {
         let (path, anchor) = url.split_once('#')?;
         let (_, file) = FILES.iter().find(|(p, _)| *p == path)?;
@@ -378,7 +385,7 @@ impl Docs {
         None
     }
 
-    /// `Send Events` / `Receive Events` の表のイベント (名前とリンク)。
+    /// The events in the `Send Events` / `Receive Events` table (name and link).
     pub fn events(&self, table: &str) -> Vec<(String, String)> {
         self.tables[table]
             .rows
@@ -388,7 +395,7 @@ impl Docs {
     }
 }
 
-/// `### Title` → (3, "Title")。
+/// `### Title` -> (3, "Title").
 fn parse_heading(line: &str) -> Option<(usize, &str)> {
     let level = line.chars().take_while(|c| *c == '#').count();
     if level == 0 {
@@ -398,7 +405,7 @@ fn parse_heading(line: &str) -> Option<(usize, &str)> {
     Some((level, title.trim()))
 }
 
-/// 見出しのアンカー (`Activity Object` → `activity-object`)。
+/// The anchor of a heading (`Activity Object` -> `activity-object`).
 pub fn slug(title: &str) -> String {
     title
         .to_lowercase()
@@ -419,7 +426,7 @@ fn cells(line: &str) -> Vec<String> {
         .collect()
 }
 
-/// `[label](url)` をすべて。
+/// Every `[label](url)`.
 pub fn links(text: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut rest = text;
@@ -435,7 +442,7 @@ pub fn links(text: &str) -> Vec<(String, String)> {
     out
 }
 
-/// 値の表の値 (`` `1 << 3` `` → 8、`4000` → 4000、`online` → "online")。
+/// A value from a value table (`` `1 << 3` `` -> 8, `4000` -> 4000, `online` -> "online").
 pub fn parse_value(cell: &str) -> Value {
     let text = cell.trim().trim_matches('`').trim();
     if let Some((base, shift)) = text.split_once("<<")
@@ -447,9 +454,9 @@ pub fn parse_value(cell: &str) -> Value {
         .map_or_else(|_| json!(text), |n| json!(n))
 }
 
-/// 項目の名前の欄 (`name?`, `content ***`, `added_members?\*`) → (名前, 省かれうるか)。
+/// A field name cell (`name?`, `content ***`, `added_members?\*`) -> (name, may be omitted).
 pub fn parse_field(cell: &str) -> (String, bool) {
-    // Markdown の `\_` (application-identity-profile.mdx の `user\_id` など) は `_` にする
+    // Turn Markdown `\_` (such as `user\_id` in application-identity-profile.mdx) into `_`
     let cell = cell.replace("\\_", "_");
     let name: String = cell
         .chars()
@@ -459,20 +466,20 @@ pub fn parse_field(cell: &str) -> (String, bool) {
     (name, optional)
 }
 
-/// サンプルの作り方。
+/// How samples are built.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// すべての項目に値を入れる。
+    /// Fills in every field.
     Full,
-    /// null になりうる項目は null にする。
+    /// Sets nullable fields to null.
     Nulls,
-    /// 省かれうる項目を省く。
+    /// Omits optional fields.
     Required,
 }
 
 pub const SNOWFLAKE: &str = "175928847299117063";
 
-/// サンプルを作る。
+/// Builds samples.
 pub struct Sampler<'a> {
     pub docs: &'a Docs,
     pub registry: &'a DocsRegistry,
@@ -480,12 +487,13 @@ pub struct Sampler<'a> {
 }
 
 impl Sampler<'_> {
-    /// 仕様 (`OpenAPI`) の型の、全項目を入れたサンプル。
+    /// A sample of a type from the `OpenAPI` spec, with every field filled in.
     pub fn schema(&self, name: &str) -> Value {
         spec::sample(spec::schema(name), 0)
     }
 
-    /// 表のサンプル (元の型を広げる表なら、元の型のサンプルに足したもの)。
+    /// A sample of a table (for a table that extends a base type, added onto the base type's
+    /// sample).
     pub fn table(&self, name: &str) -> Result<Value, String> {
         let table = self
             .docs
@@ -529,7 +537,7 @@ impl Sampler<'_> {
         Ok(Value::Object(out))
     }
 
-    /// 型の欄のサンプル。
+    /// A sample for a type cell.
     fn type_sample(&self, cell: &str, desc: &str) -> Result<Value, String> {
         let mut t = cell.trim().trim_end_matches(['*', '\\', ' ']).trim();
         t = t.trim_start_matches('?');
@@ -573,7 +581,7 @@ impl Sampler<'_> {
         }
     }
 
-    /// リンクの指す型のサンプル。
+    /// A sample of the type a link points at.
     pub fn link(&self, url: &str) -> Result<Value, String> {
         if let Some(f) = self.registry.link_for(url) {
             return f(self);

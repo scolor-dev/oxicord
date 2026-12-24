@@ -57,7 +57,8 @@ fn pending() -> Vec<(String, String)> {
     ))
 }
 
-/// The tables (`table: <name>`) and events (`event: <name>`) in `pending/docs/*.txt`, with their domain.
+/// The tables (`table: <name>`) and events (`event: <name>`) in `pending/docs/*.txt`, with their
+/// domain.
 fn docs_pending() -> Vec<(String, String)> {
     read_pending(concat!(
         env!("CARGO_MANIFEST_DIR"),

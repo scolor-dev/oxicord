@@ -1,7 +1,7 @@
-//! 公式ドキュメントの表・イベントと、それを受け持つ Rust の型の対応表。
+//! The mapping from tables and events of the official docs to the Rust types that cover them.
 //!
-//! 仕様 (`OpenAPI`) の [`Registry`](crate::registry::Registry) と同じ考え方で、
-//! ドキュメントのすべての表とイベントを「受け持ち済み・除外・未着手」のどれかに入れる。
+//! In the same way as [`Registry`](crate::registry::Registry) for the `OpenAPI` spec, every table
+//! and event in the docs is put into checked, excluded or pending.
 
 use oxicord_model::{
     DispatchEvent, DispatchEventName, GatewayCommand, Known, Opcode, VoiceCommand, VoiceOpcode,
@@ -14,71 +14,72 @@ use serde_json::Value;
 use crate::docs::{Docs, Mode, Sampler, Table};
 use crate::registry::{check_enum_values, check_object};
 
-/// サンプルの JSON を作る関数。
+/// A function that builds a sample JSON value.
 pub type SampleFn = fn(&Sampler) -> Result<Value, String>;
 
-/// 1 つの表の確かめ方。
+/// How to check one table.
 pub enum TableCheck {
-    /// 項目の表。全項目・null・必須の項目だけの 3 通りのサンプルを読む。
+    /// A field table. Decodes three samples: every field, nulls, and required fields only.
     Object {
         run: fn(&Value) -> Vec<String>,
         decode: fn(&Value) -> Result<(), String>,
-        /// 「この型 + 表の項目」のときの元の型 (仕様の型の名前)。
+        /// The base type for "this type + the table's fields" (a spec type name).
         base: Option<&'static str>,
     },
-    /// 値の表。すべての値を、知っている値として読めるか。
+    /// A value table. Checks that every value decodes as a known value.
     Values(fn(&[Value]) -> Vec<String>),
-    /// それ以外の確かめ方 (表をそのまま渡す)。
+    /// Any other check (the table is passed as is).
     Rows(fn(&Sampler, &Table) -> Vec<String>),
 }
 
-/// どのように届く・送るイベントか。
+/// How an event is received or sent.
 pub enum EventKind {
-    /// Dispatch (op 0)。イベント名は見出しを大文字のスネークケースにしたもの。
+    /// Dispatch (op 0). The event name is the heading in upper snake case.
     Dispatch,
-    /// Dispatch 以外の op コード (送るもの・Hello など)。
+    /// An opcode other than Dispatch (sent events, Hello and so on).
     Op(Opcode),
 }
 
-/// 1 つのイベントの確かめ方。
+/// How to check one event.
 pub struct EventCheck {
     pub kind: EventKind,
-    /// 中身のサンプル (届きうる形ごと)。
+    /// Payload samples (one per shape that can arrive).
     pub payloads: Vec<SampleFn>,
-    /// 中身の型で読み書きする。
+    /// Decodes and encodes with the payload type.
     pub run: fn(&Value) -> Vec<String>,
 }
 
-/// 例が省略しているところを埋める関数と、その理由。
+/// A function that fills in what an example elides, with the reason.
 pub type Fixup = (fn(&mut Value), &'static str);
 
-/// 1 つの例 (`json` のコードブロック) の確かめ方。
+/// How to check one example (`json` code block).
 pub struct ExampleCheck {
-    /// 例の封筒の形。
+    /// The shape of the example's envelope.
     pub format: ExampleFormat,
-    /// 中身 (`d` か `event.data`) を型で読み書きする。
+    /// Decodes and encodes the payload (`d` or `event.data`) with the type.
     pub run: fn(&Value) -> Vec<String>,
-    /// 例が省略しているところを埋める (例のままでは型として正しくないとき)。
+    /// Fills in what the example elides (when the example as is is not a valid value of the type).
     pub fixup: Option<Fixup>,
 }
 
-/// 例の封筒の形。
+/// The shape of an example's envelope.
 pub enum ExampleFormat {
-    /// Gateway・Voice Gateway の `{ op, d }`。
+    /// `{ op, d }` of the Gateway and the Voice Gateway.
     Gateway {
-        /// 例の `op`。
+        /// The example's `op`.
         op: u8,
-        /// `op` と `d` のほかに、封筒にあってよい項目 (`seq` など)。
+        /// Fields besides `op` and `d` allowed in the envelope (`seq` and so on).
         envelope: &'static [&'static str],
-        /// サーバーから届くものなら、[`VoiceServerMessage`] でも知っているものとして読めるか。
+        /// For messages from the server, whether to also check that it decodes as a known
+        /// [`VoiceServerMessage`].
         voice_server_message: bool,
     },
-    /// Webhook Events の `{ version, application_id, type, event: { type, timestamp, data } }`。
+    /// `{ version, application_id, type, event: { type, timestamp, data } }` of Webhook Events.
     Webhook {
-        /// `event.type` (イベントの種類)。
+        /// `event.type` (the kind of event).
         event: &'static str,
     },
-    /// 封筒のない、型そのもの (`OAuth2` のトークンの応答など)。
+    /// The type itself, with no envelope (such as `OAuth2` token responses).
     Plain,
 }
 
@@ -88,12 +89,13 @@ pub struct DocsRegistry {
     pub events: Vec<(&'static str, EventCheck)>,
     pub excluded_tables: Vec<(&'static str, &'static str)>,
     pub excluded_events: Vec<(&'static str, &'static str)>,
-    /// 例 (見出しの名前で)。
+    /// Examples (by heading name).
     pub examples: Vec<(&'static str, ExampleCheck)>,
     pub excluded_examples: Vec<(&'static str, &'static str)>,
-    /// ほかのドキュメント (このリポジトリにないもの) へのリンクのサンプル。
+    /// Samples for links to other docs (not in this repository).
     pub links: Vec<(&'static str, SampleFn)>,
-    /// 表の項目のサンプルを、型の欄から作らずに決めるもの (表, 項目, 関数)。
+    /// Field samples given directly instead of being built from the type cell (table, field,
+    /// function).
     pub overrides: Vec<(&'static str, &'static str, SampleFn)>,
 }
 
@@ -104,7 +106,7 @@ fn decode_as<T: DeserializeOwned>(value: &Value) -> Result<(), String> {
 }
 
 impl DocsRegistry {
-    /// 項目の表 `table` を、Rust の型 `T` で受け持つ。
+    /// Covers the field table `table` with the Rust type `T`.
     pub fn object<T: DeserializeOwned + Serialize>(&mut self, table: &'static str) {
         self.tables.push((
             table,
@@ -116,7 +118,8 @@ impl DocsRegistry {
         ));
     }
 
-    /// 「仕様の型 `base` + 表の項目」(Extra Fields の表) を、Rust の型 `T` で受け持つ。
+    /// Covers "the spec type `base` + the table's fields" (an Extra Fields table) with the Rust
+    /// type `T`.
     pub fn extends<T: DeserializeOwned + Serialize>(
         &mut self,
         table: &'static str,
@@ -132,19 +135,19 @@ impl DocsRegistry {
         ));
     }
 
-    /// 値の表 `table` を、Rust の列挙・フラグ `T` で受け持つ。
+    /// Covers the value table `table` with the Rust enum or flags type `T`.
     pub fn values<T: DeserializeOwned + Known>(&mut self, table: &'static str) {
         self.tables
             .push((table, TableCheck::Values(check_enum_values::<T>)));
     }
 
-    /// 表 `table` を、関数 `check` で確かめる。
+    /// Checks the table `table` with the function `check`.
     pub fn rows(&mut self, table: &'static str, check: fn(&Sampler, &Table) -> Vec<String>) {
         self.tables.push((table, TableCheck::Rows(check)));
     }
 
-    /// 送るイベント (`Send Events` の表の名前) を、Rust の型 `T` で受け持つ。
-    /// op コードは `T::OPCODE` で、ドキュメントの例の `op` と同じか確かめる。
+    /// Covers a sent event (its name in the `Send Events` table) with the Rust type `T`.
+    /// The opcode is `T::OPCODE`, and it is checked against the `op` of the docs example.
     pub fn send<T: GatewayCommand + DeserializeOwned>(
         &mut self,
         title: &'static str,
@@ -160,7 +163,8 @@ impl DocsRegistry {
         ));
     }
 
-    /// Dispatch でない受け取るイベント (Hello など) を、op コードと Rust の型 `T` で受け持つ。
+    /// Covers a received event that is not a Dispatch (Hello and so on) with an opcode and the
+    /// Rust type `T`.
     pub fn receive<T: DeserializeOwned + Serialize>(
         &mut self,
         title: &'static str,
@@ -177,8 +181,8 @@ impl DocsRegistry {
         ));
     }
 
-    /// Dispatch のイベントを、中身の型 `T` で受け持つ。
-    /// [`DispatchEvent`] でも、知っているイベントとして読めるか確かめる。
+    /// Covers a Dispatch event with the payload type `T`.
+    /// Also checks that it decodes as a known [`DispatchEvent`].
     pub fn dispatch<T: DeserializeOwned + Serialize>(
         &mut self,
         title: &'static str,
@@ -194,18 +198,19 @@ impl DocsRegistry {
         ));
     }
 
-    /// ほかのドキュメントへのリンク `url` のサンプルを決める。
+    /// Sets the sample for `url`, a link to other docs.
     pub fn link(&mut self, url: &'static str, sample: SampleFn) {
         self.links.push((url, sample));
     }
 
-    /// 表 `table` の項目 `field` のサンプルを決める (型の欄から作れないとき)。
+    /// Sets the sample for the field `field` of the table `table` (when it cannot be built from
+    /// the type cell).
     pub fn sample(&mut self, table: &'static str, field: &'static str, sample: SampleFn) {
         self.overrides.push((table, field, sample));
     }
 
-    /// Voice Gateway に送るものの例 (見出し `title`) を、Rust の型 `T` で受け持つ。
-    /// op コードは `T::OPCODE` で、例の `op` と同じか確かめる。
+    /// Covers an example of something sent to the Voice Gateway (heading `title`) with the Rust
+    /// type `T`. The opcode is `T::OPCODE`, and it is checked against the example's `op`.
     pub fn voice_send<T: VoiceCommand + DeserializeOwned>(&mut self, title: &'static str) {
         self.examples.push((
             title,
@@ -221,9 +226,9 @@ impl DocsRegistry {
         ));
     }
 
-    /// Voice Gateway から届くものの例を、op コードと Rust の型 `T` で受け持つ。
-    /// [`VoiceServerMessage`] でも、知っているものとして読めるか確かめる。
-    /// 届くものには、Buffered Resume のためのシーケンス番号 (`seq`) が付きうる。
+    /// Covers an example of something received from the Voice Gateway with an opcode and the Rust
+    /// type `T`. Also checks that it decodes as a known [`VoiceServerMessage`].
+    /// Received messages may carry a sequence number (`seq`) for Buffered Resume.
     pub fn voice_receive<T: DeserializeOwned + Serialize>(
         &mut self,
         title: &'static str,
@@ -243,13 +248,14 @@ impl DocsRegistry {
         ));
     }
 
-    /// 例が省略しているところを埋めてから確かめる (直前に足した例に付ける)。
+    /// Fills in what the example elides before checking it (applies to the example added last).
     pub fn fixup(&mut self, fixup: fn(&mut Value), reason: &'static str) {
         let (_, check) = self.examples.last_mut().expect("no example to fix up");
         check.fixup = Some((fixup, reason));
     }
 
-    /// メインの Gateway のものの例 (Voice のドキュメントにあるもの) を、op コードと型 `T` で受け持つ。
+    /// Covers an example of the main Gateway (found in the Voice docs) with an opcode and the type
+    /// `T`.
     pub fn gateway_example<T: DeserializeOwned + Serialize>(
         &mut self,
         title: &'static str,
@@ -270,8 +276,9 @@ impl DocsRegistry {
         ));
     }
 
-    /// Webhook Events の例 (見出し `title`) を、イベントの種類 `event` と中身の型 `T` で受け持つ。
-    /// 封筒を [`WebhookEventPayload`] で、中身を [`WebhookEvent`] でも知っているものとして読めるか確かめる。
+    /// Covers a Webhook Events example (heading `title`) with the event kind `event` and the
+    /// payload type `T`. Also checks that the envelope decodes as a [`WebhookEventPayload`] and the
+    /// payload as a known [`WebhookEvent`].
     pub fn webhook_example<T: DeserializeOwned + Serialize>(
         &mut self,
         title: &'static str,
@@ -287,7 +294,7 @@ impl DocsRegistry {
         ));
     }
 
-    /// 封筒のない例 (見出し `title`) を、Rust の型 `T` で受け持つ。
+    /// Covers an example with no envelope (heading `title`) with the Rust type `T`.
     pub fn example<T: DeserializeOwned + Serialize>(&mut self, title: &'static str) {
         self.examples.push((
             title,
@@ -307,7 +314,7 @@ impl DocsRegistry {
         self.excluded_tables.push((table, reason));
     }
 
-    #[expect(dead_code, reason = "いまは除外するイベントがない")]
+    #[expect(dead_code, reason = "no event is excluded at the moment")]
     pub fn exclude_event(&mut self, title: &'static str, reason: &'static str) {
         self.excluded_events.push((title, reason));
     }
@@ -330,7 +337,7 @@ impl DocsRegistry {
             .map(|(_, _, s)| *s)
     }
 
-    /// 表を確かめる。
+    /// Checks a table.
     pub fn check_table(&self, docs: &Docs, name: &str, check: &TableCheck) -> Vec<String> {
         let Some(table) = docs.tables.get(name) else {
             return vec!["not in the docs".into()];
@@ -385,7 +392,7 @@ impl DocsRegistry {
         }
     }
 
-    /// イベントを確かめる。`url` はイベントの見出しへのリンク (例を探すのに使う)。
+    /// Checks an event. `url` is the link to the event's heading (used to find the example).
     pub fn check_event(
         &self,
         docs: &Docs,
@@ -418,7 +425,7 @@ impl DocsRegistry {
             };
             problems.extend(self.check_payload(&name, check, &sample));
         }
-        // ドキュメントの例
+        // The docs example
         match (docs.example_at(url), &check.kind) {
             (Some(example), EventKind::Op(opcode)) => {
                 let op = example.get("op").and_then(Value::as_u64);
@@ -444,7 +451,7 @@ impl DocsRegistry {
         problems
     }
 
-    /// 例を確かめる。
+    /// Checks an example.
     pub fn check_example(docs: &Docs, title: &str, check: &ExampleCheck) -> Vec<String> {
         let Some(example) = docs.examples.get(title) else {
             return vec!["not in the docs".into()];
@@ -456,7 +463,7 @@ impl DocsRegistry {
         if let Some((fixup, _)) = check.fixup {
             fixup(&mut example);
         }
-        // 封筒のない例は、配列 (一覧の応答) でもよい
+        // An example with no envelope may also be an array (a list response)
         if matches!(check.format, ExampleFormat::Plain) {
             return (check.run)(&example);
         }
@@ -497,9 +504,10 @@ impl DocsRegistry {
         }
     }
 
-    /// Webhook Events の例を確かめる (封筒・イベントの種類・中身)。
+    /// Checks a Webhook Events example (envelope, event kind and payload).
     fn check_webhook_example(example: &Value, event: &str, check: &ExampleCheck) -> Vec<String> {
-        // 封筒は data を JSON の値で持つので、封筒の読み落としだけが見つかる
+        // The envelope holds data as a JSON value, so only fields the envelope does not read
+        // are found
         let mut problems: Vec<String> = check_object::<WebhookEventPayload>(example)
             .into_iter()
             .map(|p| format!("envelope: {p}"))

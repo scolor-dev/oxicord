@@ -1,10 +1,11 @@
-//! 公式の `OpenAPI` 仕様を読み、各型の「全項目を入れた」サンプル JSON を作る。
+//! Reads the official `OpenAPI` spec and builds a sample JSON value with every field filled in
+//! for each type.
 
 use std::sync::LazyLock;
 
 use serde_json::{Map, Value, json};
 
-/// 仕様 (spec/discord-openapi.json)。
+/// The `OpenAPI` spec (spec/discord-openapi.json).
 pub static SPEC: LazyLock<Value> = LazyLock::new(|| {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -36,7 +37,7 @@ fn resolve(reference: &str) -> (&'static str, &'static Value) {
     (name.as_str(), value)
 }
 
-/// 仕様の型の名前 (`schema` が `components.schemas` の中の値なら)。
+/// The spec name of `schema` (if it is a value inside `components.schemas`).
 fn name_of(schema: &Value) -> Option<&'static str> {
     schemas()
         .iter()
@@ -44,12 +45,14 @@ fn name_of(schema: &Value) -> Option<&'static str> {
         .map(|(k, _)| k.as_str())
 }
 
-/// 入れ子の型を、ここより深くは必須の項目だけで作る (循環する型で止まるように)。
+/// Below this depth, nested types are built with required fields only (so recursive types
+/// terminate).
 const FULL_DEPTH: usize = 3;
-/// ここより深くは作らない (部品は入れ子が深い。メッセージ → 転送の写し → 部品 → ...)。
+/// Nothing is built below this depth (components nest deeply: message -> forwarded snapshot ->
+/// component -> ...).
 const MAX_DEPTH: usize = 16;
 
-/// `schema` の値の例を作る。`full` なら任意の項目もすべて入れる。
+/// Builds an example value of `schema`. When `full`, every optional field is filled in too.
 pub fn sample(schema: &Value, depth: usize) -> Value {
     sample_named(schema, name_of(schema), depth, depth <= FULL_DEPTH)
 }
@@ -58,7 +61,7 @@ fn sample_inner(schema: &Value, depth: usize, full: bool) -> Value {
     sample_named(schema, None, depth, full)
 }
 
-/// `name` は `schema` の仕様での名前 (分かれば)。
+/// `name` is the spec name of `schema` (if known).
 fn sample_named(schema: &Value, name: Option<&str>, depth: usize, full: bool) -> Value {
     assert!(depth <= MAX_DEPTH, "schema nests too deeply: {schema}");
 
@@ -93,7 +96,7 @@ fn sample_named(schema: &Value, name: Option<&str>, depth: usize, full: bool) ->
     }
     for key in ["oneOf", "anyOf"] {
         if let Some(choices) = schema.get(key).and_then(Value::as_array) {
-            // null でない最初の選択肢 (定数の列挙なら最初の値)
+            // The first non-null choice (for an enum of constants, the first value)
             let choice = choices
                 .iter()
                 .find(|c| c.get("type").and_then(Value::as_str) != Some("null"))
@@ -114,12 +117,12 @@ fn sample_named(schema: &Value, name: Option<&str>, depth: usize, full: bool) ->
         Some("boolean") => json!(true),
         Some("null") => Value::Null,
         _ if schema.get("properties").is_some() => object_sample(schema, name, depth, full),
-        // 型の指定がない (何でもよい)
+        // No type given (anything goes)
         _ => json!("any"),
     }
 }
 
-/// `type` が配列 (["string", "null"] など) なら null 以外の最初のもの。
+/// If `type` is an array (such as ["string", "null"]), the first entry that is not null.
 fn primary_type(schema: &Value) -> Option<&str> {
     match schema.get("type")? {
         Value::String(t) => Some(t),
@@ -148,7 +151,7 @@ fn object_sample(schema: &Value, name: Option<&str>, depth: usize, full: bool) -
     } else if let Some(extra) = schema.get("additionalProperties")
         && extra.is_object()
     {
-        // 鍵は Snowflake のことが多い (resolved のユーザーなど)。数字なら文字列の鍵としても読める
+        // Keys are often Snowflakes (such as resolved users). Digits also decode as a string key
         out.insert(
             "175928847299117063".into(),
             sample_inner(extra, depth + 1, full),
@@ -157,11 +160,11 @@ fn object_sample(schema: &Value, name: Option<&str>, depth: usize, full: bool) -
     Value::Object(out)
 }
 
-/// 種類で形が決まる型 (部品・コマンドのオプションなど) の `type` の値。
+/// The `type` value of a type whose shape depends on its kind (components, command options, ...).
 ///
-/// 仕様では `type` が列挙全体を指すだけなので、そのままでは最初の値 (部品なら
-/// `ACTION_ROW`) になり、型と合わない。列挙の値の名前のうち、型の名前に含まれる
-/// いちばん長いもの (`ButtonComponentResponse` なら `BUTTON`) を選ぶ。
+/// In the spec, `type` only points at the whole enum, so it would get the first value (for
+/// components, `ACTION_ROW`), which does not match the type. Picks the longest enum value name
+/// contained in the type name (`BUTTON` for `ButtonComponentResponse`).
 fn tag_for(prop: &Value, schema_name: &str) -> Option<Value> {
     let reference = prop.get("$ref").or_else(|| {
         prop.get("allOf")
@@ -202,8 +205,8 @@ fn string_sample(schema: &Value) -> Value {
                 .and_then(Value::as_u64)
                 .unwrap_or(1)
                 .max(1);
-            // 数字にしておく。形の指定がなくても数値を表す文字列 (権限など) があり、
-            // ただの文字列としても読めるので
+            // Use digits: some strings represent numbers even without a format (such as
+            // permissions), and digits also decode as a plain string
             json!("1".repeat(usize::try_from(min).unwrap_or(1)))
         }
     }
@@ -219,7 +222,7 @@ fn integer_sample(schema: &Value) -> Value {
     }
 }
 
-/// 列挙の型が取りうる値 (oneOf の const / enum)。列挙でなければ `None`。
+/// The values an enum type can take (oneOf consts / enum). `None` if it is not an enum.
 pub fn enum_values(schema: &Value) -> Option<Vec<Value>> {
     if let Some(values) = schema.get("enum").and_then(Value::as_array) {
         return Some(values.iter().filter(|v| !v.is_null()).cloned().collect());
@@ -231,7 +234,7 @@ pub fn enum_values(schema: &Value) -> Option<Vec<Value>> {
         .collect::<Option<Vec<_>>>()
 }
 
-/// 値の中の、すべての項目のパス (`a.b.c`)。配列は中身の項目を `a.b` のように数える。
+/// The paths of every field in the value (`a.b.c`). Fields of array items count as `a.b`.
 pub fn paths(value: &Value) -> Vec<String> {
     fn walk(value: &Value, prefix: &str, out: &mut Vec<String>) {
         match value {
