@@ -47,7 +47,8 @@
 use std::fmt;
 
 use discord_model::{
-    AccessToken, ApplicationId, ApplicationIntegrationType, GuildId, OAuth2Scope, Permissions,
+    AccessToken, ApplicationId, ApplicationIntegrationType, BearerToken, GuildId, OAuth2Scope,
+    Permissions, RefreshToken,
 };
 use sha2::{Digest, Sha256};
 
@@ -107,6 +108,20 @@ impl From<&String> for Secret {
 impl From<&Secret> for Secret {
     fn from(secret: &Secret) -> Self {
         secret.clone()
+    }
+}
+
+/// トークンの応答の `refresh_token` を、作り直しや無効にするときにそのまま渡せるようにする。
+impl From<&RefreshToken> for Secret {
+    fn from(token: &RefreshToken) -> Self {
+        Self::new(token.expose())
+    }
+}
+
+/// トークンの応答の `access_token` を、無効にするときにそのまま渡せるようにする。
+impl From<&BearerToken> for Secret {
+    fn from(token: &BearerToken) -> Self {
+        Self::new(token.expose())
     }
 }
 
@@ -564,7 +579,7 @@ impl AuthorizationRedirect {
                 }
                 "error" => out.error = Some(value),
                 "error_description" => out.error_description = Some(value),
-                "access_token" => access_token = Some(value),
+                "access_token" => access_token = Some(BearerToken::new(&value)),
                 "token_type" => token_type = Some(value),
                 "expires_in" => expires_in = value.parse::<u32>().ok(),
                 "scope" => scope = Some(value),

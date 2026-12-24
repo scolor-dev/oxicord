@@ -5,12 +5,11 @@
 //!
 //! トークンや秘密の文字列を持つ型は、ログに出さないよう Debug で伏せ字にする。
 
-use std::fmt;
-
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Application, ApplicationId, Guild, Locale, OAuth2Scope, Timestamp, User, UserId, Webhook,
+    Application, ApplicationId, BearerToken, Guild, Locale, OAuth2Scope, Timestamp, User, UserId,
+    Webhook,
 };
 
 /// 今の認可の情報 (`GET /oauth2/@me`。Bearer トークンで使う)。
@@ -80,21 +79,21 @@ pub struct OpenIdUserInfo {
 ///
 /// `OAuth2` のトークンの URL (`POST /oauth2/token`) と、Social SDK の仮アカウントのトークン
 /// (`POST /partner-sdk/token`, `POST /partner-sdk/token/bot`) で届く。
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AccessToken {
     /// トークンの種類 (`Bearer`)。
     pub token_type: String,
-    pub access_token: String,
+    pub access_token: BearerToken,
     /// 切れるまでの秒数。
     pub expires_in: u32,
     /// 認可されたスコープ (空白区切り。`bot` は入らない)。
     pub scope: String,
     /// アクセストークンを作り直すためのトークン。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub refresh_token: Option<String>,
+    pub refresh_token: Option<RefreshToken>,
     /// `OpenID` Connect の ID トークン (`openid` のスコープのときと、仮アカウントのとき)。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub id_token: Option<String>,
+    pub id_token: Option<IdToken>,
     /// 認可されたスコープ (仕様の仮アカウントの応答にだけある)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scopes: Option<Vec<OAuth2Scope>>,
@@ -109,24 +108,24 @@ pub struct AccessToken {
     pub webhook: Option<Box<Webhook>>,
 }
 
-impl fmt::Debug for AccessToken {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AccessToken")
-            .field("token_type", &self.token_type)
-            .field("access_token", &"<redacted>")
-            .field("expires_in", &self.expires_in)
-            .field("scope", &self.scope)
-            .field(
-                "refresh_token",
-                &self.refresh_token.as_ref().map(|_| "<redacted>"),
-            )
-            .field("id_token", &self.id_token.as_ref().map(|_| "<redacted>"))
-            .field("scopes", &self.scopes)
-            .field("expires_at_s", &self.expires_at_s)
-            .field("guild", &self.guild)
-            .field("webhook", &self.webhook)
-            .finish()
-    }
+secret_string! {
+    /// `OAuth2` のリフレッシュトークン (アクセストークンを作り直すためのもの)。
+    pub struct RefreshToken;
+}
+
+secret_string! {
+    /// `OpenID` Connect の ID トークン (JWT)。
+    pub struct IdToken;
+}
+
+secret_string! {
+    /// `OAuth2` のクライアントの秘密 (`client_secret`)。
+    pub struct ClientSecret;
+}
+
+secret_string! {
+    /// 仮アカウントに使う、外部の認証のトークン。
+    pub struct ExternalAuthToken;
 }
 
 str_enum! {
@@ -156,30 +155,16 @@ str_enum! {
 
 /// 外部の認証で仮アカウントのトークンを得る (`POST /partner-sdk/token`)・仮アカウントを
 /// 切り離す (`POST /partner-sdk/provisional-accounts/unmerge`)。
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProvisionalAccountToken {
     /// アプリの ID (クライアント ID)。
     pub client_id: ApplicationId,
     /// クライアントの秘密 (公開クライアントなら要らない)。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub client_secret: Option<String>,
+    pub client_secret: Option<ClientSecret>,
     /// 外部の認証のトークン。
-    pub external_auth_token: String,
+    pub external_auth_token: ExternalAuthToken,
     pub external_auth_type: ExternalAuthType,
-}
-
-impl fmt::Debug for ProvisionalAccountToken {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ProvisionalAccountToken")
-            .field("client_id", &self.client_id)
-            .field(
-                "client_secret",
-                &self.client_secret.as_ref().map(|_| "<redacted>"),
-            )
-            .field("external_auth_token", &"<redacted>")
-            .field("external_auth_type", &self.external_auth_type)
-            .finish()
-    }
 }
 
 /// bot のトークンで仮アカウントのトークンを得る (`POST /partner-sdk/token/bot`)。
@@ -283,7 +268,10 @@ mod tests {
             }"#,
         )
         .unwrap();
-        assert_eq!(provisional.id_token.as_deref(), Some("b"));
+        assert_eq!(
+            provisional.id_token.as_ref().map(IdToken::expose),
+            Some("b")
+        );
     }
 
     #[test]

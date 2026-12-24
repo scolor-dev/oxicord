@@ -1,4 +1,4 @@
-//! bot のトークン・音声サーバーのトークン (整え方と伏せ字)。
+//! bot のトークン・`OAuth2` のアクセストークン・音声サーバーのトークン (整え方と伏せ字)。
 
 use std::fmt;
 
@@ -67,6 +67,66 @@ impl From<String> for Token {
     }
 }
 
+/// `OAuth2` のアクセストークン (`Authorization: Bearer` で送るもの)。
+///
+/// 前後の空白と先頭の `Bearer ` を取り除いた形で持つ。Debug は伏せ字にし、Display は
+/// 実装しない。JSON では文字列 (トークンの応答の `access_token` など)。読むときも
+/// [`BearerToken::new`] と同じく整える。
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct BearerToken(String);
+
+impl BearerToken {
+    /// 前後の空白と先頭の `Bearer ` を取り除いて作る。
+    #[must_use]
+    pub fn new(raw: &str) -> Self {
+        let raw = raw.trim();
+        Self(raw.strip_prefix("Bearer ").unwrap_or(raw).trim().to_owned())
+    }
+
+    /// トークンそのもの。送信するときだけ使い、ログには出さない。
+    #[must_use]
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for BearerToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("BearerToken(<redacted>)")
+    }
+}
+
+impl Serialize for BearerToken {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for BearerToken {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
+        Ok(Self::new(&raw))
+    }
+}
+
+impl From<&str> for BearerToken {
+    fn from(raw: &str) -> Self {
+        Self::new(raw)
+    }
+}
+
+impl From<String> for BearerToken {
+    fn from(raw: String) -> Self {
+        Self::new(&raw)
+    }
+}
+
+impl From<&crate::AccessToken> for BearerToken {
+    fn from(token: &crate::AccessToken) -> Self {
+        token.access_token.clone()
+    }
+}
+
 secret_string! {
     /// 音声サーバーに接続するためのトークン (`VOICE_SERVER_UPDATE` の `token`)。
     ///
@@ -99,10 +159,34 @@ mod tests {
     }
 
     #[test]
+    fn normalizes_bearer_token_and_hides_it() {
+        let token: BearerToken = serde_json::from_str(r#""Bearer secret-token ""#).unwrap();
+        assert_eq!(token.expose(), "secret-token");
+        assert_eq!(serde_json::to_string(&token).unwrap(), r#""secret-token""#);
+        assert_eq!(format!("{token:?}"), "BearerToken(<redacted>)");
+    }
+
+    #[test]
     fn keeps_voice_token_as_is_and_hides_it() {
         let token: VoiceToken = serde_json::from_str(r#""Bot abc""#).unwrap();
         assert_eq!(token.expose(), "Bot abc");
         assert_eq!(format!("{token:?}"), "VoiceToken(<redacted>)");
+    }
+
+    #[test]
+    fn hides_secrets_in_request_bodies() {
+        let member: crate::AddGuildMember =
+            serde_json::from_str(r#"{"access_token":"secret-access"}"#).unwrap();
+        let recipient: crate::AddGroupDmRecipient =
+            serde_json::from_str(r#"{"access_token":"secret-access"}"#).unwrap();
+        let lobby: crate::CreateOrJoinLobby =
+            serde_json::from_str(r#"{"secret":"secret-lobby"}"#).unwrap();
+        let shown = format!("{member:?} {recipient:?} {lobby:?}");
+        assert!(!shown.contains("secret-"), "{shown}");
+        assert_eq!(
+            serde_json::to_value(&lobby).unwrap()["secret"],
+            "secret-lobby"
+        );
     }
 
     #[test]

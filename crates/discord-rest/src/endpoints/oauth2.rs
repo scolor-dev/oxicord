@@ -79,9 +79,11 @@ impl Request for GetOpenidConnectUserinfo {
 /// let token = rest
 ///     .send(&CreateOauth2Token::authorization_code(client.clone(), "code", "https://example.com/cb"))
 ///     .await?;
-/// let refreshed = rest
-///     .send(&CreateOauth2Token::refresh_token(client, token.refresh_token.as_deref().unwrap_or_default()))
-///     .await?;
+/// if let Some(refresh) = &token.refresh_token {
+///     let refreshed = rest
+///         .send(&CreateOauth2Token::refresh_token(client, refresh))
+///         .await?;
+/// }
 /// # Ok(()) }
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]

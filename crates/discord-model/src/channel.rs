@@ -4,13 +4,12 @@
 //! ここでも 1 つの型 [`Channel`] にまとめ、種類によって入る項目を `Option` にする。
 
 use std::collections::BTreeMap;
-use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ApplicationId, ChannelId, CreateMessage, EmojiId, ForumTagId, GenericId, GuildId, Member,
-    MessageId, Nullable, Permissions, Presence, Timestamp, User, UserId,
+    ApplicationId, BearerToken, ChannelId, CreateMessage, EmojiId, ForumTagId, GenericId, GuildId,
+    Member, MessageId, Nullable, Permissions, Presence, Timestamp, User, UserId,
 };
 
 /// チャンネル。サーバーのチャンネル、スレッド、DM、グループ DM のどれか。
@@ -496,7 +495,7 @@ pub struct CreatePrivateChannel {
     pub recipient_id: Option<UserId>,
     /// グループ DM に入れる人の `OAuth2` のアクセストークン (`gdm.join` スコープ)。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub access_tokens: Option<Vec<String>>,
+    pub access_tokens: Option<Vec<BearerToken>>,
     /// グループ DM での各ユーザーのニックネーム。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nicks: Option<BTreeMap<UserId, String>>,
@@ -530,27 +529,14 @@ pub struct ChannelPosition {
 }
 
 /// グループ DM にユーザーを入れる (`PUT /channels/{id}/recipients/{user_id}`)。
-#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct AddGroupDmRecipient {
     /// 入れるユーザーの `OAuth2` のアクセストークン (`gdm.join` スコープ)。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub access_token: Option<String>,
+    pub access_token: Option<BearerToken>,
     /// グループ DM でのニックネーム。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nick: Option<String>,
-}
-
-// アクセストークンを出さない
-impl fmt::Debug for AddGroupDmRecipient {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AddGroupDmRecipient")
-            .field(
-                "access_token",
-                &self.access_token.as_ref().map(|_| "<redacted>"),
-            )
-            .field("nick", &self.nick)
-            .finish()
-    }
 }
 
 /// ボイスチャンネルの状態の文を変える (`PUT /channels/{id}/voice-status`)。

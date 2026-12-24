@@ -168,7 +168,10 @@ fn reads_the_documented_redirects() {
     );
     redirect.verify(Some("15773059ghq9183habn")).unwrap();
     let token = redirect.token.as_ref().unwrap();
-    assert_eq!(token.access_token, "RTfP0OK99U3kbRtHOoKLmJbOn45PjL");
+    assert_eq!(
+        token.access_token.expose(),
+        "RTfP0OK99U3kbRtHOoKLmJbOn45PjL"
+    );
     assert_eq!(token.token_type, "Bearer");
     assert_eq!(token.expires_in, 604_800);
     assert_eq!(token.scope, "identify");

@@ -1,7 +1,7 @@
 //! 分野: application のうち `OAuth2` のトークンの URL (`application/x-www-form-urlencoded` の本文と
 //! Basic 認証)。偽の HTTP サーバーに送って確かめる。
 
-use discord_model::{ApplicationId, OAuth2Scope};
+use discord_model::{ApplicationId, OAuth2Scope, RefreshToken};
 
 use super::*;
 use crate::endpoints::{CreateOauth2Token, GetMyUser, RevokeOauth2Token, TokenTypeHint};
@@ -54,9 +54,12 @@ async fn exchanges_a_code_with_basic_auth() {
     let request = CreateOauth2Token::authorization_code(client(), CODE, "https://nicememe.website");
     // bot のトークンを持つクライアントでも、bot のトークンは送らない
     let token = send(&rest(&server.base), &request).await.unwrap();
-    assert_eq!(token.access_token, "6qrZcUqja7812RVdnEKjpzOL4CvHBFG");
     assert_eq!(
-        token.refresh_token.as_deref(),
+        token.access_token.expose(),
+        "6qrZcUqja7812RVdnEKjpzOL4CvHBFG"
+    );
+    assert_eq!(
+        token.refresh_token.as_ref().map(RefreshToken::expose),
         Some("D43f5y0ahjqew82jZ4NViEr2YafMKhue")
     );
     assert_eq!(token.expires_in, 604_800);

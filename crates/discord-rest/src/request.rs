@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use discord_model::{AccessToken, ApplicationId};
+use discord_model::{ApplicationId, BearerToken};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -74,51 +74,6 @@ impl fmt::Debug for Auth<'_> {
             Self::Bearer(_) => f.write_str("Bearer(<redacted>)"),
             Self::Basic { client_id, .. } => write!(f, "Basic({client_id}:<redacted>)"),
         }
-    }
-}
-
-/// `OAuth2` のアクセストークン (`Authorization: Bearer` で送るもの)。
-///
-/// 前後の空白と先頭の `Bearer ` を取り除いた形で持つ。Debug は伏せ字にする。
-#[derive(Clone, PartialEq, Eq)]
-pub struct BearerToken(String);
-
-impl BearerToken {
-    #[must_use]
-    pub fn new(raw: &str) -> Self {
-        let raw = raw.trim();
-        Self(raw.strip_prefix("Bearer ").unwrap_or(raw).trim().to_owned())
-    }
-
-    /// トークンそのもの。送信するときだけ使い、ログには出さない。
-    #[must_use]
-    pub fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-// トークンを出さない
-impl fmt::Debug for BearerToken {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("BearerToken(<redacted>)")
-    }
-}
-
-impl From<&str> for BearerToken {
-    fn from(raw: &str) -> Self {
-        Self::new(raw)
-    }
-}
-
-impl From<String> for BearerToken {
-    fn from(raw: String) -> Self {
-        Self::new(&raw)
-    }
-}
-
-impl From<&AccessToken> for BearerToken {
-    fn from(token: &AccessToken) -> Self {
-        Self::new(&token.access_token)
     }
 }
 

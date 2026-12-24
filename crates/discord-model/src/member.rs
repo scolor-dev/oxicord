@@ -1,12 +1,10 @@
 //! サーバーのメンバー。
 
-use std::fmt;
-
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AvatarDecorationData, ChannelId, Collectibles, GuildId, Nullable, Permissions, RoleId,
-    Timestamp, User,
+    AvatarDecorationData, BearerToken, ChannelId, Collectibles, GuildId, Nullable, Permissions,
+    RoleId, Timestamp, User,
 };
 
 /// サーバーのメンバー。
@@ -89,10 +87,10 @@ flags! {
 ///
 /// トークンには `guilds.join` のスコープが要る。認証は、同じアプリの bot のトークンで行う。
 /// `access_token` 以外は省ける (それぞれ書いた権限が要る)。
-#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddGuildMember {
     /// 入れるユーザーのアクセストークン。
-    pub access_token: String,
+    pub access_token: BearerToken,
     /// ニックネーム (`MANAGE_NICKNAMES`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nick: Option<String>,
@@ -108,19 +106,6 @@ pub struct AddGuildMember {
     /// フラグ (仕様にだけある)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<MemberFlags>,
-}
-
-impl fmt::Debug for AddGuildMember {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AddGuildMember")
-            .field("access_token", &"<redacted>")
-            .field("nick", &self.nick)
-            .field("roles", &self.roles)
-            .field("mute", &self.mute)
-            .field("deaf", &self.deaf)
-            .field("flags", &self.flags)
-            .finish()
-    }
 }
 
 /// メンバーを変える (`PATCH /guilds/{id}/members/{user_id}`)。

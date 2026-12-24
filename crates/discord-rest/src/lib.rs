@@ -68,7 +68,10 @@ mod tests;
 pub use body::{Body, File, Form, Part, UrlEncoded};
 pub use client::{BuildError, Rest};
 pub use error::Error;
-pub use request::{Auth, Bearer, BearerToken, Query, Request};
+// ユーザーのアクセストークンの型は discord-model にある (トークンの応答や、ユーザーを
+// サーバーに入れる本文にも入るため)。[`Bearer`] と一緒に使うので、ここからも使えるようにしておく
+pub use discord_model::BearerToken;
+pub use request::{Auth, Bearer, Query, Request};
 pub use response::{FromResponse, RawResponse};
 pub use route::Route;
 

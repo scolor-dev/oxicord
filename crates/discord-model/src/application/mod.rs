@@ -47,8 +47,9 @@ pub use lobby::{
     LobbyInvite, LobbyMember, LobbyMemberFlags, LobbyMessage, LobbySecret,
 };
 pub use oauth2::{
-    AccessToken, BotProvisionalAccountToken, BotUnmergeProvisionalAccount, CurrentAuthorization,
-    ExternalAuthType, OAuth2Key, OAuth2Keys, OpenIdUserInfo, ProvisionalAccountToken,
+    AccessToken, BotProvisionalAccountToken, BotUnmergeProvisionalAccount, ClientSecret,
+    CurrentAuthorization, ExternalAuthToken, ExternalAuthType, IdToken, OAuth2Key, OAuth2Keys,
+    OpenIdUserInfo, ProvisionalAccountToken, RefreshToken,
 };
 pub use role_connection::{
     ApplicationRoleConnection, ApplicationRoleConnectionMetadata,
