@@ -3,7 +3,7 @@
 str_enum! {
     /// Discord が対応している言語。
     ///
-    /// 値は公式の仕様 (`AvailableLocalesEnum`) と公式ドキュメント (developers/reference.md の Locales) から。
+    /// 値は公式の仕様 (`AvailableLocalesEnum`) と公式ドキュメント (developers/reference.mdx の Locales) から。
     pub enum Locale {
         /// アラビア語。
         Arabic = "ar",

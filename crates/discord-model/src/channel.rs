@@ -133,7 +133,7 @@ pub struct Channel {
 int_enum! {
     /// チャンネルの種類。
     ///
-    /// 値は公式の仕様と公式ドキュメント (developers/resources/channel.md の Channel Types) から
+    /// 値は公式の仕様と公式ドキュメント (developers/resources/channel.mdx の Channel Types) から
     /// (`GUILD_MEDIA` はドキュメントだけにある)。
     pub enum ChannelType: u8 {
         /// サーバーのテキストチャンネル。
@@ -179,7 +179,7 @@ impl ChannelType {
 flags! {
     /// チャンネルのフラグ。
     ///
-    /// ビットは公式ドキュメント (developers/resources/channel.md の Channel Flags) から。
+    /// ビットは公式ドキュメント (developers/resources/channel.mdx の Channel Flags) から。
     pub struct ChannelFlags: u64 {
         /// フォーラム・メディアチャンネルの一番上にピン留めされたスレッド。
         const PINNED = 1 << 1;

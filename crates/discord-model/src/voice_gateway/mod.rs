@@ -1,7 +1,7 @@
 //! Voice Gateway (ボイスの WebSocket) でやり取りする中身の型。
 //!
-//! 項目は公式ドキュメント (rikka/spec/discord-docs の voice-connections.mdx と
-//! opcodes-and-status-codes.mdx) と、DAVE (E2EE) のバイナリのメッセージは whitepaper
+//! 項目は公式ドキュメント (developers/topics/voice-connections.mdx と
+//! developers/topics/opcodes-and-status-codes.mdx) と、DAVE (E2EE) のバイナリのメッセージは whitepaper
 //! (rikka/spec/dave-protocol/protocol.md) から。
 //!
 //! - opcode: op コード・close code・暗号化モード・Speaking のフラグ・バージョン。

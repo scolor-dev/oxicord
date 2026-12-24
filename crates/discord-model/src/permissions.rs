@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 flags! {
     /// 権限のビット。JSON では数値を表す文字列。
     ///
-    /// ビットは公式ドキュメント (developers/topics/permissions.md の Bitwise Permission Flags) から。
+    /// ビットは公式ドキュメント (developers/topics/permissions.mdx の Bitwise Permission Flags) から。
     pub struct Permissions: u64 as string {
         /// 招待を作る。
         const CREATE_INSTANT_INVITE = 1 << 0;

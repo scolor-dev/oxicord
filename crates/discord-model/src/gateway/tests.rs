@@ -1,4 +1,4 @@
-//! 公式ドキュメント (gateway-events.mdx) の例と、それに倣った実際の形を読めること・
+//! 公式ドキュメント (developers/events/gateway-events.mdx) の例と、それに倣った実際の形を読めること・
 //! 送る形に書けること。
 
 use serde_json::{Value, json};
@@ -66,7 +66,7 @@ fn encodes_minimal_identify() {
             device: "my_library".into(),
         },
     );
-    // Example Identify Payload (gateway.mdx) と同じ中身
+    // Example Identify Payload (developers/events/gateway.mdx) と同じ中身
     assert_eq!(
         serde_json::to_value(&identify).unwrap(),
         json!({

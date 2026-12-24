@@ -1,7 +1,7 @@
 //! Voice Gateway の op コード・close code・暗号化モード・バージョン。
 //!
-//! 値は公式ドキュメント (opcodes-and-status-codes.mdx の Voice Opcodes /
-//! Voice Close Event Codes と、voice-connections.mdx の Gateway Versions /
+//! 値は公式ドキュメント (developers/topics/opcodes-and-status-codes.mdx の Voice Opcodes /
+//! Voice Close Event Codes と、developers/topics/voice-connections.mdx の Gateway Versions /
 //! Transport Encryption Modes) から。
 
 /// 使う Voice Gateway のバージョン (接続先の URL に `?v=8` を付ける)。

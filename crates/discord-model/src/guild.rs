@@ -291,7 +291,7 @@ int_enum! {
 flags! {
     /// システムチャンネルに出す通知を止めるフラグ。
     ///
-    /// ビットは公式ドキュメント (developers/resources/guild.md の System Channel Flags) から。
+    /// ビットは公式ドキュメント (developers/resources/guild.mdx の System Channel Flags) から。
     pub struct SystemChannelFlags: u64 {
         /// 参加の通知を出さない。
         const SUPPRESS_JOIN_NOTIFICATIONS = 1 << 0;
@@ -311,7 +311,7 @@ flags! {
 str_enum! {
     /// サーバーの機能。
     ///
-    /// 値は公式の仕様 (`GuildFeatures`) と公式ドキュメント (developers/resources/guild.md の
+    /// 値は公式の仕様 (`GuildFeatures`) と公式ドキュメント (developers/resources/guild.mdx の
     /// Guild Features) を合わせたもの。
     pub enum GuildFeature {
         /// 動くバナーを設定できる。

@@ -1,7 +1,7 @@
 //! op コード・close code・Intents。
 //!
-//! 値は公式ドキュメント (opcodes-and-status-codes.mdx の Gateway Opcodes /
-//! Gateway Close Event Codes と、gateway.mdx の List of Intents) から。
+//! 値は公式ドキュメント (developers/topics/opcodes-and-status-codes.mdx の Gateway Opcodes /
+//! Gateway Close Event Codes と、developers/events/gateway.mdx の List of Intents) から。
 
 int_enum! {
     /// Gateway の op コード (ペイロードの `op`)。

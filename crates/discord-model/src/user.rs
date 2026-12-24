@@ -69,7 +69,7 @@ impl User {
 flags! {
     /// ユーザーのフラグ。
     ///
-    /// ビットは公式ドキュメント (developers/resources/user.md の User Flags) から。
+    /// ビットは公式ドキュメント (developers/resources/user.mdx の User Flags) から。
     pub struct UserFlags: u64 {
         /// Discord の社員。
         const STAFF = 1 << 0;

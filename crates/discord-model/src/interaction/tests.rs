@@ -30,7 +30,7 @@ fn decodes_authorizing_integration_owners() {
 }
 
 /// サブコマンドとユーザーのオプションを持つスラッシュコマンド
-/// (application-commands.mdx の Slash Command Interaction の例に、今の項目を足したもの)。
+/// (developers/interactions/application-commands.mdx の Slash Command Interaction の例に、今の項目を足したもの)。
 #[test]
 fn decodes_slash_command_interaction() {
     let data = json!({
@@ -316,7 +316,7 @@ fn decodes_modal_submit_interaction() {
     assert_eq!(data.component("legacy").unwrap().text(), Some("old"));
 }
 
-/// オートコンプリート (application-commands.mdx の Autocomplete の例に、今の項目を足したもの)。
+/// オートコンプリート (developers/interactions/application-commands.mdx の Autocomplete の例に、今の項目を足したもの)。
 #[test]
 fn decodes_autocomplete_interaction() {
     let interaction: Interaction = decode(json!({
@@ -386,7 +386,7 @@ fn hides_interaction_token_in_debug() {
 }
 
 /// サブコマンド・選べる値・言語ごとの名前を持つコマンドを作る
-/// (application-commands.mdx の Localization と Subcommands の例)。
+/// (developers/interactions/application-commands.mdx の Localization と Subcommands の例)。
 #[test]
 fn encodes_command_definition() {
     let mut age = CommandOption::new(CommandOptionType::Integer, "age", "Your friend's age");
@@ -507,7 +507,7 @@ fn tells_absent_and_null_apart_in_edit_command() {
     );
 }
 
-/// エントリーポイントコマンド (application-commands.mdx の例)。
+/// エントリーポイントコマンド (developers/interactions/application-commands.mdx の例)。
 #[test]
 fn encodes_entry_point_command() {
     let command = EditCommand {
@@ -523,7 +523,7 @@ fn encodes_entry_point_command() {
     );
 }
 
-/// コマンドの一覧 (application-commands.mdx の Retrieving localized commands の例に、
+/// コマンドの一覧 (developers/interactions/application-commands.mdx の Retrieving localized commands の例に、
 /// 受け取るときに必ずある項目を足したもの)。
 #[test]
 fn decodes_localized_command() {
@@ -588,7 +588,7 @@ fn decodes_command_permissions() {
     assert_eq!(permissions.permissions[0].kind, CommandPermissionType::User);
 }
 
-/// 応答 (receiving-and-responding.mdx と components/reference.mdx の例)。
+/// 応答 (developers/interactions/receiving-and-responding.mdx と developers/components/reference.mdx の例)。
 #[test]
 fn encodes_callback_responses() {
     let message = InteractionResponse::ChannelMessageWithSource(InteractionMessage {

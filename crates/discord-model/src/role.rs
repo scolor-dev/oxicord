@@ -83,7 +83,7 @@ pub struct RoleTags {
 flags! {
     /// ロールのフラグ。
     ///
-    /// ビットは公式ドキュメント (developers/topics/permissions.md の Role Flags) から。
+    /// ビットは公式ドキュメント (developers/topics/permissions.mdx の Role Flags) から。
     pub struct RoleFlags: u64 {
         /// オンボーディングの質問でメンバーが選べる。
         const IN_PROMPT = 1 << 0;

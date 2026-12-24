@@ -59,7 +59,7 @@ pub struct Member {
 flags! {
     /// メンバーのフラグ。
     ///
-    /// ビットは公式ドキュメント (developers/resources/guild.md の Guild Member Flags) から。
+    /// ビットは公式ドキュメント (developers/resources/guild.mdx の Guild Member Flags) から。
     pub struct MemberFlags: u64 {
         /// 抜けてから入り直した。
         const DID_REJOIN = 1 << 0;

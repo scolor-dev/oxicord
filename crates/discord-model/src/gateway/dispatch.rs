@@ -136,7 +136,7 @@ str_enum! {
 /// 公式の仕様の `ActionTypes` にだけあり、Gateway では届かないイベント名。
 ///
 /// Webhook Events (HTTP で届くイベント) の名前で、中身の型は公式ドキュメント
-/// (webhook-events.mdx) にある。[`DispatchEvent`] では [`DispatchEvent::Unknown`] になる
+/// (developers/events/webhook-events.mdx) にある。[`DispatchEvent`] では [`DispatchEvent::Unknown`] になる
 /// (HTTP で届いたものは [`WebhookEvent`](crate::WebhookEvent) で読む)。
 pub const WEBHOOK_ONLY_EVENTS: &[&str] = &[
     "LOBBY_MESSAGE_CREATE",

@@ -1,6 +1,6 @@
 //! Voice Gateway のバイナリのメッセージ (DAVE の op 25-30)。
 //!
-//! 形は公式ドキュメント (voice-connections.mdx の Binary Websocket Messages) と、
+//! 形は公式ドキュメント (developers/topics/voice-connections.mdx の Binary Websocket Messages) と、
 //! DAVE の whitepaper (rikka/spec/dave-protocol/protocol.md の Voice Gateway Opcodes) から。
 //!
 //! ```text

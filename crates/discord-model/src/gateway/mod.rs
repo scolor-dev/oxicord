@@ -1,14 +1,14 @@
 //! Gateway (メインの WebSocket) でやり取りする JSON の中身 (`d`) の型。
 //!
-//! 項目は公式ドキュメント (rikka/spec/discord-docs の gateway-events.mdx, gateway.mdx,
-//! opcodes-and-status-codes.mdx) から。公式の仕様 (`OpenAPI`) には Gateway の型がない。
+//! 項目は公式ドキュメント (developers/events/gateway-events.mdx, developers/events/gateway.mdx,
+//! developers/topics/opcodes-and-status-codes.mdx) から。公式の仕様 (`OpenAPI`) には Gateway の型がない。
 //!
-//! - opcode: op コード・close code・Intents。
-//! - command: 送るもの (Identify, Update Presence など)。
-//! - presence: プレゼンスとアクティビティ (送るときと受け取るときで同じ型)。
-//! - session: 接続まわりで受け取るもの (Hello, Ready, Rate Limited)。
-//! - event: Dispatch (op 0) の中身のうち、REST の型にないもの。
-//! - dispatch: イベント名と、イベント名で中身を振り分ける [`DispatchEvent`]。
+//! - `opcode`: op コード・close code・Intents。
+//! - `command`: 送るもの (Identify, Update Presence など)。
+//! - `presence`: プレゼンスとアクティビティ (送るときと受け取るときで同じ型)。
+//! - `session`: 接続まわりで受け取るもの (Hello, Ready, Rate Limited)。
+//! - `event`: Dispatch (op 0) の中身のうち、REST の型にないもの。
+//! - `dispatch`: イベント名と、イベント名で中身を振り分ける [`DispatchEvent`]。
 //!
 //! 通信 (接続・ハートビート・再接続) と、`{ op, d, s, t }` の封筒は discord-gateway が持つ。
 //!
