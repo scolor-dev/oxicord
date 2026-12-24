@@ -1,34 +1,34 @@
-//! 本物の Discord で `OAuth2` の流れを確かめる。bot のトークンは使わない。
+//! Tries the `OAuth2` flow against real Discord. Does not use a bot token.
 //!
-//! 開発者ポータルの `OAuth2` の画面で、Redirects に `REDIRECT_URI` を登録しておく。
+//! Register `REDIRECT_URI` under Redirects on the `OAuth2` page of the Developer Portal first.
 //!
-//! 1. 認可の URL を出す (ブラウザで開き、認可すると `REDIRECT_URI?code=...` に戻る):
+//! 1. Print the authorization URL (open it in a browser; authorizing returns to `REDIRECT_URI?code=...`):
 //!
 //!        CLIENT_ID=... REDIRECT_URI=http://localhost:8080/callback \
 //!            cargo run -p oxicord-rest --example oauth2
 //!
-//! 2. 戻り先の URL の `code` を交換し、ユーザーとして `GET /users/@me` を呼ぶ:
+//! 2. Exchange the `code` from the redirect URL and call `GET /users/@me` as the user:
 //!
 //!        CLIENT_ID=... CLIENT_SECRET=... REDIRECT_URI=... CODE=... \
 //!            cargo run -p oxicord-rest --example oauth2
 //!
-//!    `REVOKE=1` を足すと、最後にトークンを無効にする。
+//!    Add `REVOKE=1` to revoke the token at the end.
 //!
-//! client credentials grant (bot の持ち主のトークン) を試すとき:
+//! To try the client credentials grant (a token for the bot's owner):
 //!
 //!     MODE=client_credentials CLIENT_ID=... CLIENT_SECRET=... \
 //!         cargo run -p oxicord-rest --example oauth2
 //!
-//! 環境変数:
-//! - `CLIENT_ID` (必須): アプリの ID。
-//! - `REDIRECT_URI` (認可コードの流れでは必須): 開発者ポータルに登録した戻り先。
-//! - `CLIENT_SECRET` (交換と client credentials grant では必須): クライアントの秘密。
-//! - `CODE` (任意): 戻り先に付いてきた認可コード。あれば交換し、なければ認可の URL を出す。
-//! - `REVOKE` (任意。既定は無効): `1` なら最後にトークンを無効にする。
-//! - `MODE` (任意): `client_credentials` なら client credentials grant を試す。
-//! - `RUST_LOG` (任意。既定は `info`): ログの細かさ。
+//! Environment variables:
+//! - `CLIENT_ID` (required): the application ID.
+//! - `REDIRECT_URI` (required for the authorization code flow): the redirect registered in the Developer Portal.
+//! - `CLIENT_SECRET` (required for the exchange and the client credentials grant): the client secret.
+//! - `CODE` (optional): the authorization code from the redirect. If set, it is exchanged; otherwise the authorization URL is printed.
+//! - `REVOKE` (optional, default off): if `1`, revokes the token at the end.
+//! - `MODE` (optional): if `client_credentials`, tries the client credentials grant.
+//! - `RUST_LOG` (optional, default `info`): the log verbosity.
 //!
-//! トークンと秘密は表示しない (スコープと期限だけを出す)。
+//! Tokens and secrets are never printed (only the scopes and expiry are shown).
 
 use oxicord_model::{AccessToken, ApplicationId, OAuth2Scope};
 use oxicord_rest::endpoints::{CreateOauth2Token, GetMyUser, RevokeOauth2Token};
@@ -50,7 +50,7 @@ fn client_id() -> Result<ApplicationId> {
     Ok(ApplicationId::new(id))
 }
 
-/// 任意の `0` / `1` の環境変数 (なければ `false`)。それ以外の値なら、その名前を出して止める。
+/// An optional `0` / `1` environment variable (`false` if unset). For any other value, stops and names the variable.
 fn flag(name: &str) -> Result<bool> {
     match std::env::var(name).as_deref() {
         Err(_) | Ok("" | "0") => Ok(false),
@@ -63,7 +63,7 @@ fn client() -> Result<OAuth2Client> {
     Ok(OAuth2Client::new(client_id()?, env("CLIENT_SECRET")?))
 }
 
-/// `RUST_LOG` を読む。なければ `default`。値がおかしければ、その名前を出して止める。
+/// Reads `RUST_LOG`, or `default` if unset. If the value is invalid, stops and names the variable.
 fn log_filter(default: &str) -> Result<tracing_subscriber::EnvFilter> {
     match std::env::var("RUST_LOG").as_deref() {
         Err(_) | Ok("") => Ok(default.into()),
@@ -127,7 +127,7 @@ async fn exchange(code: &str) -> Result<()> {
         print!("refreshed: ");
         show(&refreshed);
         if revoke {
-            // その認可のトークンはすべて無効になる
+            // Every token of that authorization is revoked
             rest.send(&RevokeOauth2Token::access_token(
                 client,
                 refreshed.access_token.clone(),
@@ -153,7 +153,7 @@ async fn client_credentials() -> Result<()> {
     Ok(())
 }
 
-/// トークンそのものは出さない。
+/// Does not print the token itself.
 fn show(token: &AccessToken) {
     println!(
         "token: type={} scope={:?} expires_in={}s refresh_token={}",

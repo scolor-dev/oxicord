@@ -1,15 +1,15 @@
-//! 成功したときの本文の読み方。
+//! How a successful response body is read.
 
 use std::fmt;
 
 use serde::de::DeserializeOwned;
 
-/// 成功したときの本文から作れる型 ([`crate::Request::Response`])。
+/// A type that can be built from a successful response body ([`crate::Request::Response`]).
 ///
-/// JSON で読める型 (`DeserializeOwned`) はすべてこれになる。本文がない (204) ときは
-/// null として読む (`()` や `Option<T>` のため)。JSON でない本文は [`RawResponse`] で受け取る。
+/// Every type readable as JSON (`DeserializeOwned`) implements this. An empty body (204) is
+/// read as null (for `()` and `Option<T>`). Use [`RawResponse`] to receive a non-JSON body.
 pub trait FromResponse: Sized {
-    /// `content_type` はレスポンスの `Content-Type` (なければ None)。
+    /// `content_type` is the response's `Content-Type` (None if absent).
     fn from_response(content_type: Option<&str>, body: Vec<u8>) -> Result<Self, serde_json::Error>;
 }
 
@@ -20,12 +20,12 @@ impl<T: DeserializeOwned> FromResponse for T {
     }
 }
 
-/// JSON でない本文 (サーバーのウィジェットの画像、CSV など) をそのまま受け取る。
+/// Receives a non-JSON body (a guild widget image, CSV, etc.) as is.
 #[derive(Clone, PartialEq, Eq)]
 pub struct RawResponse {
-    /// レスポンスの `Content-Type` (`image/png` など)。
+    /// The response's `Content-Type` (`image/png`, etc.).
     pub content_type: Option<String>,
-    /// 本文そのもの。
+    /// The body itself.
     pub bytes: Vec<u8>,
 }
 
@@ -38,7 +38,7 @@ impl FromResponse for RawResponse {
     }
 }
 
-// 本文は大きいことがあるので、長さだけを出す
+// The body can be large, so only its length is shown
 impl fmt::Debug for RawResponse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RawResponse")

@@ -1,15 +1,15 @@
-//! 本物のトークンで REST を叩いて確かめる。
+//! Tries the REST API with a real token.
 //!
 //!     DISCORD_TOKEN=... cargo run -p oxicord-rest --example whoami
 //!
-//! 環境変数:
-//! - `DISCORD_TOKEN` (必須): bot のトークン。
-//! - `RUST_LOG` (任意。既定は `info`): ログの細かさ。
+//! Environment variables:
+//! - `DISCORD_TOKEN` (required): the bot token.
+//! - `RUST_LOG` (optional, default `info`): the log verbosity.
 
 use oxicord_rest::Rest;
 use oxicord_rest::endpoints::{GetBotGateway, GetMyUser};
 
-/// `RUST_LOG` を読む。なければ `default`。値がおかしければ、その名前を出して止める。
+/// Reads `RUST_LOG`, or `default` if unset. If the value is invalid, stops and names the variable.
 fn log_filter(default: &str) -> Result<tracing_subscriber::EnvFilter, Box<dyn std::error::Error>> {
     match std::env::var("RUST_LOG").as_deref() {
         Err(_) | Ok("") => Ok(default.into()),

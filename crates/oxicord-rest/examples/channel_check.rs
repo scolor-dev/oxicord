@@ -1,16 +1,16 @@
-//! 本物のトークンで、テキストチャンネルへの書き込み系の REST を一通り試す。
+//! Tries the write-related REST endpoints for a text channel with a real token.
 //!
 //!     DISCORD_TOKEN=... CHANNEL_ID=... cargo run -p oxicord-rest --example channel_check
 //!
-//! 環境変数:
-//! - `DISCORD_TOKEN` (必須): bot のトークン。
-//! - `CHANNEL_ID` (必須): 試すテキストチャンネルの ID。
-//! - `STEP_DELAY` (任意。既定は 0): 手順ごとに止まる秒数 (小数も可。Discord の画面で見ながら追うとき)。
-//! - `RUST_LOG` (任意。既定は `info`): ログの細かさ。
+//! Environment variables:
+//! - `DISCORD_TOKEN` (required): the bot token.
+//! - `CHANNEL_ID` (required): the ID of the text channel to try.
+//! - `STEP_DELAY` (optional, default 0): seconds to pause after each step (fractions allowed; for following along in the Discord UI).
+//! - `RUST_LOG` (optional, default `info`): the log verbosity.
 //!
-//! 送信・入力中の表示・取得・編集・返信・ファイル付きの送信・リアクション・ピン留め・
-//! スレッド・まとめて削除・削除を順に試し、手順ごとに結果を表示する。
-//! 作ったメッセージ・スレッド・ピン留めのお知らせは最後に消す (チャンネルには何も残さない)。
+//! Tries, in order, sending, the typing indicator, fetching, editing, replying, sending with a file,
+//! reactions, pinning, threads, bulk delete, and delete, printing the result of each step.
+//! The messages, threads, and pin notices it created are deleted at the end (nothing is left in the channel).
 
 use std::fmt::Debug;
 use std::time::Duration;
@@ -28,12 +28,12 @@ use oxicord_rest::{File, Request, Rest};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-/// 必須の環境変数。なければ、その名前を出して止める。
+/// A required environment variable. If unset, stops and names it.
 fn env(name: &str) -> Result<String> {
     std::env::var(name).map_err(|_| format!("set {name}").into())
 }
 
-/// `STEP_DELAY` (なければ 0)。数でなければ、その名前を出して止める。
+/// `STEP_DELAY` (0 if unset). If it is not a number, stops and names the variable.
 fn step_delay() -> Result<Duration> {
     match std::env::var("STEP_DELAY") {
         Err(_) => Ok(Duration::ZERO),
@@ -45,7 +45,7 @@ fn step_delay() -> Result<Duration> {
     }
 }
 
-/// 1 つの手順を送って、結果を表示する。失敗しても次の手順に進む。
+/// Sends one step and prints the result. Moves on to the next step even if it fails.
 async fn step<R>(rest: &Rest, delay: Duration, label: &str, request: &R) -> Option<R::Response>
 where
     R: Request + Sync,
@@ -71,7 +71,7 @@ fn text(content: &str) -> model::CreateMessage {
     }
 }
 
-/// `RUST_LOG` を読む。なければ `default`。値がおかしければ、その名前を出して止める。
+/// Reads `RUST_LOG`, or `default` if unset. If the value is invalid, stops and names the variable.
 fn log_filter(default: &str) -> Result<tracing_subscriber::EnvFilter> {
     match std::env::var("RUST_LOG").as_deref() {
         Err(_) | Ok("") => Ok(default.into()),
@@ -237,7 +237,7 @@ async fn main() -> Result<()> {
     {
         let list = list.unwrap_or_default();
         println!("    {} messages", list.len());
-        // ピン留めすると「ピン留めしました」のお知らせ (システムのメッセージ) が残るので、一緒に消す
+        // Pinning leaves a "pinned a message" notice (a system message), so delete it too
         made.extend(
             list.iter()
                 .filter(|m| {
@@ -248,7 +248,7 @@ async fn main() -> Result<()> {
         );
     }
 
-    // 最初のメッセージ以外をまとめて消し、最初のメッセージは 1 つずつ消す
+    // Bulk delete all but the first message, and delete the first message on its own
     let rest_ids: Vec<MessageId> = made.iter().copied().filter(|id| *id != first.id).collect();
     if rest_ids.len() >= 2 {
         step(

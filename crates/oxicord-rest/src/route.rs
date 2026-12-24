@@ -1,11 +1,11 @@
-//! [`Route`] (行き先とレート制限の区分) と、それを作る `route!`。
+//! [`Route`] (the destination and rate limit category) and the `route!` macro that builds it.
 
 use std::fmt;
 
 use reqwest::Method;
 
-/// 主要パラメータになる部分。template の中でこれと同じ区切りにある値を、
-/// 書かれた順に繋いだものが主要パラメータになる。
+/// Segments that are major parameters. The values in the same segments of the template,
+/// joined in the order written, form the major parameter.
 const MAJOR_PARAMS: &[&str] = &[
     "{channel_id}",
     "{guild_id}",
@@ -15,15 +15,15 @@ const MAJOR_PARAMS: &[&str] = &[
     "{interaction_token}",
 ];
 
-/// [`Route`] を作る。template を 1 回だけ書き、実際のパスはそこから `format!` で作る
-/// (template とパスが食い違わないように)。
+/// Builds a [`Route`]. The template is written only once, and the actual path is built from it
+/// with `format!` (so the template and the path cannot disagree).
 ///
 /// ```ignore
 /// route!(GET "/users/@me")
 /// route!(POST "/channels/{channel_id}/messages", channel_id = self.channel_id)
 /// ```
 ///
-/// 主要パラメータは template から決まる ([`Route::new`])。
+/// The major parameter is derived from the template ([`Route::new`]).
 macro_rules! route {
     ($method:ident $template:literal $(, $($args:tt)*)?) => {
         $crate::Route::new(
@@ -35,31 +35,32 @@ macro_rules! route {
 }
 pub(crate) use route;
 
-/// 1 件のリクエストの行き先と、レート制限上の区分。
+/// The destination of one request and its rate limit category.
 ///
-/// Discord のレート制限は「ルートの形 (template)」と「主要パラメータ (major)」の
-/// 組で区切られる。主要パラメータは `channel_id` / `guild_id` / `webhook_id` (+token) /
-/// interaction (id, token)。それ以外の ID (`message_id` など) は同じ bucket として数える。
+/// Discord rate limits are partitioned by the pair of "route shape (template)" and "major
+/// parameter (major)". The major parameters are `channel_id` / `guild_id` / `webhook_id` (+token) /
+/// interaction (id, token). Other IDs (`message_id`, etc.) count toward the same bucket.
 #[derive(Clone)]
 pub struct Route {
     pub(crate) method: Method,
-    /// ログやエラーに出す、ID やトークンを含まない形。例: `/channels/{channel_id}/messages`
+    /// The form without IDs or tokens, shown in logs and errors. E.g. `/channels/{channel_id}/messages`
     pub(crate) template: &'static str,
-    /// 実際に叩くパス。例: `/channels/123/messages`
+    /// The path actually requested. E.g. `/channels/123/messages`
     pub(crate) path: String,
-    /// 主要パラメータ。ない場合は空。interaction token を含むことがあるので外に出さない。
+    /// The major parameter, empty if none. Never exposed, since it may contain an interaction token.
     pub(crate) major: String,
 }
 
 impl Route {
-    /// `template` はログ用の形、`path` は実際のパス。区切り (`/`) の数は同じにする。
+    /// `template` is the form for logs, `path` the actual path. Both must have the same number of `/` separators.
     ///
-    /// 主要パラメータは、template の `{channel_id}` などと同じ位置にある path の値から決まる。
-    /// crate の中では、template を 1 回だけ書けばよい `route!` を使う。
+    /// The major parameter is taken from the values of `path` at the same positions as
+    /// `{channel_id}` etc. in the template. Inside the crate, use `route!`, which needs the
+    /// template written only once.
     #[must_use]
     pub fn new(method: Method, template: &'static str, path: impl Into<String>) -> Self {
         let path = path.into();
-        // path はトークンを含むことがあるので、メッセージには template だけを出す
+        // path may contain a token, so the message shows only the template
         debug_assert_eq!(
             template.split('/').count(),
             path.split('/').count(),
@@ -74,37 +75,37 @@ impl Route {
         }
     }
 
-    /// HTTP のメソッド。
+    /// The HTTP method.
     #[must_use]
     pub fn method(&self) -> &Method {
         &self.method
     }
 
-    /// ID やトークンを含まないパスの形 (ログやエラーに出してよい)。
+    /// The shape of the path without IDs or tokens (safe to show in logs and errors).
     #[must_use]
     pub fn template(&self) -> &'static str {
         self.template
     }
 
-    /// 実際に叩くパス。token を含むことがあるので、ログやエラーには出さない。
+    /// The path actually requested. Never shown in logs or errors, since it may contain a token.
     #[must_use]
     pub fn path(&self) -> &str {
         &self.path
     }
 
-    /// bucket がまだ分からないときに使う区分。
+    /// The category used while the bucket is still unknown.
     pub(crate) fn key(&self) -> String {
         format!("{} {} {}", self.method, self.template, self.major)
     }
 
-    /// 同じリクエストを繰り返しても結果が変わらないメソッドか (5xx で再試行してよいか)。
+    /// Whether repeating the same request gives the same result (whether a 5xx may be retried).
     pub(crate) fn is_idempotent(&self) -> bool {
         matches!(self.method, Method::GET | Method::PUT | Method::DELETE)
     }
 }
 
 fn major_of(template: &str, path: &str) -> String {
-    // クエリは主要パラメータに関係しない
+    // The query does not affect the major parameter
     let path = path.split_once('?').map_or(path, |(path, _)| path);
     template
         .split('/')
@@ -115,7 +116,7 @@ fn major_of(template: &str, path: &str) -> String {
         .join("/")
 }
 
-// path にトークンが入ることがあるので、template だけを出す
+// path may contain a token, so only the template is shown
 impl fmt::Debug for Route {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} {}", self.method, self.template)
@@ -138,7 +139,7 @@ mod tests {
         let r = route!(PATCH "/channels/{channel_id}/messages/{message_id}", channel_id = channel_id, message_id = 9);
         assert_eq!(r.template, "/channels/{channel_id}/messages/{message_id}");
         assert_eq!(r.path, "/channels/123/messages/9");
-        // message_id は主要パラメータではない
+        // message_id is not a major parameter
         assert_eq!(r.major, "123");
     }
 
@@ -157,8 +158,8 @@ mod tests {
         );
         assert_eq!(r.major, "7/tok");
 
-        // followup は Webhook のエンドポイントを使うので、webhook_id (= application_id) と
-        // webhook_token (= interaction token) の組で区切られる
+        // Followups use the Webhook endpoints, so they are partitioned by the pair of
+        // webhook_id (= application_id) and webhook_token (= interaction token)
         let r = route!(
             PATCH "/webhooks/{webhook_id}/{webhook_token}/messages/@original",
             webhook_id = 3,

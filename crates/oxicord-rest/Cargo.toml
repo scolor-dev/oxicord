@@ -15,20 +15,20 @@ workspace = true
 
 [dependencies]
 oxicord-model.workspace = true
-# PKCE の code_verifier を作るため。std は getrandom::Error を std::error::Error にするため
+# To generate the PKCE code_verifier. `std` makes getrandom::Error implement std::error::Error
 getrandom = { workspace = true, features = ["std"] }
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-# PKCE の code_challenge (S256) を作るため
+# To compute the PKCE code_challenge (S256)
 sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-# 仕様との突き合わせのテスト (tests/endpoints) で、型が読み落とした項目を見つける
+# Finds fields the types missed, in the tests against the spec (tests/endpoints)
 serde_ignored.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }
-# 例 (examples) でログを出す
+# Logging in the examples
 tracing-subscriber.workspace = true
