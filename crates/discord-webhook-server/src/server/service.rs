@@ -45,11 +45,11 @@ async fn route(state: &State, request: Request<Body>, started: Instant) -> Reply
     } else if state.config.events_path.as_deref() == Some(path) {
         Endpoint::Events
     } else {
-        return Reply::plain(Response::text(404, "not found"));
+        return Reply::plain(Response::not_found());
     };
     if request.method() != Method::POST {
         return Reply {
-            response: Response::text(405, "method not allowed"),
+            response: Response::method_not_allowed(),
             allow_post: true,
         };
     }
@@ -73,24 +73,28 @@ async fn read_body(
     headers: &hyper::HeaderMap,
     body: Body,
 ) -> Result<Bytes, Response> {
-    let too_large = || Response::text(413, "payload too large");
     // Content-Length で先に分かるなら、読まずに断る
     let declared = headers
         .get(CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse::<u64>().ok());
     if declared.is_some_and(|n| n > config.body_limit as u64) {
-        return Err(too_large());
+        return Err(Response::payload_too_large());
     }
     let read = Limited::new(body, config.body_limit).collect();
     match tokio::time::timeout(config.body_read_timeout, read).await {
         Ok(Ok(collected)) => Ok(collected.to_bytes()),
-        Ok(Err(e)) if e.downcast_ref::<LengthLimitError>().is_some() => Err(too_large()),
+        Ok(Err(e)) if e.downcast_ref::<LengthLimitError>().is_some() => {
+            Err(Response::payload_too_large())
+        }
         Ok(Err(e)) => {
-            tracing::debug!(error = %e, "failed to read request body");
+            tracing::debug!(
+                error = &*e as &dyn std::error::Error,
+                "failed to read request body"
+            );
             Err(Response::bad_request())
         }
-        Err(_) => Err(Response::text(408, "request timeout")),
+        Err(_) => Err(Response::request_timeout()),
     }
 }
 
@@ -108,7 +112,10 @@ async fn interaction(
         Ok(InteractionRequest::Interaction(interaction)) => interaction,
         Err(rejection) => {
             // Discord はわざと正しくない署名を送って確かめてくるので、debug にとどめる
-            tracing::debug!(error = %rejection, "rejected interaction request");
+            tracing::debug!(
+                error = &rejection as &dyn std::error::Error,
+                "rejected interaction request"
+            );
             return rejection.response();
         }
     };
@@ -122,7 +129,7 @@ async fn interaction(
     };
     if !state.events.send(Incoming::Interaction(pending)) {
         tracing::warn!(%id, "no one is receiving interactions; answering 503");
-        return Response::text(503, "service unavailable");
+        return Response::service_unavailable();
     }
     match tokio::time::timeout_at(deadline, rx).await {
         Ok(Ok(response)) => Response::interaction(&response),
@@ -171,9 +178,9 @@ fn event(state: &State, headers: SignatureHeaders<'_>, body: &[u8]) -> Response 
                 // 受け取れないなら 204 を返さない (Discord が送り直してくる)
                 tracing::warn!(
                     event = kind.as_str(),
-                    "no one is receiving events; answering 503"
+                    "no one is receiving webhook events; answering 503"
                 );
-                return Response::text(503, "service unavailable");
+                return Response::service_unavailable();
             }
             tracing::debug!(event = kind.as_str(), "received webhook event");
             Response::no_content()
@@ -183,7 +190,10 @@ fn event(state: &State, headers: SignatureHeaders<'_>, body: &[u8]) -> Response 
             Response::no_content()
         }
         Err(rejection) => {
-            tracing::debug!(error = %rejection, "rejected webhook event request");
+            tracing::debug!(
+                error = &rejection as &dyn std::error::Error,
+                "rejected webhook event request"
+            );
             rejection.response()
         }
     }

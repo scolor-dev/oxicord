@@ -55,6 +55,7 @@ impl<'a> SignatureHeaders<'a> {
 
 /// 公開鍵が正しくない。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum KeyError {
     /// 16 進の 64 文字 (32 バイト) でない。
     #[error("public key must be 64 hex characters")]
@@ -66,6 +67,7 @@ pub enum KeyError {
 
 /// 署名を確かめられなかった (401 を返す)。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum VerifyError {
     #[error("missing X-Signature-Ed25519 header")]
     MissingSignature,

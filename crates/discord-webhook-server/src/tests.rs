@@ -203,7 +203,7 @@ fn answers_ping_with_pong() {
 }
 
 #[test]
-fn ping_needs_a_signature_too() {
+fn requires_a_signature_for_ping_too() {
     let body = ping_body();
     let err = verifier()
         .interaction(SignatureHeaders::default(), &body)
@@ -243,7 +243,7 @@ fn reads_interactions() {
 }
 
 #[test]
-fn signed_but_unreadable_bodies_are_bad_requests() {
+fn rejects_signed_but_unreadable_bodies_as_bad_requests() {
     for body in [&b"not json"[..], br#"{"type": 2}"#] {
         let (signature, timestamp) = signed(body);
         let err = verifier()
@@ -255,7 +255,7 @@ fn signed_but_unreadable_bodies_are_bad_requests() {
 }
 
 #[test]
-fn interaction_responses_are_json() {
+fn writes_interaction_responses_as_json() {
     let response =
         Response::interaction(&InteractionResponse::DeferredChannelMessageWithSource(None));
     assert_eq!(response.status, 200);
@@ -296,7 +296,7 @@ fn reads_webhook_events() {
 }
 
 #[test]
-fn unknown_webhook_events_keep_the_raw_data() {
+fn keeps_the_raw_data_of_unknown_webhook_events() {
     let body = webhook_body(&json!({
         "version": 1, "application_id": "200", "type": 1,
         "event": {"type": "SOMETHING_NEW", "timestamp": "2024-10-18T14:42:53.064834", "data": {"x": 1}}
@@ -314,7 +314,7 @@ fn unknown_webhook_events_keep_the_raw_data() {
 }
 
 #[test]
-fn unknown_webhook_payload_types_are_accepted() {
+fn accepts_unknown_webhook_payload_types() {
     let body = webhook_body(&json!({"version": 1, "application_id": "200", "type": 9}));
     let (signature, timestamp) = signed(&body);
     let request = verifier()
@@ -324,7 +324,7 @@ fn unknown_webhook_payload_types_are_accepted() {
 }
 
 #[test]
-fn webhook_events_need_a_signature() {
+fn requires_a_signature_for_webhook_events() {
     let body = deauthorized_body();
     let (_, timestamp) = signed(&body);
     let wrong = sign(timestamp, b"something else");

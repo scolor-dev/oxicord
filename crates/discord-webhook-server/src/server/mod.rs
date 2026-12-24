@@ -30,15 +30,19 @@ use tokio::net::{TcpListener, TcpStream, ToSocketAddrs};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
+use service::State;
+
 pub use config::{ServerConfig, TimeoutAction};
 pub use incoming::{Events, Incoming, Late, PendingInteraction, Responder};
-
-use service::State;
 
 /// 応答のあと、相手が送ってくる残りを読み捨てる時間の上限。
 const LINGER_TIMEOUT: Duration = Duration::from_secs(2);
 /// 応答のあと、読み捨てるバイト数の上限。
 const LINGER_LIMIT: u64 = 16 * 1024 * 1024;
+/// 読み捨てに使うバッファの大きさ。
+const LINGER_BUFFER: usize = 8192;
+/// 接続を受けるのに失敗したとき、次に受けるまで待つ時間。
+const ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
 
 /// 起動したサーバー。
 pub struct WebhookServer {
@@ -119,12 +123,15 @@ async fn run(listener: TcpListener, state: Arc<State>, mut shutdown: watch::Rece
             Ok(accepted) => accepted,
             Err(e) => {
                 // ファイル記述子が足りないなど。少し待って受け続ける
-                tracing::warn!(error = %e, "failed to accept connection");
-                tokio::time::sleep(Duration::from_millis(100)).await;
+                tracing::warn!(
+                    error = &e as &dyn std::error::Error,
+                    "failed to accept connection"
+                );
+                tokio::time::sleep(ACCEPT_RETRY_DELAY).await;
                 continue;
             }
         };
-        let state = Arc::clone(&state);
+        let state = state.clone();
         let shutdown = shutdown.clone();
         let alive = alive.clone();
         tokio::spawn(async move {
@@ -154,7 +161,7 @@ async fn serve_connection(
     // poll_without_shutdown は Unpin な Future を求めるので、Box に入れる
     let service = service_fn(move |request| {
         let future: Pin<Box<dyn Future<Output = _> + Send>> =
-            Box::pin(service::handle(Arc::clone(&state), request));
+            Box::pin(service::handle(state.clone(), request));
         future
     });
     let mut connection = http1::Builder::new()
@@ -172,7 +179,11 @@ async fn serve_connection(
         }
     };
     if let Err(e) = result {
-        tracing::debug!(%peer, error = %e, "connection ended with an error");
+        tracing::debug!(
+            %peer,
+            error = &e as &dyn std::error::Error,
+            "connection ended with an error"
+        );
     }
     let stream = connection.into_parts().io.into_inner();
     linger(stream).await;
@@ -184,7 +195,7 @@ async fn linger(mut stream: TcpStream) {
         return;
     }
     let drain = async {
-        let mut buf = [0u8; 8192];
+        let mut buf = [0u8; LINGER_BUFFER];
         let mut total = 0u64;
         while total < LINGER_LIMIT {
             match stream.read(&mut buf).await {

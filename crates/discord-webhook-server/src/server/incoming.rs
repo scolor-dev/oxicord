@@ -81,6 +81,7 @@ impl fmt::Debug for Responder {
 /// 答えるのが間に合わなかった。渡した応答をそのまま返す。
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 #[error("too late to respond over HTTP (timed out or the connection closed)")]
+#[non_exhaustive]
 pub struct Late {
     pub response: Box<InteractionResponse>,
 }

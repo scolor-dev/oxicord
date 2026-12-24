@@ -11,6 +11,10 @@ use super::{Events, Incoming, ServerConfig, ServerHandle, TimeoutAction, Webhook
 use crate::tests::{
     TIMESTAMP, command_body, deauthorized_body, ping_body, sign, verifier, webhook_body,
 };
+use crate::verify::{SIGNATURE_HEADER, TIMESTAMP_HEADER};
+
+/// 届くはずのものを待つ時間の上限。
+const WAIT: Duration = Duration::from_secs(5);
 
 /// 受け取った HTTP の応答。
 #[derive(Debug)]
@@ -54,7 +58,7 @@ async fn request(
     stream.write_all(head.as_bytes()).await.unwrap();
     stream.write_all(body).await.unwrap();
     let mut raw = Vec::new();
-    tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut raw))
+    tokio::time::timeout(WAIT, stream.read_to_end(&mut raw))
         .await
         .expect("response timed out")
         .unwrap();
@@ -79,8 +83,8 @@ async fn request(
 async fn post_signed(handle: &ServerHandle, path: &str, body: &[u8]) -> Reply {
     let signature = sign(TIMESTAMP, body);
     let headers = [
-        ("X-Signature-Ed25519", signature.as_str()),
-        ("X-Signature-Timestamp", TIMESTAMP),
+        (SIGNATURE_HEADER, signature.as_str()),
+        (TIMESTAMP_HEADER, TIMESTAMP),
     ];
     request(handle, "POST", path, &headers, body).await
 }
@@ -148,8 +152,8 @@ async fn rejects_bad_signatures_without_telling_the_app() {
     let body = command_body();
     let wrong = sign(TIMESTAMP, b"other");
     let headers = [
-        ("X-Signature-Ed25519", wrong.as_str()),
-        ("X-Signature-Timestamp", TIMESTAMP),
+        (SIGNATURE_HEADER, wrong.as_str()),
+        (TIMESTAMP_HEADER, TIMESTAMP),
     ];
     let reply = request(&handle, "POST", "/interactions", &headers, &body).await;
     assert_eq!(reply.status, 401);
@@ -290,7 +294,7 @@ async fn limits_the_body_size() {
 /// 本文を送り終える前に 413 が返っても、応答を受け取れる (RST で失わない)。
 /// 既定の上限 (1 MiB) を超える本文を、応答を読みながら送り続ける。
 #[tokio::test]
-async fn early_413_survives_a_client_still_sending() {
+async fn delivers_an_early_413_to_a_client_still_sending() {
     let WebhookServer {
         handle, mut events, ..
     } = start(config()).await;
@@ -299,7 +303,7 @@ async fn early_413_survives_a_client_still_sending() {
     let stream = TcpStream::connect(handle.local_addr()).await.unwrap();
     let (mut read, mut write) = stream.into_split();
     let head = format!(
-        "POST /interactions HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\nX-Signature-Ed25519: {signature}\r\nX-Signature-Timestamp: {TIMESTAMP}\r\n\r\n",
+        "POST /interactions HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n{SIGNATURE_HEADER}: {signature}\r\n{TIMESTAMP_HEADER}: {TIMESTAMP}\r\n\r\n",
         body.len()
     );
     let writer = tokio::spawn(async move {
@@ -308,7 +312,7 @@ async fn early_413_survives_a_client_still_sending() {
         write.write_all(&body).await
     });
     let mut raw = Vec::new();
-    tokio::time::timeout(Duration::from_secs(10), read.read_to_end(&mut raw))
+    tokio::time::timeout(WAIT, read.read_to_end(&mut raw))
         .await
         .expect("response timed out")
         .unwrap();
@@ -329,14 +333,14 @@ async fn limits_chunked_bodies_too() {
     let signature = sign(TIMESTAMP, &body);
     let mut stream = TcpStream::connect(handle.local_addr()).await.unwrap();
     let head = format!(
-        "POST /interactions HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nTransfer-Encoding: chunked\r\nX-Signature-Ed25519: {signature}\r\nX-Signature-Timestamp: {TIMESTAMP}\r\n\r\n{:x}\r\n",
+        "POST /interactions HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n{SIGNATURE_HEADER}: {signature}\r\n{TIMESTAMP_HEADER}: {TIMESTAMP}\r\n\r\n{:x}\r\n",
         body.len()
     );
     stream.write_all(head.as_bytes()).await.unwrap();
     stream.write_all(&body).await.unwrap();
     stream.write_all(b"\r\n0\r\n\r\n").await.unwrap();
     let mut raw = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut raw)).await;
+    let _ = tokio::time::timeout(WAIT, stream.read_to_end(&mut raw)).await;
     let text = String::from_utf8_lossy(&raw);
     assert!(text.starts_with("HTTP/1.1 413"), "{text}");
     assert_nothing(&mut events).await;
@@ -358,7 +362,7 @@ async fn accepts_only_post_on_known_paths() {
 }
 
 #[tokio::test]
-async fn paths_can_be_changed_or_turned_off() {
+async fn changes_or_turns_off_the_paths() {
     let config = config()
         .interactions_path(Some("discord/interactions"))
         .events_path(None);
@@ -381,7 +385,7 @@ async fn shuts_down() {
     } = start(config()).await;
     let addr = handle.local_addr();
     handle.shutdown();
-    tokio::time::timeout(Duration::from_secs(5), task)
+    tokio::time::timeout(WAIT, task)
         .await
         .expect("did not stop")
         .unwrap();
@@ -397,7 +401,7 @@ async fn stops_when_every_handle_is_dropped() {
     drop(handle);
     assert!(!task.is_finished());
     drop(copy);
-    tokio::time::timeout(Duration::from_secs(5), task)
+    tokio::time::timeout(WAIT, task)
         .await
         .expect("did not stop")
         .unwrap();
@@ -424,7 +428,7 @@ async fn waits_for_in_flight_requests_on_shutdown() {
         .unwrap();
     let reply = client.await.unwrap();
     assert_eq!(reply.status, 200);
-    tokio::time::timeout(Duration::from_secs(5), task)
+    tokio::time::timeout(WAIT, task)
         .await
         .expect("did not stop")
         .unwrap();
