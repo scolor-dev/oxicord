@@ -19,6 +19,15 @@
 //!     MODE=client_credentials CLIENT_ID=... CLIENT_SECRET=... \
 //!         cargo run -p discord-rest --example oauth2
 //!
+//! 環境変数:
+//! - `CLIENT_ID` (必須): アプリの ID。
+//! - `REDIRECT_URI` (認可コードの流れでは必須): 開発者ポータルに登録した戻り先。
+//! - `CLIENT_SECRET` (交換と client credentials grant では必須): クライアントの秘密。
+//! - `CODE` (任意): 戻り先に付いてきた認可コード。あれば交換し、なければ認可の URL を出す。
+//! - `REVOKE` (任意。既定は無効): `1` なら最後にトークンを無効にする。
+//! - `MODE` (任意): `client_credentials` なら client credentials grant を試す。
+//! - `RUST_LOG` (任意。既定は `info`): ログの細かさ。
+//!
 //! トークンと秘密は表示しない (スコープと期限だけを出す)。
 
 use discord_model::{AccessToken, ApplicationId, OAuth2Scope};
@@ -33,7 +42,21 @@ fn env(name: &str) -> Result<String> {
 }
 
 fn client_id() -> Result<ApplicationId> {
-    Ok(ApplicationId::new(env("CLIENT_ID")?.trim().parse()?))
+    let id = env("CLIENT_ID")?;
+    let id = id
+        .trim()
+        .parse()
+        .map_err(|_| format!("invalid CLIENT_ID: {id}"))?;
+    Ok(ApplicationId::new(id))
+}
+
+/// 任意の `0` / `1` の環境変数 (なければ `false`)。それ以外の値なら、その名前を出して止める。
+fn flag(name: &str) -> Result<bool> {
+    match std::env::var(name).as_deref() {
+        Err(_) | Ok("" | "0") => Ok(false),
+        Ok("1") => Ok(true),
+        Ok(other) => Err(format!("invalid {name}: {other} (use 1 or 0)").into()),
+    }
 }
 
 fn client() -> Result<OAuth2Client> {
@@ -42,8 +65,16 @@ fn client() -> Result<OAuth2Client> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    if std::env::var("MODE").as_deref() == Ok("client_credentials") {
-        return client_credentials().await;
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
+        .init();
+
+    match std::env::var("MODE").as_deref() {
+        Ok("client_credentials") => return client_credentials().await,
+        Err(_) | Ok("") => {}
+        Ok(other) => return Err(format!("invalid MODE: {other} (use client_credentials)").into()),
     }
     match std::env::var("CODE") {
         Ok(code) => exchange(&code).await,
@@ -64,6 +95,7 @@ fn print_authorization_url() -> Result<()> {
 }
 
 async fn exchange(code: &str) -> Result<()> {
+    let revoke = flag("REVOKE")?;
     let rest = Rest::without_token()?;
     let client = client()?;
     let token = rest
@@ -84,7 +116,7 @@ async fn exchange(code: &str) -> Result<()> {
             .await?;
         print!("refreshed: ");
         show(&refreshed);
-        if std::env::var("REVOKE").is_ok() {
+        if revoke {
             // その認可のトークンはすべて無効になる
             rest.send(
                 &RevokeOauth2Token::new(client, &refreshed.access_token)

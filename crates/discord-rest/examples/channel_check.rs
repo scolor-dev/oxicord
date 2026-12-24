@@ -2,38 +2,56 @@
 //!
 //!     DISCORD_TOKEN=... CHANNEL_ID=... cargo run -p discord-rest --example channel_check
 //!
-//! `STEP_DELAY` (秒) を付けると、手順ごとにその秒数だけ止まる (Discord の画面で見ながら追うとき)。
+//! 環境変数:
+//! - `DISCORD_TOKEN` (必須): bot のトークン。
+//! - `CHANNEL_ID` (必須): 試すテキストチャンネルの ID。
+//! - `STEP_DELAY` (任意。既定は 0): 手順ごとに止まる秒数 (小数も可。Discord の画面で見ながら追うとき)。
+//! - `RUST_LOG` (任意。既定は `info`): ログの細かさ。
 //!
 //! 送信・入力中の表示・取得・編集・返信・ファイル付きの送信・リアクション・ピン留め・
 //! スレッド・まとめて削除・削除を順に試し、手順ごとに結果を表示する。
 //! 作ったメッセージ・スレッド・ピン留めのお知らせは最後に消す (チャンネルには何も残さない)。
 
 use std::fmt::Debug;
+use std::time::Duration;
 
 use discord_model::{
-    BulkDeleteMessageIds, ChannelId, CreateMessage, CreateThread, EditMessage, MessageId,
+    self as model, BulkDeleteMessageIds, ChannelId, CreateThread, EditMessage, MessageId,
     MessageReference, MessageType, Nullable,
 };
 use discord_rest::endpoints::{
-    AddMyMessageReaction, BulkDeleteMessages, CreateMessage as SendMessage, CreatePin,
-    CreateThreadFromMessage, DeleteChannel, DeleteMessage, DeleteMyMessageReaction, DeletePin,
-    GetMessage, ListMessageReactionsByEmoji, ListMessages, ListPins, TriggerTypingIndicator,
-    UpdateMessage,
+    AddMyMessageReaction, BulkDeleteMessages, CreateMessage, CreatePin, CreateThreadFromMessage,
+    DeleteChannel, DeleteMessage, DeleteMyMessageReaction, DeletePin, GetMessage,
+    ListMessageReactionsByEmoji, ListMessages, ListPins, TriggerTypingIndicator, UpdateMessage,
 };
 use discord_rest::{File, Request, Rest};
 
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// 必須の環境変数。なければ、その名前を出して止める。
+fn env(name: &str) -> Result<String> {
+    std::env::var(name).map_err(|_| format!("set {name}").into())
+}
+
+/// `STEP_DELAY` (なければ 0)。数でなければ、その名前を出して止める。
+fn step_delay() -> Result<Duration> {
+    match std::env::var("STEP_DELAY") {
+        Err(_) => Ok(Duration::ZERO),
+        Ok(s) => s
+            .parse::<f64>()
+            .ok()
+            .and_then(|secs| Duration::try_from_secs_f64(secs).ok())
+            .ok_or_else(|| format!("invalid STEP_DELAY: {s}").into()),
+    }
+}
+
 /// 1 つの手順を送って、結果を表示する。失敗しても次の手順に進む。
-async fn step<R>(rest: &Rest, label: &str, request: &R) -> Option<R::Response>
+async fn step<R>(rest: &Rest, delay: Duration, label: &str, request: &R) -> Option<R::Response>
 where
     R: Request + Sync,
     R::Response: Debug,
 {
-    if let Some(delay) = std::env::var("STEP_DELAY")
-        .ok()
-        .and_then(|s| s.parse::<f64>().ok())
-    {
-        tokio::time::sleep(std::time::Duration::from_secs_f64(delay)).await;
-    }
+    tokio::time::sleep(delay).await;
     match rest.send(request).await {
         Ok(response) => {
             println!("OK  {label}");
@@ -46,65 +64,88 @@ where
     }
 }
 
-fn text(content: &str) -> CreateMessage {
-    CreateMessage {
+fn text(content: &str) -> model::CreateMessage {
+    model::CreateMessage {
         content: Some(content.into()),
-        ..CreateMessage::default()
+        ..model::CreateMessage::default()
     }
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let token = std::env::var("DISCORD_TOKEN")?;
-    let channel: ChannelId = std::env::var("CHANNEL_ID")?.parse()?;
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
+        .init();
+
+    let token = env("DISCORD_TOKEN")?;
+    let channel: ChannelId = env("CHANNEL_ID")?
+        .parse()
+        .map_err(|_| "invalid CHANNEL_ID: not an ID")?;
+    let delay = step_delay()?;
     let rest = Rest::new(&token)?;
     let mut made: Vec<MessageId> = Vec::new();
 
-    step(&rest, "入力中の表示", &TriggerTypingIndicator::new(channel)).await;
+    step(
+        &rest,
+        delay,
+        "typing indicator",
+        &TriggerTypingIndicator::new(channel),
+    )
+    .await;
 
     let Some(first) = step(
         &rest,
-        "送信",
-        &SendMessage::new(channel, text("rikka: REST の書き込みの確認 (すぐ消えます)")),
+        delay,
+        "send",
+        &CreateMessage::new(channel, text("rikka: REST write check (deleted soon)")),
     )
     .await
     else {
-        return Err("送信できなかったので止める".into());
+        return Err("stopping: could not send a message".into());
     };
     made.push(first.id);
 
-    if let Some(m) = step(&rest, "取得", &GetMessage::new(channel, first.id)).await {
-        println!("    内容: {:?}", m.content);
+    if let Some(m) = step(&rest, delay, "get", &GetMessage::new(channel, first.id)).await {
+        println!("    content: {:?}", m.content);
     }
 
     let edit = EditMessage {
-        content: Nullable::Value("rikka: REST の書き込みの確認 (編集済み)".into()),
+        content: Nullable::Value("rikka: REST write check (edited)".into()),
         ..EditMessage::default()
     };
-    if let Some(m) = step(&rest, "編集", &UpdateMessage::new(channel, first.id, edit)).await {
+    if let Some(m) = step(
+        &rest,
+        delay,
+        "edit",
+        &UpdateMessage::new(channel, first.id, edit),
+    )
+    .await
+    {
         println!(
-            "    内容: {:?} 編集時刻: {:?}",
+            "    content: {:?} edited at: {:?}",
             m.content, m.edited_timestamp
         );
     }
 
-    let reply = CreateMessage {
+    let reply = model::CreateMessage {
         message_reference: Some(MessageReference {
             message_id: Some(first.id),
             ..MessageReference::default()
         }),
-        ..text("rikka: 返信の確認")
+        ..text("rikka: reply check")
     };
-    if let Some(m) = step(&rest, "返信", &SendMessage::new(channel, reply)).await {
+    if let Some(m) = step(&rest, delay, "reply", &CreateMessage::new(channel, reply)).await {
         made.push(m.id);
     }
 
     let file =
-        File::new("rikka-check.txt", "rikka のファイル添付の確認\n").content_type("text/plain");
-    let with_file = SendMessage::new(channel, text("rikka: ファイル付きの確認")).files(vec![file]);
-    if let Some(m) = step(&rest, "ファイル付きの送信", &with_file).await {
+        File::new("rikka-check.txt", "rikka file attachment check\n").content_type("text/plain");
+    let with_file = CreateMessage::new(channel, text("rikka: file check")).files(vec![file]);
+    if let Some(m) = step(&rest, delay, "send with a file", &with_file).await {
         println!(
-            "    添付: {:?}",
+            "    attachments: {:?}",
             m.attachments
                 .iter()
                 .map(|a| &a.filename)
@@ -115,13 +156,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     step(
         &rest,
-        "リアクションを付ける",
+        delay,
+        "add reaction",
         &AddMyMessageReaction::new(channel, first.id, "👍".into()),
     )
     .await;
     if let Some(users) = step(
         &rest,
-        "リアクションした人",
+        delay,
+        "list reactions",
         &ListMessageReactionsByEmoji::new(channel, first.id, "👍".into()),
     )
     .await
@@ -133,51 +176,60 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     step(
         &rest,
-        "リアクションを外す",
+        delay,
+        "remove reaction",
         &DeleteMyMessageReaction::new(channel, first.id, "👍".into()),
     )
     .await;
 
     step(
         &rest,
-        "ピン留め",
-        &CreatePin::new(channel, first.id).reason("rikka の動作確認"),
+        delay,
+        "pin",
+        &CreatePin::new(channel, first.id).reason("rikka check"),
     )
     .await;
-    if let Some(pins) = step(&rest, "ピン留めの一覧", &ListPins::new(channel)).await {
-        println!("    {} 件 (続きあり: {})", pins.items.len(), pins.has_more);
+    if let Some(pins) = step(&rest, delay, "list pins", &ListPins::new(channel)).await {
+        println!(
+            "    {} pins (has more: {})",
+            pins.items.len(),
+            pins.has_more
+        );
     }
-    step(&rest, "ピン留めを外す", &DeletePin::new(channel, first.id)).await;
+    step(&rest, delay, "unpin", &DeletePin::new(channel, first.id)).await;
 
     let thread = CreateThread {
-        name: "rikka の動作確認".into(),
+        name: "rikka check".into(),
         ..CreateThread::default()
     };
     if let Some(t) = step(
         &rest,
-        "メッセージからスレッドを作る",
+        delay,
+        "create thread from message",
         &CreateThreadFromMessage::new(channel, first.id, thread),
     )
     .await
     {
         step(
             &rest,
-            "スレッドに送信",
-            &SendMessage::new(t.id, text("rikka: スレッドの中")),
+            delay,
+            "send in thread",
+            &CreateMessage::new(t.id, text("rikka: in a thread")),
         )
         .await;
-        step(&rest, "スレッドを消す", &DeleteChannel::new(t.id)).await;
+        step(&rest, delay, "delete thread", &DeleteChannel::new(t.id)).await;
     }
 
     if let Some(list) = step(
         &rest,
-        "最近のメッセージ",
+        delay,
+        "recent messages",
         &ListMessages::new(channel).limit(5),
     )
     .await
     {
         let list = list.unwrap_or_default();
-        println!("    {} 件", list.len());
+        println!("    {} messages", list.len());
         // ピン留めすると「ピン留めしました」のお知らせ (システムのメッセージ) が残るので、一緒に消す
         made.extend(
             list.iter()
@@ -194,16 +246,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if rest_ids.len() >= 2 {
         step(
             &rest,
-            "まとめて削除",
+            delay,
+            "bulk delete",
             &BulkDeleteMessages::new(channel, BulkDeleteMessageIds { messages: rest_ids })
-                .reason("rikka の動作確認"),
+                .reason("rikka check"),
         )
         .await;
     } else {
         for id in rest_ids {
-            step(&rest, "削除", &DeleteMessage::new(channel, id)).await;
+            step(&rest, delay, "delete", &DeleteMessage::new(channel, id)).await;
         }
     }
-    step(&rest, "削除", &DeleteMessage::new(channel, first.id)).await;
+    step(
+        &rest,
+        delay,
+        "delete",
+        &DeleteMessage::new(channel, first.id),
+    )
+    .await;
     Ok(())
 }
