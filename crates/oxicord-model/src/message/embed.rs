@@ -1,30 +1,30 @@
-//! 埋め込み。
+//! Embeds.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{Component, Timestamp};
 
-/// 埋め込み。受け取るものと送るもの (`rich` だけ) の両方。
+/// An embed. Both received ones and sent ones (only `rich`).
 ///
-/// 送るときは `type`, `provider`, `video` と、画像の `height`, `width`, `proxy_url` は
-/// 決められない (送っても無視される)。
+/// When sending, `type`, `provider`, `video`, and the images' `height`, `width`, and `proxy_url` cannot
+/// be set (they are ignored if sent).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Embed {
-    /// 種類。送るときはいつも `rich` になる。
+    /// The type. Always `rich` when sending.
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub kind: Option<EmbedType>,
-    /// 題 (256 文字まで)。
+    /// The title (up to 256 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// 説明 (4096 文字まで)。
+    /// The description (up to 4096 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// 内容の時刻。
+    /// The timestamp of the content.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<Timestamp>,
-    /// 色 (0xRRGGBB)。
+    /// The color (0xRRGGBB).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -41,10 +41,10 @@ pub struct Embed {
     pub provider: Option<EmbedProvider>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author: Option<EmbedAuthor>,
-    /// 項目 (25 個まで)。
+    /// Fields (up to 25).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<EmbedField>,
-    /// 部品で作った埋め込み (`components` の種類のときだけ。中身は `Container`)。
+    /// An embed built from components (only for the `components` type; its content is a `Container`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub components: Vec<Component>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,105 +52,105 @@ pub struct Embed {
 }
 
 str_enum! {
-    /// 埋め込みの種類。
+    /// The type of an embed.
     ///
-    /// 値は公式ドキュメント (developers/resources/message.mdx の Embed Types) から。
+    /// Values are from the official docs (Embed Types in developers/resources/message.mdx).
     pub enum EmbedType {
-        /// 項目から作るふつうの埋め込み (送るものはいつもこれ)。
+        /// A regular embed built from fields (sent embeds are always this).
         Rich = "rich",
-        /// 画像。
+        /// An image.
         Image = "image",
-        /// 動画。
+        /// A video.
         Video = "video",
-        /// 音声 (その場で再生できる)。
+        /// Audio (playable inline).
         Audio = "audio",
-        /// 動画として出す GIF。
+        /// A GIF shown as a video.
         Gifv = "gifv",
-        /// 記事。
+        /// An article.
         Article = "article",
-        /// リンク。
+        /// A link.
         Link = "link",
-        /// 投票の結果 (項目に結果が入る)。
+        /// Poll results (the fields hold the results).
         PollResult = "poll_result",
-        /// 部品で作ったリンクのプレビュー。
+        /// A link preview built from components.
         Components = "components",
     }
 }
 
 flags! {
-    /// 埋め込みのフラグ。
+    /// Embed flags.
     ///
-    /// ビットは公式ドキュメント (developers/resources/message.mdx の Embed Flags) から。
+    /// Bits are from the official docs (Embed Flags in developers/resources/message.mdx).
     pub struct EmbedFlags: u64 {
-        /// Discord の検査で露骨な内容とされた。
+        /// Flagged as explicit by Discord's scan.
         const CONTAINS_EXPLICIT_CONTENT = 1 << 4;
-        /// アクティビティのカードへの返信の代わりの埋め込み。
+        /// An embed in place of a reply to an activity card.
         const IS_CONTENT_INVENTORY_ENTRY = 1 << 5;
-        /// Discord の検査で残虐な内容とされた。
+        /// Flagged as gore by Discord's scan.
         const CONTAINS_GORE_CONTENT = 1 << 6;
-        /// Discord の検査で自傷の内容とされた。
+        /// Flagged as self-harm by Discord's scan.
         const CONTAINS_SELF_HARM_CONTENT = 1 << 7;
     }
 }
 
-/// 埋め込みの画像・サムネイル・動画。
+/// An embed image, thumbnail, or video.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EmbedMedia {
-    /// 元の URL (http(s) か `attachment://ファイル名`)。
+    /// The source URL (http(s) or `attachment://<filename>`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// Discord を通した URL。
+    /// The proxied URL.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proxy_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub height: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<u32>,
-    /// メディアタイプ。
+    /// The media type.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
-    /// 仮の絵 (thumbhash)。
+    /// A placeholder image (thumbhash).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
-    /// `placeholder` の版。
+    /// The version of `placeholder`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placeholder_version: Option<u32>,
-    /// 説明 (代替テキスト)。
+    /// The description (alt text).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<EmbedMediaFlags>,
-    /// 動く画像か (送るときだけ。公式ドキュメントにない)。
+    /// Whether it is an animated image (only when sending; not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_animated: Option<bool>,
 }
 
 flags! {
-    /// 埋め込みの画像・動画のフラグ。
+    /// Embed image and video flags.
     ///
-    /// ビットは公式ドキュメント (developers/resources/message.mdx の Embed Media Flags) から。
+    /// Bits are from the official docs (Embed Media Flags in developers/resources/message.mdx).
     pub struct EmbedMediaFlags: u64 {
-        /// 動く画像。
+        /// An animated image.
         const IS_ANIMATED = 1 << 5;
     }
 }
 
-/// 埋め込みの音声。
+/// Embed audio.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EmbedAudio {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// Discord を通した URL。
+    /// The proxied URL.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proxy_url: Option<String>,
-    /// メディアタイプ。
+    /// The media type.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
 }
 
-/// 埋め込みの提供元。
+/// The embed provider.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EmbedProvider {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -159,45 +159,45 @@ pub struct EmbedProvider {
     pub url: Option<String>,
 }
 
-/// 埋め込みの作者。
+/// The embed author.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EmbedAuthor {
-    /// 名前 (256 文字まで)。
+    /// The name (up to 256 characters).
     #[serde(default)]
     pub name: String,
-    /// http(s) だけ。
+    /// http(s) only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// アイコンの URL (http(s) か `attachment://ファイル名`)。
+    /// The icon URL (http(s) or `attachment://<filename>`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_url: Option<String>,
-    /// Discord を通したアイコンの URL。
+    /// The proxied icon URL.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proxy_icon_url: Option<String>,
 }
 
-/// 埋め込みのフッター。
+/// The embed footer.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EmbedFooter {
-    /// 文 (2048 文字まで)。
+    /// The text (up to 2048 characters).
     #[serde(default)]
     pub text: String,
-    /// アイコンの URL (http(s) か `attachment://ファイル名`)。
+    /// The icon URL (http(s) or `attachment://<filename>`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_url: Option<String>,
-    /// Discord を通したアイコンの URL。
+    /// The proxied icon URL.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proxy_icon_url: Option<String>,
 }
 
-/// 埋め込みの項目。
+/// An embed field.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct EmbedField {
-    /// 名前 (256 文字まで)。
+    /// The name (up to 256 characters).
     pub name: String,
-    /// 値 (1024 文字まで)。
+    /// The value (up to 1024 characters).
     pub value: String,
-    /// 横に並べるか。
+    /// Whether it is displayed inline.
     #[serde(default)]
     pub inline: bool,
 }

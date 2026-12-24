@@ -1,41 +1,41 @@
-//! リアクション。
+//! Reactions.
 
 use serde::{Deserialize, Serialize};
 
 use crate::PartialEmoji;
 
-/// メッセージに付いたリアクション (絵文字ごと)。
+/// A reaction on a message (per emoji).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reaction {
-    /// 付けられた数 (スーパーリアクションを含む)。
+    /// The count (including super reactions).
     pub count: u32,
-    /// ふつうのリアクションとスーパーリアクションの内訳。
+    /// The breakdown into normal and super reactions.
     pub count_details: ReactionCountDetails,
-    /// 自分が付けたか。
+    /// Whether you reacted.
     pub me: bool,
-    /// 自分がスーパーリアクションで付けたか。
+    /// Whether you reacted with a super reaction.
     pub me_burst: bool,
     pub emoji: PartialEmoji,
-    /// スーパーリアクションの色 (16 進)。
+    /// Super reaction colors (hex).
     #[serde(default)]
     pub burst_colors: Vec<String>,
 }
 
-/// リアクションの数の内訳。
+/// The breakdown of reaction counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ReactionCountDetails {
-    /// スーパーリアクションの数。
+    /// The number of super reactions.
     pub burst: u32,
-    /// ふつうのリアクションの数。
+    /// The number of normal reactions.
     pub normal: u32,
 }
 
 int_enum! {
-    /// リアクションの種類 (リアクションした人の一覧を取るときなど)。
+    /// The type of a reaction (such as when getting the users who reacted).
     pub enum ReactionType: u8 {
-        /// ふつうのリアクション。
+        /// A normal reaction.
         Normal = 0,
-        /// スーパーリアクション。
+        /// A super reaction.
         Burst = 1,
     }
 }

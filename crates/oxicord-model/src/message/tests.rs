@@ -1,4 +1,4 @@
-//! メッセージとその部品を読めること・送る形に書けること。
+//! Messages and their components can be read and written in the shape for sending.
 
 use serde_json::json;
 
@@ -7,8 +7,8 @@ use crate::{EmojiId, PartialEmoji};
 
 #[test]
 fn decodes_full_message() {
-    // 公式ドキュメントの Message の例に、Gateway の MESSAGE_CREATE の項目と、
-    // 添付・埋め込み・部品・返信を足したもの
+    // The Message example from the official docs, plus the Gateway MESSAGE_CREATE fields,
+    // attachments, embeds, components, and a reply
     let message: Message = serde_json::from_str(
         r#"{
       "reactions": [{
@@ -185,17 +185,17 @@ fn decodes_full_message() {
         reference.message_id,
         Some(MessageId::new(306_588_351_130_107_906))
     );
-    // null は「元のメッセージが消された」、項目がないのは「分からない」
+    // null means "the source message was deleted"; a missing field means "unknown"
     assert_eq!(message.referenced_message, Nullable::Null);
 
-    // 読んだものを書き出して読み直しても同じ
+    // Writing out what was read and reading it again gives the same result
     let again: Message = serde_json::from_value(serde_json::to_value(&message).unwrap()).unwrap();
     assert_eq!(again, message);
 }
 
 #[test]
 fn decodes_components_v2_message() {
-    // 部品だけのメッセージ (公式ドキュメントの Container の例を、受け取る形にしたもの)
+    // A components-only message (the Container example from the official docs, in the received shape)
     let message: Message = serde_json::from_str(
         r##"{
       "id": "1",
@@ -297,7 +297,7 @@ fn decodes_components_v2_message() {
         panic!("not a file");
     };
     assert_eq!(file.file.attachment_id, Some(crate::AttachmentId::new(99)));
-    // 知らない種類も捨てずに持ち、そのまま書き出す
+    // Unknown types are kept, not discarded, and written out as-is
     assert_eq!(container.components[6].id(), Some(12));
     let written = serde_json::to_value(&message).unwrap();
     assert_eq!(
@@ -309,7 +309,7 @@ fn decodes_components_v2_message() {
 
 #[test]
 fn encodes_components_v2_request() {
-    // 公式ドキュメントの Container の例 (送る形)
+    // The Container example from the official docs (the shape for sending)
     let request = CreateMessage {
         flags: Some(MessageFlags::IS_COMPONENTS_V2),
         components: Some(vec![Component::Container(Container {
@@ -368,7 +368,7 @@ fn encodes_components_v2_request() {
 
 #[test]
 fn encodes_create_message() {
-    // 公式ドキュメントの Create Message の例に、返信とメンションの設定を足したもの
+    // The Create Message example from the official docs, plus reply and mention settings
     let request = CreateMessage {
         content: Some("Hello, World!".into()),
         tts: Some(false),
@@ -403,7 +403,7 @@ fn encodes_create_message() {
 
 #[test]
 fn encodes_edit_message_clearing_content() {
-    // 部品だけのメッセージに変えるときは content と poll を null、embeds を空にする
+    // When switching to a components-only message, set content and poll to null and make embeds empty
     let edit = EditMessage {
         content: Nullable::Null,
         embeds: Some(Vec::new()),
@@ -423,7 +423,7 @@ fn encodes_edit_message_clearing_content() {
 
 #[test]
 fn decodes_poll() {
-    // 公式ドキュメントの Poll の形 (答えの絵文字と結果つき)
+    // The Poll shape from the official docs (with answer emojis and results)
     let poll: Poll = serde_json::from_value(json!({
       "question": {"text": "What is your favorite color?"},
       "answers": [
@@ -544,7 +544,7 @@ fn rejects_component_without_type() {
 
 #[test]
 fn has_no_kind_when_component_type_does_not_fit_in_u8() {
-    // 以前は u8 に収まらない `type` を `Unknown(255)` にしていた
+    // A `type` that does not fit in a u8 used to become `Unknown(255)`
     let component: Component = serde_json::from_value(json!({"type": 300})).unwrap();
     assert!(matches!(component, Component::Unknown(_)));
     assert_eq!(component.kind(), None);

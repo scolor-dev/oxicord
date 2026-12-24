@@ -1,36 +1,36 @@
-//! 投票。
+//! Polls.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{PartialEmoji, Timestamp, User};
 
-/// 投票。
+/// A poll.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Poll {
-    /// 問い (`text` だけ使える)。
+    /// The question (only `text` can be used).
     pub question: PollMedia,
     pub answers: Vec<PollAnswer>,
-    /// 終わる時刻 (いまはどの投票にもある)。
+    /// When it ends (currently present on every poll).
     pub expiry: Option<Timestamp>,
-    /// いくつも選べるか。
+    /// Whether multiple answers can be selected.
     pub allow_multiselect: bool,
     pub layout_type: PollLayoutType,
-    /// 結果。省かれたら「分からない」(票がないのではない)。
+    /// The results. If omitted, they are "unknown" (not "no votes").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub results: Option<PollResults>,
 }
 
-/// 投票を作る (メッセージを送るときの `poll`)。
+/// Creates a poll (the `poll` when sending a message).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CreatePoll {
-    /// 問い (`text` だけ使える。300 文字まで)。
+    /// The question (only `text` can be used; up to 300 characters).
     pub question: PollMedia,
-    /// 答え (10 個まで)。
+    /// The answers (up to 10).
     pub answers: Vec<PollAnswer>,
-    /// 開いておく時間 (時間。32 日まで。省くと 24)。
+    /// How long it stays open (in hours; up to 32 days; 24 if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration: Option<u32>,
-    /// いくつも選べるか (省くと `false`)。
+    /// Whether multiple answers can be selected (`false` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allow_multiselect: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -38,55 +38,55 @@ pub struct CreatePoll {
 }
 
 int_enum! {
-    /// 投票の見た目。
+    /// The poll layout.
     pub enum PollLayoutType: u8 {
         Default = 1,
     }
 }
 
-/// 問いや答えの中身。
+/// The contents of a question or answer.
 ///
-/// 答えの絵文字を送るときは、カスタム絵文字なら `id`、Unicode の絵文字なら `name` だけでよい。
+/// When sending an answer emoji, only `id` is needed for a custom emoji, or `name` for a Unicode emoji.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PollMedia {
-    /// 文 (問いは 300 文字まで、答えは 55 文字まで)。
+    /// The text (up to 300 characters for a question, 55 for an answer).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji: Option<PartialEmoji>,
 }
 
-/// 投票の答え。
+/// A poll answer.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PollAnswer {
-    /// 答えの番号 (受け取るときだけ。いまは 1 から順に振られる)。
+    /// The answer ID (only when receiving; currently numbered sequentially from 1).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answer_id: Option<u32>,
     pub poll_media: PollMedia,
 }
 
-/// 投票の結果。
+/// Poll results.
 ///
-/// 投票の途中では正確とは限らない。終わったあと、正確に数え終えると `is_finalized` が `true` になる。
+/// Not necessarily accurate while the poll is ongoing. After it ends and the exact count is done, `is_finalized` becomes `true`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PollResults {
-    /// 正確に数え終えたか。
+    /// Whether the exact count is done.
     pub is_finalized: bool,
-    /// 答えごとの票の数 (票のない答えは入らない)。
+    /// Vote counts per answer (answers without votes are not included).
     pub answer_counts: Vec<PollAnswerCount>,
 }
 
-/// 1 つの答えの票の数。
+/// The vote count of one answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PollAnswerCount {
-    /// 答えの番号 (`answer_id`)。
+    /// The answer ID (`answer_id`).
     pub id: u32,
     pub count: u32,
-    /// 自分がこの答えに入れたか。
+    /// Whether you voted for this answer.
     pub me_voted: bool,
 }
 
-/// 答えに入れた人 (`GET /channels/{id}/polls/{message_id}/answers/{answer_id}`)。
+/// The voters for an answer (`GET /channels/{id}/polls/{message_id}/answers/{answer_id}`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PollAnswerVoters {
     pub users: Vec<User>,

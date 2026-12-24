@@ -1,4 +1,4 @@
-//! メッセージを送る・編集するときの本文。
+//! Bodies for sending and editing messages.
 
 use serde::{Deserialize, Serialize};
 
@@ -7,109 +7,109 @@ use crate::{
     Nullable, RoleId, SharedClientTheme, StickerId, UserId,
 };
 
-/// メッセージを送る (`POST /channels/{id}/messages`)。
+/// Sends a message (`POST /channels/{id}/messages`).
 ///
-/// フォーラム・メディアチャンネルのスレッドの最初のメッセージ (`message_reference`, `nonce`,
-/// `enforce_nonce`, `tts` は使えない) と、ロビーのメッセージにも使う。
+/// Also used for the first message of a forum or media channel thread (`message_reference`, `nonce`,
+/// `enforce_nonce`, and `tts` cannot be used) and for lobby messages.
 ///
-/// `content`, `embeds`, `sticker_ids`, `components`, ファイル, `poll`, `shared_client_theme`
-/// のどれかが要る (転送のときは `message_reference` だけでよい)。
-/// `flags` に `IS_COMPONENTS_V2` を付けたら `components` だけにする。
+/// One of `content`, `embeds`, `sticker_ids`, `components`, files, `poll`, or `shared_client_theme`
+/// is required (for a forward, `message_reference` alone is enough).
+/// With `IS_COMPONENTS_V2` in `flags`, use only `components`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct CreateMessage {
-    /// 本文 (2000 文字まで)。
+    /// The content (up to 2000 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
-    /// 送ったことを確かめるための値。`MESSAGE_CREATE` に同じ値が入る。
+    /// A value for confirming the message was sent. The same value appears in `MESSAGE_CREATE`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nonce: Option<Nonce>,
-    /// `true` なら、少し前に同じ `nonce` で送ったメッセージがあれば、新しく作らずにそれを返す。
+    /// If `true` and a message was recently sent with the same `nonce`, returns it instead of creating a new one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enforce_nonce: Option<bool>,
-    /// 読み上げのメッセージにするか。
+    /// Whether it is a text-to-speech message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tts: Option<bool>,
-    /// 埋め込み (`rich` を 10 個まで。合わせて 6000 文字まで)。
+    /// Embeds (up to 10 `rich` embeds; up to 6000 characters in total).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub embeds: Option<Vec<Embed>>,
-    /// メンションで通知する相手。省くと、すべてのメンションで通知する。
+    /// Who mentions notify. If omitted, all mentions notify.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_mentions: Option<AllowedMentions>,
-    /// 返信・転送するときの元のメッセージ。
+    /// The original message when replying or forwarding.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_reference: Option<MessageReference>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub components: Option<Vec<Component>>,
-    /// サーバーのスタンプ (3 個まで)。
+    /// Guild stickers (up to 3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sticker_ids: Option<Vec<StickerId>>,
-    /// 添付ファイルの情報 (`multipart/form-data` で送るファイルと合わせる)。
+    /// Attachment info (matched with the files sent as `multipart/form-data`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<AttachmentRequest>>,
-    /// フラグ (`SUPPRESS_EMBEDS`, `SUPPRESS_NOTIFICATIONS`, `IS_VOICE_MESSAGE`,
-    /// `IS_COMPONENTS_V2` だけ)。
+    /// Flags (only `SUPPRESS_EMBEDS`, `SUPPRESS_NOTIFICATIONS`, `IS_VOICE_MESSAGE`, and
+    /// `IS_COMPONENTS_V2`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<MessageFlags>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poll: Option<CreatePoll>,
-    /// 共有するクライアントのテーマ。
+    /// The client theme to share.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared_client_theme: Option<SharedClientTheme>,
 }
 
-/// メッセージを編集する (`PATCH /channels/{id}/messages/{id}`)。
+/// Edits a message (`PATCH /channels/{id}/messages/{id}`).
 ///
-/// 送った人は `content`, `embeds`, `flags`, `components` を変えられる。ほかの人は
-/// `MANAGE_MESSAGES` があれば `flags` だけ変えられる。
-/// `flags` に `IS_COMPONENTS_V2` を付けるときは、`content` と `poll` を null に、
-/// `embeds` と `sticker_ids` を空にする。
+/// The author can change `content`, `embeds`, `flags`, and `components`. Others can change only
+/// `flags`, with `MANAGE_MESSAGES`.
+/// When adding `IS_COMPONENTS_V2` to `flags`, set `content` and `poll` to null and
+/// make `embeds` and `sticker_ids` empty.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct EditMessage {
-    /// 本文 (2000 文字まで)。null で消す。
+    /// The content (up to 2000 characters). Null removes it.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub content: Nullable<String>,
-    /// 埋め込み。空にすると消える。
+    /// Embeds. An empty list removes them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub embeds: Option<Vec<Embed>>,
-    /// フラグ (`SUPPRESS_EMBEDS` と `IS_COMPONENTS_V2` だけ)。前からあるフラグも含めて送る。
+    /// Flags (only `SUPPRESS_EMBEDS` and `IS_COMPONENTS_V2`). Send the existing flags too.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<MessageFlags>,
-    /// メンションで通知する相手。
+    /// Who mentions notify.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_mentions: Option<AllowedMentions>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub components: Option<Vec<Component>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sticker_ids: Option<Vec<StickerId>>,
-    /// 残す添付ファイルと新しい添付ファイルのすべて (ここにないものは消える)。
+    /// All attachments, both kept and new (ones not listed here are removed).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<AttachmentRequest>>,
-    /// 投票。`IS_COMPONENTS_V2` を付けるときに null を送る (仕様になく、公式ドキュメントだけにある)。
+    /// The poll. Send null when adding `IS_COMPONENTS_V2` (not in the `OpenAPI` spec; only in the official docs).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub poll: Nullable<CreatePoll>,
 }
 
-/// メンションで通知する相手。
+/// Who mentions notify.
 ///
-/// `parse` と `users` (または `roles`) に同じ種類を入れるとエラーになる。
+/// Putting the same kind in both `parse` and `users` (or `roles`) is an error.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct AllowedMentions {
-    /// 本文から読み取るメンションの種類。空にすると、どのメンションでも通知しない。
+    /// The kinds of mentions parsed from the content. If empty, no mention notifies.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parse: Option<Vec<AllowedMentionType>>,
-    /// 通知するユーザー (100 人まで)。
+    /// Users to notify (up to 100).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub users: Option<Vec<UserId>>,
-    /// 通知するロール (100 個まで)。
+    /// Roles to notify (up to 100).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roles: Option<Vec<RoleId>>,
-    /// 返信のとき、返信先の人に通知するか (省くと `false`)。
+    /// For a reply, whether to notify the author of the replied-to message (`false` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replied_user: Option<bool>,
 }
 
 impl AllowedMentions {
-    /// どのメンションでも通知しない。
+    /// No mention notifies.
     #[must_use]
     pub fn none() -> Self {
         Self {
@@ -120,46 +120,46 @@ impl AllowedMentions {
 }
 
 str_enum! {
-    /// 本文から読み取るメンションの種類。
+    /// The kind of mention parsed from the content.
     pub enum AllowedMentionType {
-        /// ユーザーのメンション。
+        /// User mentions.
         Users = "users",
-        /// ロールのメンション。
+        /// Role mentions.
         Roles = "roles",
-        /// @everyone と @here。
+        /// @everyone and @here.
         Everyone = "everyone",
     }
 }
 
-/// 送る・残す添付ファイルの情報。
+/// Info for an attachment to send or keep.
 ///
-/// 新しいファイルは `id` を `files[n]` の `n` にする。編集で残すファイルは、その添付の ID にする。
+/// For a new file, set `id` to the `n` of `files[n]`. For a file kept on edit, set it to that attachment's ID.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AttachmentRequest {
     pub id: AttachmentId,
-    /// ファイル名。
+    /// The file name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub filename: Option<String>,
-    /// ファイルの題。
+    /// The file title.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// 説明 (代替テキスト。1024 文字まで)。
+    /// The description (alt text; up to 1024 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// 音声・動画の長さ (秒。ボイスメッセージでは要る)。
+    /// The duration of audio or video (seconds; required for voice messages).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_secs: Option<f64>,
-    /// 波形 (base64。ボイスメッセージでは要る)。
+    /// The waveform (base64; required for voice messages).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waveform: Option<String>,
-    /// ネタバレ (ぼかす) にするか。
+    /// Whether it is a spoiler (blurred).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_spoiler: Option<bool>,
 }
 
-/// メッセージをまとめて消す (`POST /channels/{id}/messages/bulk-delete`)。
+/// Deletes messages in bulk (`POST /channels/{id}/messages/bulk-delete`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct BulkDeleteMessageIds {
-    /// 消すメッセージ (2-100 個。14 日より古いものは消せない)。
+    /// The messages to delete (2-100; ones older than 14 days cannot be deleted).
     pub messages: Vec<MessageId>,
 }

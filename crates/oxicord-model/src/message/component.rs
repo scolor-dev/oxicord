@@ -1,8 +1,8 @@
-//! メッセージとモーダルの部品 (ボタン・セレクトメニュー・テキストなど)。
+//! Message and modal components (buttons, select menus, text, and so on).
 //!
-//! 部品は `type` で形が変わる。[`Component`] がそれを振り分ける。送るものと受け取るものは
-//! 同じ型で、受け取るときだけ入る項目 (`id` や、メディアの大きさなど) は `Option` にしている。
-//! 種類と項目は公式ドキュメント (developers/components/reference.mdx) から。
+//! A component's shape depends on its `type`; [`Component`] dispatches on it. Sent and received components
+//! share the same types; fields present only when receiving (such as `id` and media sizes) are `Option`.
+//! Types and fields are from the official docs (developers/components/reference.mdx).
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -10,69 +10,69 @@ use serde_json::Value;
 
 use crate::{AttachmentId, ChannelType, GenericId, PartialEmoji, SelectDefaultValue, SkuId};
 
-/// 部品。
+/// A component.
 ///
-/// どこに置けるかは種類で決まる (メッセージの一番上・アクションロウの中・モーダルの
-/// ラベルの中など)。この型は置き場所を区別しない。
+/// Where it can be placed depends on the type (the top level of a message, inside an action row, inside
+/// a modal label, and so on). This type does not distinguish placement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Component {
-    /// ボタンやセレクトメニューを横に並べる (メッセージ)。
+    /// Lays out buttons and select menus horizontally (messages).
     ActionRow(ActionRow),
-    /// ボタン (メッセージ)。
+    /// A button (messages).
     Button(Button),
-    /// 文字列のセレクトメニュー (メッセージ・モーダル)。
+    /// A string select menu (messages, modals).
     StringSelect(SelectMenu),
-    /// 文字の入力欄 (モーダル)。
+    /// A text input (modals).
     TextInput(TextInput),
-    /// ユーザーのセレクトメニュー (メッセージ・モーダル)。
+    /// A user select menu (messages, modals).
     UserSelect(SelectMenu),
-    /// ロールのセレクトメニュー (メッセージ・モーダル)。
+    /// A role select menu (messages, modals).
     RoleSelect(SelectMenu),
-    /// ユーザーとロールのセレクトメニュー (メッセージ・モーダル)。
+    /// A user and role select menu (messages, modals).
     MentionableSelect(SelectMenu),
-    /// チャンネルのセレクトメニュー (メッセージ・モーダル)。
+    /// A channel select menu (messages, modals).
     ChannelSelect(SelectMenu),
-    /// 文と、その横の部品 (メッセージ)。
+    /// Text with an accessory component beside it (messages).
     Section(Section),
-    /// Markdown の文 (メッセージ・モーダル)。
+    /// Markdown text (messages, modals).
     TextDisplay(TextDisplay),
-    /// 小さな画像 (セクションの横の部品)。
+    /// A small image (a section accessory).
     Thumbnail(Thumbnail),
-    /// 画像や動画の並び (メッセージ)。
+    /// A gallery of images and videos (messages).
     MediaGallery(MediaGallery),
-    /// 添付したファイル (メッセージ)。
+    /// An attached file (messages).
     File(FileDisplay),
-    /// 部品の間のすき間 (メッセージ)。
+    /// Spacing between components (messages).
     Separator(Separator),
-    /// 部品をまとめる枠 (メッセージ)。
+    /// A container that groups components (messages).
     Container(Container),
-    /// 部品に付けるラベルと説明 (モーダル)。
+    /// A label and description for a component (modals).
     Label(Label),
-    /// ファイルを上げる欄 (モーダル)。
+    /// A file upload field (modals).
     FileUpload(FileUpload),
-    /// 1 つだけ選ぶ選択肢 (モーダル)。
+    /// Single-choice options (modals).
     RadioGroup(RadioGroup),
-    /// いくつも選べるチェックボックス (モーダル)。
+    /// Multi-select checkboxes (modals).
     CheckboxGroup(CheckboxGroup),
-    /// 1 つのチェックボックス (モーダル)。
+    /// A single checkbox (modals).
     Checkbox(Checkbox),
-    /// 開け閉めできる部品のまとまり (メッセージ)。
+    /// A collapsible group of components (messages).
     Collapsible(Collapsible),
-    /// 追加の操作のメニュー (メッセージ)。
+    /// An overflow menu of extra actions (messages).
     OverflowMenu(OverflowMenu),
-    /// 追加の操作のメニューの項目。
+    /// An item of an overflow menu.
     MenuActionItem(MenuActionItem),
-    /// 色を選ぶ欄 (モーダル)。
+    /// A color picker field (modals).
     ColorPicker(ColorPicker),
-    /// まだ知らない種類。受け取った JSON をそのまま持つ。
+    /// A type not known yet. Holds the received JSON as-is.
     Unknown(Value),
 }
 
 int_enum! {
-    /// 部品の種類。
+    /// The type of a component.
     ///
-    /// 値は公式の仕様と公式ドキュメント (developers/components/reference.mdx の Component Types) から。
+    /// Values are from the `OpenAPI` spec and the official docs (Component Types in developers/components/reference.mdx).
     pub enum ComponentType: u8 {
         ActionRow = 1,
         Button = 2,
@@ -101,7 +101,7 @@ int_enum! {
     }
 }
 
-/// すべての種類について同じ処理を書く。`$kind` に種類、`$inner` に中身が入る。
+/// Writes the same code for every type. `$kind` is bound to the type, `$inner` to the contents.
 macro_rules! each_component {
     ($value:expr, $kind:ident, $inner:ident => $body:expr, $unknown:ident => $other:expr) => {
         match $value {
@@ -207,10 +207,10 @@ macro_rules! each_component {
 }
 
 impl Component {
-    /// 種類。
+    /// The type.
     ///
-    /// [`Unknown`](Self::Unknown) のときは JSON の `type` を [`ComponentType::Unknown`] にして
-    /// 返す。`type` がないか u8 に収まらないときは `None`。
+    /// For [`Unknown`](Self::Unknown), returns the JSON `type` as [`ComponentType::Unknown`].
+    /// Returns `None` if `type` is missing or does not fit in a u8.
     #[must_use]
     pub fn kind(&self) -> Option<ComponentType> {
         each_component!(self, kind, _inner => Some(kind), value => {
@@ -222,7 +222,7 @@ impl Component {
         })
     }
 
-    /// メッセージの中で部品を見分ける番号 (送るときに省くと Discord が振る)。
+    /// A number identifying the component within the message (assigned by Discord if omitted when sending).
     #[must_use]
     pub fn id(&self) -> Option<u32> {
         each_component!(self, _kind, inner => inner.id, value => {
@@ -233,8 +233,8 @@ impl Component {
         })
     }
 
-    /// 中に持っている部品 (アクションロウ・セクション・コンテナなどの子)。
-    /// セクションの横の部品とラベルの部品も含む。折りたたみとメニューの子は含まない。
+    /// The components it holds (children of action rows, sections, containers, and so on).
+    /// Includes section accessories and label components. Does not include children of collapsibles and menus.
     #[must_use]
     pub fn children(&self) -> Vec<&Self> {
         match self {
@@ -251,7 +251,7 @@ impl Component {
     }
 }
 
-/// 書き出すときに `type` を足すための入れ物。
+/// A wrapper that adds `type` when serializing.
 #[derive(Serialize)]
 struct TaggedComponent<'a, T> {
     #[serde(rename = "type")]
@@ -311,7 +311,7 @@ impl<'de> Deserialize<'de> for Component {
     }
 }
 
-/// アクションロウ。ボタンと追加の操作のメニューなら 5 つまで、セレクトメニューなら 1 つを並べる。
+/// An action row. Holds up to 5 buttons and overflow menus, or 1 select menu.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ActionRow {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -319,197 +319,197 @@ pub struct ActionRow {
     pub components: Vec<Component>,
 }
 
-/// ボタン。
+/// A button.
 ///
-/// `style` によって要る項目が違う (`LINK` は `url`、`PREMIUM` は `sku_id`、ほかは `custom_id`)。
+/// The required fields depend on `style` (`url` for `LINK`, `sku_id` for `PREMIUM`, `custom_id` otherwise).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Button {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
     pub style: ButtonStyle,
-    /// ボタンの文字 (80 文字まで)。
+    /// The button text (up to 80 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji: Option<PartialEmoji>,
-    /// 押されたときに届く ID (1-100 文字)。
+    /// The ID delivered when clicked (1-100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_id: Option<String>,
-    /// 買える SKU (`PREMIUM` のとき)。
+    /// The purchasable SKU (for `PREMIUM`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sku_id: Option<SkuId>,
-    /// 開く URL (`LINK` のとき。512 文字まで)。
+    /// The URL to open (for `LINK`; up to 512 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// 押せなくするか。
+    /// Whether it is disabled.
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub disabled: bool,
 }
 
 int_enum! {
-    /// ボタンの見た目と動き。
+    /// The look and behavior of a button.
     pub enum ButtonStyle: u8 {
-        /// いちばん勧める操作。
+        /// The most recommended action.
         Primary = 1,
-        /// ほかの操作。
+        /// Other actions.
         Secondary = 2,
-        /// 成功・確定。
+        /// Success or confirmation.
         Success = 3,
-        /// 取り消せない操作。
+        /// An irreversible action.
         Danger = 4,
-        /// URL を開く。
+        /// Opens a URL.
         Link = 5,
-        /// 買う。
+        /// Purchases.
         Premium = 6,
     }
 }
 
-/// セレクトメニュー (文字列・ユーザー・ロール・ユーザーとロール・チャンネル)。
+/// A select menu (string, user, role, user and role, or channel).
 ///
-/// 種類は [`Component`] の側で決まる。`options` は文字列のときだけ、`channel_types` は
-/// チャンネルのときだけ、`default_values` はそれ以外のときだけ使う。
+/// The kind is determined by [`Component`]. `options` is used only for strings, `channel_types` only for
+/// channels, and `default_values` only for the others.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SelectMenu {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 選ばれたときに届く ID (1-100 文字)。
+    /// The ID delivered when selected (1-100 characters).
     pub custom_id: String,
-    /// 選択肢 (文字列のとき。25 個まで)。
+    /// The options (for strings; up to 25).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<SelectOption>,
-    /// 出すチャンネルの種類 (チャンネルのとき)。
+    /// The channel types to show (for channels).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub channel_types: Vec<ChannelType>,
-    /// 何も選んでいないときの文字 (150 文字まで)。
+    /// Text shown when nothing is selected (up to 150 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
-    /// 最初から選んでおく値 (ユーザー・ロール・チャンネルのとき)。
+    /// Values selected by default (for users, roles, and channels).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub default_values: Vec<SelectDefaultValue>,
-    /// 選ぶ数の下限 (0-25。省くと 1)。
+    /// The minimum number of selections (0-25; 1 if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_values: Option<u8>,
-    /// 選ぶ数の上限 (1-25。省くと 1)。
+    /// The maximum number of selections (1-25; 1 if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_values: Option<u8>,
-    /// モーダルで、選ばないと送れないか (省くと `true`。メッセージでは無視される)。
+    /// In a modal, whether a selection is required to submit (`true` if omitted; ignored in messages).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
-    /// 選べなくするか (メッセージだけ。モーダルで使うとエラー)。
+    /// Whether it is disabled (messages only; an error in modals).
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub disabled: bool,
 }
 
-/// 選択肢 (文字列のセレクトメニュー・ラジオボタン・チェックボックスの並び)。
+/// An option (for string select menus, radio groups, and checkbox groups).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SelectOption {
-    /// 見せる名前 (100 文字まで)。
+    /// The displayed name (up to 100 characters).
     pub label: String,
-    /// 選ばれたときに届く値 (100 文字まで)。
+    /// The value delivered when selected (up to 100 characters).
     pub value: String,
-    /// 説明 (100 文字まで)。
+    /// The description (up to 100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// 絵文字 (セレクトメニューだけ)。
+    /// The emoji (select menus only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji: Option<PartialEmoji>,
-    /// 最初から選んでおくか。
+    /// Whether it is selected by default.
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub default: bool,
 }
 
-/// 文字の入力欄 (モーダル)。
+/// A text input (modals).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TextInput {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 送られたときに届く ID (1-100 文字)。
+    /// The ID delivered on submit (1-100 characters).
     pub custom_id: String,
     pub style: TextInputStyle,
-    /// 欄の名前 (45 文字まで。古い形。[`Label`] で包むほうがよい)。
+    /// The field name (up to 45 characters; legacy; wrapping it in a [`Label`] is preferred).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-    /// 文字数の下限 (0-4000)。
+    /// The minimum length (0-4000).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_length: Option<u16>,
-    /// 文字数の上限 (1-4000)。
+    /// The maximum length (1-4000).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_length: Option<u16>,
-    /// 入力しないと送れないか (省くと `true`)。
+    /// Whether input is required to submit (`true` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
-    /// 最初から入れておく文字 (4000 文字まで)。
+    /// Text prefilled from the start (up to 4000 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
-    /// 空のときに出す文字 (100 文字まで)。
+    /// Text shown when empty (up to 100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
 }
 
 int_enum! {
-    /// 文字の入力欄の形。
+    /// The style of a text input.
     pub enum TextInputStyle: u8 {
-        /// 1 行。
+        /// Single line.
         Short = 1,
-        /// 複数行。
+        /// Multiple lines.
         Paragraph = 2,
     }
 }
 
-/// セクション。1-3 個の文と、その横の部品 (ボタン・サムネイル・追加の操作のメニュー)。
+/// A section: 1-3 texts with an accessory component beside them (a button, thumbnail, or overflow menu).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Section {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 文 ([`TextDisplay`])。
+    /// The texts ([`TextDisplay`]).
     pub components: Vec<Component>,
-    /// 横の部品。
+    /// The accessory.
     pub accessory: Box<Component>,
 }
 
-/// Markdown の文。メンションも使える。
+/// Markdown text. Mentions can be used.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct TextDisplay {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 文 (メッセージやモーダルの文の部品を合わせて 4000 文字まで)。
+    /// The text (up to 4000 characters across all text components of a message or modal).
     pub content: String,
 }
 
-/// 小さな画像 (セクションの横の部品)。
+/// A small image (a section accessory).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Thumbnail {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
     pub media: UnfurledMedia,
-    /// 代替テキスト (1024 文字まで)。
+    /// Alt text (up to 1024 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// ネタバレ (ぼかす) か。
+    /// Whether it is a spoiler (blurred).
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub spoiler: bool,
-    /// 大きさ (省くと `LARGE_RESPONSIVE`)。
+    /// The size (`LARGE_RESPONSIVE` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<ThumbnailSize>,
 }
 
 int_enum! {
-    /// サムネイルの大きさ。
+    /// The size of a thumbnail.
     pub enum ThumbnailSize: u8 {
-        /// 広い画面では大、スマートフォンでは中。
+        /// Large on wide screens, medium on smartphones.
         LargeResponsive = 0,
-        /// いつも大。
+        /// Always large.
         Large = 1,
-        /// 広い画面では中、スマートフォンでは小。
+        /// Medium on wide screens, small on smartphones.
         MediumResponsive = 2,
-        /// いつも中。
+        /// Always medium.
         Medium = 3,
-        /// いつも小。
+        /// Always small.
         Small = 4,
     }
 }
 
-/// 画像や動画の並び (1-10 個)。
+/// A gallery of images and videos (1-10 items).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct MediaGallery {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -517,44 +517,44 @@ pub struct MediaGallery {
     pub items: Vec<MediaGalleryItem>,
 }
 
-/// 画像や動画の並びの 1 つ。
+/// One item of a gallery of images and videos.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct MediaGalleryItem {
     pub media: UnfurledMedia,
-    /// 代替テキスト (1024 文字まで)。
+    /// Alt text (up to 1024 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// ネタバレ (ぼかす) か。
+    /// Whether it is a spoiler (blurred).
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub spoiler: bool,
 }
 
-/// 添付したファイル。`file` の URL は `attachment://ファイル名` だけ使える。
+/// An attached file. The `file` URL may only be `attachment://<filename>`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct FileDisplay {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
     pub file: UnfurledMedia,
-    /// ネタバレ (ぼかす) か。
+    /// Whether it is a spoiler (blurred).
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub spoiler: bool,
-    /// ファイル名 (受け取るときだけ)。
+    /// The file name (only when receiving).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// 大きさ (バイト。受け取るときだけ)。
+    /// The size (bytes; only when receiving).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
 }
 
-/// 部品の間のすき間。
+/// Spacing between components.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Separator {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 線を引くか (省くと `true`)。
+    /// Whether to draw a divider line (`true` if omitted).
     #[serde(default = "crate::serde_helpers::default_true")]
     pub divider: bool,
-    /// すき間の大きさ (省くと `SMALL`)。
+    /// The spacing size (`SMALL` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spacing: Option<SeparatorSpacing>,
 }
@@ -570,125 +570,125 @@ impl Default for Separator {
 }
 
 int_enum! {
-    /// すき間の大きさ。
+    /// The spacing size.
     pub enum SeparatorSpacing: u8 {
         Small = 1,
         Large = 2,
     }
 }
 
-/// 部品をまとめる枠。
+/// A container that groups components.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Container {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 中の部品 (アクションロウ・文・セクション・メディア・すき間・ファイル・折りたたみ)。
+    /// The inner components (action rows, texts, sections, media, separators, files, collapsibles).
     pub components: Vec<Component>,
-    /// 左の線の色 (0xRRGGBB)。
+    /// The accent color on the left (0xRRGGBB).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accent_color: Option<u32>,
-    /// ネタバレ (ぼかす) か。
+    /// Whether it is a spoiler (blurred).
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub spoiler: bool,
 }
 
-/// 部品に付けるラベルと説明 (モーダル)。
+/// A label and description for a component (modals).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Label {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// ラベル (45 文字まで)。
+    /// The label (up to 45 characters).
     pub label: String,
-    /// 説明 (100 文字まで)。
+    /// The description (up to 100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// 中の部品 (入力欄・セレクトメニュー・ファイル・ラジオボタン・チェックボックス・色)。
+    /// The inner component (a text input, select menu, file upload, radio group, checkbox, or color picker).
     pub component: Box<Component>,
 }
 
-/// ファイルを上げる欄 (モーダル)。
+/// A file upload field (modals).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct FileUpload {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 送られたときに届く ID (1-100 文字)。
+    /// The ID delivered on submit (1-100 characters).
     pub custom_id: String,
-    /// ファイルの数の下限 (0-10。省くと 1)。
+    /// The minimum number of files (0-10; 1 if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_values: Option<u8>,
-    /// ファイルの数の上限 (1-10。省くと 1)。
+    /// The maximum number of files (1-10; 1 if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_values: Option<u8>,
-    /// 上げないと送れないか (省くと `true`)。
+    /// Whether an upload is required to submit (`true` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
-    /// 受け付けるファイル (`image`, `video`, `audio` か、`.pdf` のような拡張子。10 個まで)。
+    /// Accepted files (`image`, `video`, `audio`, or extensions such as `.pdf`; up to 10).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub file_types: Vec<String>,
 }
 
-/// 1 つだけ選ぶ選択肢 (モーダル)。
+/// Single-choice options (modals).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct RadioGroup {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 送られたときに届く ID (1-100 文字)。
+    /// The ID delivered on submit (1-100 characters).
     pub custom_id: String,
-    /// 選択肢 (2-10 個)。
+    /// The options (2-10).
     pub options: Vec<SelectOption>,
-    /// 選ばないと送れないか (省くと `true`)。
+    /// Whether a selection is required to submit (`true` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
 }
 
-/// いくつも選べるチェックボックスの並び (モーダル)。
+/// A group of multi-select checkboxes (modals).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CheckboxGroup {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 送られたときに届く ID (1-100 文字)。
+    /// The ID delivered on submit (1-100 characters).
     pub custom_id: String,
-    /// 選択肢 (1-10 個)。
+    /// The options (1-10).
     pub options: Vec<SelectOption>,
-    /// 選ぶ数の下限 (0-10。省くと 1)。
+    /// The minimum number of selections (0-10; 1 if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_values: Option<u8>,
-    /// 選ぶ数の上限 (1-10。省くと選択肢の数)。
+    /// The maximum number of selections (1-10; the number of options if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_values: Option<u8>,
-    /// 選ばないと送れないか (省くと `true`)。
+    /// Whether a selection is required to submit (`true` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
 }
 
-/// 1 つのチェックボックス (モーダル)。
+/// A single checkbox (modals).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Checkbox {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 送られたときに届く ID (1-100 文字)。
+    /// The ID delivered on submit (1-100 characters).
     pub custom_id: String,
-    /// 最初からチェックしておくか。
+    /// Whether it is checked by default.
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub default: bool,
 }
 
-/// 色を選ぶ欄 (モーダル)。
+/// A color picker field (modals).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ColorPicker {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 送られたときに届く ID (1-100 文字)。
+    /// The ID delivered on submit (1-100 characters).
     pub custom_id: String,
-    /// 選ばないと送れないか (省くと `true`)。
+    /// Whether a selection is required to submit (`true` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
-    /// 最初に選んでおく色 (0xRRGGBB)。
+    /// The color selected by default (0xRRGGBB).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default: Option<u32>,
 }
 
-/// 開け閉めできる部品のまとまり (1-10 個)。
+/// A collapsible group of components (1-10 items).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Collapsible {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -697,22 +697,22 @@ pub struct Collapsible {
     pub items: Vec<CollapsibleItem>,
 }
 
-/// 開け閉めできる部品のまとまりの 1 つ。
+/// One item of a collapsible group of components.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CollapsibleItem {
-    /// 見出し (1-100 文字)。
+    /// The heading (1-100 characters).
     pub label: String,
-    /// 見出しの下の文 (1-100 文字)。
+    /// Text below the heading (1-100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// 最初から開いておくか。
+    /// Whether it is expanded by default.
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub expanded: bool,
-    /// 開いたときに出す部品 (アクションロウ・セクション・文・メディア・ファイル・すき間)。
+    /// The components shown when expanded (action rows, sections, texts, media, files, separators).
     pub components: Vec<Component>,
 }
 
-/// 追加の操作のメニュー (1-8 個のまとまり。項目は合わせて 8 個まで)。
+/// An overflow menu of extra actions (1-8 groups; up to 8 items in total).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct OverflowMenu {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -721,36 +721,36 @@ pub struct OverflowMenu {
     pub groups: Vec<OverflowMenuGroup>,
 }
 
-/// 追加の操作のメニューのまとまり。
+/// A group in an overflow menu.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct OverflowMenuGroup {
-    /// 見出し (1-80 文字)。
+    /// The heading (1-80 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-    /// 項目 ([`MenuActionItem`]。1-8 個)。
+    /// The items ([`MenuActionItem`]; 1-8).
     pub components: Vec<Component>,
 }
 
-/// 追加の操作のメニューの項目。
+/// An item of an overflow menu.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct MenuActionItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
-    /// 項目の文字 (1-80 文字)。
+    /// The item text (1-80 characters).
     pub label: String,
-    /// 選ばれたときに届く ID (1-100 文字)。
+    /// The ID delivered when selected (1-100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_id: Option<String>,
-    /// 開く URL (`LINK` のとき。512 文字まで)。
+    /// The URL to open (for `LINK`; up to 512 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// 見た目と動き (省くと `DEFAULT`)。
+    /// The look and behavior (`DEFAULT` if omitted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<MenuActionItemStyle>,
-    /// 選べなくするか。
+    /// Whether it is disabled.
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub disabled: bool,
-    /// 項目の下の文 (1-100 文字)。
+    /// Text below the item (1-100 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -758,65 +758,65 @@ pub struct MenuActionItem {
 }
 
 int_enum! {
-    /// 追加の操作のメニューの項目の見た目と動き。
+    /// The look and behavior of an overflow menu item.
     pub enum MenuActionItemStyle: u8 {
-        /// ふつうの操作。
+        /// A regular action.
         Default = 1,
-        /// 取り消せない操作。
+        /// An irreversible action.
         Danger = 2,
-        /// URL を開く。
+        /// Opens a URL.
         Link = 3,
     }
 }
 
-/// 部品の中のメディア (URL か `attachment://ファイル名`)。
+/// Media inside a component (a URL or `attachment://<filename>`).
 ///
-/// 送るときは `url` だけを決められる。ほかは Discord が入れる。
+/// Only `url` can be set when sending. Discord fills in the rest.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct UnfurledMedia {
     pub url: String,
-    /// Discord を通した URL。
+    /// The proxied URL.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proxy_url: Option<String>,
-    /// 画像・動画の高さ。
+    /// The height of an image or video.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub height: Option<u32>,
-    /// 画像・動画の幅。
+    /// The width of an image or video.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<u32>,
-    /// 画像・動画の仮の絵 (thumbhash)。
+    /// A placeholder image for an image or video (thumbhash).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
-    /// `placeholder` の版。
+    /// The version of `placeholder`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placeholder_version: Option<u32>,
-    /// メディアタイプ。
+    /// The media type.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<UnfurledMediaFlags>,
-    /// Discord の内容の検査の結果 (検査したとき)。
+    /// The result of Discord's content scan (if scanned).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content_scan_metadata: Option<ContentScanMetadata>,
-    /// 添付として上げたとき、その添付。
+    /// If uploaded as an attachment, that attachment.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachment_id: Option<AttachmentId>,
-    /// メディアの ID (何の ID かは公式ドキュメントにない)。
+    /// The media ID (the official docs do not say what it identifies).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<GenericId>,
 }
 
 flags! {
-    /// 部品の中のメディアのフラグ。
+    /// Flags of media inside a component.
     ///
-    /// ビットは公式ドキュメント (developers/components/reference.mdx の Unfurled Media Item Flags) から。
+    /// Bits are from the official docs (Unfurled Media Item Flags in developers/components/reference.mdx).
     pub struct UnfurledMediaFlags: u64 {
-        /// 動く画像。
+        /// An animated image.
         const IS_ANIMATED = 1 << 0;
     }
 }
 
-/// Discord の内容の検査の結果。
+/// The result of Discord's content scan.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ContentScanMetadata {
     #[serde(default)]
@@ -824,15 +824,15 @@ pub struct ContentScanMetadata {
 }
 
 flags! {
-    /// Discord の内容の検査の結果のフラグ。
+    /// Flags of the result of Discord's content scan.
     ///
-    /// ビットは公式ドキュメント (developers/components/reference.mdx の Content Scan Metadata Flags) から。
+    /// Bits are from the official docs (Content Scan Metadata Flags in developers/components/reference.mdx).
     pub struct ContentScanFlags: u64 {
-        /// 露骨な内容。
+        /// Explicit content.
         const IS_EXPLICIT_CONTENT = 1 << 0;
-        /// 残虐な内容。
+        /// Gore.
         const IS_GORE_CONTENT = 1 << 1;
-        /// 自傷の内容。
+        /// Self-harm content.
         const IS_SELF_HARM_CONTENT = 1 << 2;
     }
 }

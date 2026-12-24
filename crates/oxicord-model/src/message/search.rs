@@ -1,44 +1,44 @@
-//! メッセージとスレッドの検索・一覧。
+//! Searching and listing messages and threads.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{Channel, ForumTagId, Message, ThreadMember};
 
-/// サーバーのメッセージの検索の結果 (`GET /guilds/{id}/messages/search`)。
+/// The result of a guild message search (`GET /guilds/{id}/messages/search`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MessageSearchResults {
-    /// 合ったメッセージ。昔は前後のメッセージも入れていたので入れ子になっている
-    /// (いまは内側に 1 つずつ)。
+    /// The matched messages. Nested because surrounding messages used to be included
+    /// (now one per inner list).
     pub messages: Vec<Vec<Message>>,
-    /// サーバーの古いメッセージの索引を作っている途中か。
+    /// Whether the guild's older messages are still being indexed.
     pub doing_deep_historical_index: bool,
-    /// 条件に合うメッセージの総数 (メッセージが増減している間は正確でない)。
+    /// The total number of matching messages (not exact while messages are being added or removed).
     pub total_results: u32,
-    /// 合ったメッセージがあるスレッド。
+    /// Threads containing matched messages.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub threads: Vec<Channel>,
-    /// `threads` のうち自分が参加しているもの。
+    /// The members of `threads` you have joined.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub members: Vec<ThreadMember>,
-    /// いまの索引作りで索引に入れたメッセージの数。
+    /// The number of messages indexed by the current indexing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub documents_indexed: Option<u32>,
 }
 
-/// 検索の索引がまだできていない (202 の本文)。`retry_after` 秒たってからやり直す
-/// (0 なら少し待つ)。
+/// The search index is not ready yet (the 202 body). Retry after `retry_after` seconds
+/// (wait a little if 0).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchIndexNotReady {
     pub message: String,
-    /// エラーコード (110000)。
+    /// The error code (110000).
     pub code: u32,
-    /// 索引に入れたメッセージの数。
+    /// The number of messages indexed.
     pub documents_indexed: u32,
-    /// 待つ秒数。
+    /// Seconds to wait.
     pub retry_after: u32,
 }
 
-/// 検索の応答。索引ができていれば結果 (200)、まだなら [`SearchIndexNotReady`] (202)。
+/// A search response. The result (200) if the index is ready, otherwise [`SearchIndexNotReady`] (202).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]
@@ -47,42 +47,42 @@ pub enum SearchResult<T> {
     IndexNotReady(SearchIndexNotReady),
 }
 
-/// スレッドの検索で絞り込むタグ (`tag`)。
+/// A tag to filter a thread search by (`tag`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]
 pub enum ThreadSearchTags {
-    /// タグの ID (20 個まで。`?tag=1&tag=2` で送る)。
+    /// Tag IDs (up to 20; sent as `?tag=1&tag=2`).
     Ids(Vec<ForumTagId>),
-    /// 文字列のまま送る (仕様にある形。中身の決まりは公開されていない)。
+    /// Sent as a raw string (the shape in the `OpenAPI` spec; the rules for its contents are not public).
     Raw(String),
 }
 
-/// スレッドの一覧 (アーカイブされたスレッドの一覧と、スレッドの検索の結果)。
+/// A list of threads (the list of archived threads, and the result of a thread search).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThreadList {
     pub threads: Vec<Channel>,
-    /// `threads` のうち自分が参加しているもの。
+    /// The members of `threads` you have joined.
     pub members: Vec<ThreadMember>,
-    /// まだ続きがあるか。
+    /// Whether there are more.
     #[serde(default)]
     pub has_more: bool,
-    /// スレッドの最初のメッセージ。
+    /// The first messages of the threads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub first_messages: Vec<Message>,
-    /// 条件に合うスレッドの総数 (検索の結果だけ)。
+    /// The total number of matching threads (search results only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_results: Option<u32>,
 }
 
 str_enum! {
-    /// メッセージの検索で絞り込む、送った人の種類。`No` で始まるものは、それを除く。
+    /// The kind of author to filter a message search by. Ones starting with `No` exclude that kind.
     pub enum AuthorType {
-        /// ユーザーのアカウント。
+        /// A user account.
         User = "user",
-        /// bot のアカウント。
+        /// A bot account.
         Bot = "bot",
-        /// Webhook。
+        /// A webhook.
         Webhook = "webhook",
         NoUser = "-user",
         NoBot = "-bot",
@@ -91,25 +91,25 @@ str_enum! {
 }
 
 str_enum! {
-    /// メッセージの検索で絞り込む、メッセージにあるもの。`No` で始まるものは、それがないもの。
+    /// What a message contains, to filter a message search by. Ones starting with `No` match messages without it.
     pub enum SearchHas {
-        /// リンク。
+        /// A link.
         Link = "link",
-        /// 埋め込み。
+        /// An embed.
         Embed = "embed",
-        /// 添付ファイル。
+        /// An attachment.
         File = "file",
-        /// 画像。
+        /// An image.
         Image = "image",
-        /// 動画。
+        /// A video.
         Video = "video",
-        /// 音声の添付。
+        /// An audio attachment.
         Sound = "sound",
-        /// スタンプ。
+        /// A sticker.
         Sticker = "sticker",
-        /// 投票。
+        /// A poll.
         Poll = "poll",
-        /// 転送したメッセージ。
+        /// A forwarded message.
         Snapshot = "snapshot",
         NoLink = "-link",
         NoEmbed = "-embed",
@@ -124,11 +124,11 @@ str_enum! {
 }
 
 str_enum! {
-    /// メッセージの検索で絞り込む埋め込みの種類 (埋め込みの種類とは 1 対 1 でない)。
+    /// An embed type to filter a message search by (not one-to-one with embed types).
     pub enum SearchEmbedType {
         Image = "image",
         Video = "video",
-        /// GIF (`gifv` の埋め込み)。
+        /// A GIF (a `gifv` embed).
         Gif = "gif",
         Sound = "sound",
         Article = "article",

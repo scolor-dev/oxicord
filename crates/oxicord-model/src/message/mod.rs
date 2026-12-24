@@ -1,14 +1,14 @@
-//! メッセージと、その部品の型。
+//! Messages and their component types.
 //!
-//! メッセージそのもの ([`Message`]) はこのファイルにある。
+//! The message itself ([`Message`]) is in this file.
 //!
-//! - `attachment`: 添付ファイル。
-//! - `component`: メッセージとモーダルの部品 (ボタン・セレクトメニュー・テキストなど)。
-//! - `embed`: 埋め込み。
-//! - `poll`: 投票。
-//! - `reaction`: リアクション。
-//! - `request`: メッセージを送る・編集するときの本文。
-//! - `search`: メッセージとスレッドの検索・一覧。
+//! - `attachment`: attachments.
+//! - `component`: message and modal components (buttons, select menus, text, and so on).
+//! - `embed`: embeds.
+//! - `poll`: polls.
+//! - `reaction`: reactions.
+//! - `request`: bodies for sending and editing messages.
+//! - `search`: searching and listing messages and threads.
 
 mod attachment;
 mod component;
@@ -55,151 +55,151 @@ use crate::{
     Role, RoleId, SkuId, Sticker, StickerFormatType, StickerId, Timestamp, User, UserId, WebhookId,
 };
 
-/// メッセージ。
+/// A message.
 ///
-/// Gateway の `MESSAGE_CREATE` / `MESSAGE_UPDATE` だけにある項目 (`guild_id`, `member`,
-/// `channel_type`, `mentions` の `member`) と、メッセージの検索の結果だけにある項目
-/// (`hit` など) もこの型で読む。
+/// Fields only in the Gateway's `MESSAGE_CREATE` / `MESSAGE_UPDATE` (`guild_id`, `member`,
+/// `channel_type`, the `member` of `mentions`) and fields only in message search results
+/// (such as `hit`) are also read into this type.
 ///
-/// `MESSAGE_CONTENT` の intent がないと、`content`, `embeds`, `attachments`, `components` は
-/// 空になり、`poll` は省かれる。
+/// Without the `MESSAGE_CONTENT` intent, `content`, `embeds`, `attachments`, and `components` are
+/// empty and `poll` is omitted.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Message {
     pub id: MessageId,
     pub channel_id: ChannelId,
-    /// 送った人。Webhook のときは Webhook の ID・名前・アバターが入った偽のユーザー
-    /// (`webhook_id` があるかで分かる)。
+    /// The author. For a webhook, a fake user holding the webhook's ID, name, and avatar
+    /// (tell by whether `webhook_id` is present).
     pub author: User,
     pub content: String,
     pub timestamp: Timestamp,
-    /// 最後に編集した時刻。編集していなければ `None`。
+    /// When it was last edited. `None` if never edited.
     pub edited_timestamp: Option<Timestamp>,
-    /// 読み上げのメッセージか。
+    /// Whether it is a text-to-speech message.
     #[serde(default)]
     pub tts: bool,
-    /// @everyone / @here を含むか。
+    /// Whether it mentions @everyone / @here.
     #[serde(default)]
     pub mention_everyone: bool,
-    /// メンションされたユーザー。
+    /// The mentioned users.
     #[serde(default)]
     pub mentions: Vec<Mention>,
-    /// メンションされたロール。
+    /// The mentioned roles.
     #[serde(default)]
     pub mention_roles: Vec<RoleId>,
-    /// メンションされたチャンネル (公開サーバーの、だれでも見られるチャンネルだけ。
-    /// いまはチャンネルのフォローで転送されたメッセージだけにある)。
+    /// The mentioned channels (only publicly viewable channels in public guilds;
+    /// currently only on messages crossposted via channel following).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mention_channels: Vec<ChannelMention>,
-    /// 添付ファイル (埋め込みや部品から参照されているものは除く)。
+    /// Attachments (excluding those referenced from embeds or components).
     #[serde(default)]
     pub attachments: Vec<Attachment>,
     #[serde(default)]
     pub embeds: Vec<Embed>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reactions: Vec<Reaction>,
-    /// 送ったことを確かめるための値 (送るときに付けたもの)。
+    /// A value for confirming the message was sent (the one set when sending).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nonce: Option<Nonce>,
     #[serde(default)]
     pub pinned: bool,
-    /// Webhook が送ったとき、その Webhook。
+    /// If sent by a webhook, that webhook.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub webhook_id: Option<WebhookId>,
     #[serde(rename = "type")]
     pub kind: MessageType,
-    /// Rich Presence の埋め込みのとき。
+    /// For Rich Presence embeds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub activity: Option<MessageActivity>,
-    /// Rich Presence の埋め込みのとき、そのアプリケーション (一部の項目だけ)。
+    /// For Rich Presence embeds, the application (partial).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application: Option<Application>,
-    /// interaction の応答か、アプリケーションの Webhook のとき、そのアプリケーション。
+    /// For an interaction response or an application-owned webhook, that application.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application_id: Option<ApplicationId>,
     #[serde(default)]
     pub flags: MessageFlags,
-    /// 返信・転送・ピン留め・チャンネルのフォローなどの元のメッセージ。
+    /// The source message for replies, forwards, pins, channel follows, and the like.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_reference: Option<MessageReference>,
-    /// 転送したメッセージの写し (いまは 1 つだけ)。
+    /// Snapshots of a forwarded message (currently only one).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub message_snapshots: Vec<MessageSnapshot>,
-    /// 返信先などのメッセージ (種類が返信・スレッドの最初・コンテキストメニューのときだけ)。
-    /// 項目がなければ取りに行っていない (分からない)。null なら消されたか見られない。
+    /// The replied-to (or similar) message (only for replies, thread starter messages, and context menu commands).
+    /// If the field is absent, it was not fetched (unknown). If null, it was deleted or is not visible.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub referenced_message: Nullable<Box<Message>>,
-    /// interaction の結果として送られたとき、その interaction。
+    /// If sent as the result of an interaction, that interaction.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interaction_metadata: Option<Box<MessageInteractionMetadata>>,
-    /// interaction の応答のとき (古い形。`interaction_metadata` を使う)。
+    /// For interaction responses (legacy; use `interaction_metadata`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interaction: Option<MessageInteraction>,
-    /// このメッセージから作られたスレッド。
+    /// The thread started from this message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread: Option<Channel>,
-    /// ボタンなどの部品。
+    /// Components such as buttons.
     #[serde(default)]
     pub components: Vec<Component>,
-    /// 送られたスタンプ。
+    /// The stickers sent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sticker_items: Vec<StickerItem>,
-    /// 送られたスタンプ (古い形。`sticker_items` を使う)。
+    /// The stickers sent (legacy; use `sticker_items`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stickers: Vec<Sticker>,
-    /// スレッドの中でのおおよその位置 (増えていくが、飛んだり重なったりする)。
+    /// The approximate position in the thread (increases, but may skip or repeat).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<u32>,
-    /// ロールのサブスクリプションの購入・更新のメッセージのとき。
+    /// For role subscription purchase or renewal messages.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub role_subscription_data: Option<RoleSubscriptionData>,
-    /// メッセージの中で参照しているユーザー・メンバー・チャンネル・ロール。
+    /// Users, members, channels, and roles referenced in the message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolved: Option<Resolved>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poll: Option<Poll>,
-    /// 通話のメッセージのとき。
+    /// For call messages.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub call: Option<MessageCall>,
-    /// メッセージで共有したクライアントのテーマ。
+    /// The client theme shared in the message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared_client_theme: Option<SharedClientTheme>,
-    /// 購入の通知のメッセージのとき。
+    /// For purchase notification messages.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub purchase_notification: Option<PurchaseNotification>,
-    /// ロビーのメッセージのとき、送った人のロビーでの情報。
+    /// For lobby messages, the author's info in the lobby.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lobby_member: Option<MessageLobbyMember>,
-    /// `author` でない、このメッセージのきっかけの人 (bot が入ったメッセージでは、入れた人)。
+    /// The person, other than `author`, who triggered this message (for a bot join message, the user who added it).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actor: Option<User>,
-    /// 送られたサーバー (Gateway だけ。一時的なメッセージにはない)。
+    /// The guild it was sent in (Gateway only; absent on ephemeral messages).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// 送った人のメンバー情報 (Gateway だけ。`user` はない。一時的なメッセージと Webhook にはない)。
+    /// The author's member info (Gateway only; no `user`; absent on ephemeral messages and webhooks).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member: Option<Member>,
-    /// 送られたチャンネルの種類 (Gateway だけ)。
+    /// The type of the channel it was sent in (Gateway only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_type: Option<ChannelType>,
-    /// 検索の条件に合ったメッセージか (検索の結果だけ)。
+    /// Whether the message matched the search criteria (search results only).
     #[serde(default, skip_serializing_if = "crate::serde_helpers::is_false")]
     pub hit: bool,
-    /// 検索の結果だけにある項目 (公式ドキュメントにない)。
+    /// A field only in search results (not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub restriction_count: Option<u32>,
-    /// 検索の結果だけにある項目 (公式ドキュメントにない)。
+    /// A field only in search results (not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author_restriction_count: Option<u32>,
-    /// 検索の結果だけにある項目 (公式ドキュメントにない)。
+    /// A field only in search results (not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_author_restriction_count: Option<u32>,
-    /// 転送されたメッセージのとき、元のメッセージを送った人 (検索の結果だけ。公式ドキュメントにない)。
+    /// For a forwarded message, the author of the original (search results only; not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub forward_source_author_id: Option<UserId>,
 }
 
-/// メンションされたユーザー。Gateway の `MESSAGE_CREATE` / `MESSAGE_UPDATE` では、
-/// サーバーでのメンバー情報 (`user` はない) が付くことがある。
+/// A mentioned user. In the Gateway's `MESSAGE_CREATE` / `MESSAGE_UPDATE`, it may carry
+/// guild member info (without `user`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mention {
     #[serde(flatten)]
@@ -208,7 +208,7 @@ pub struct Mention {
     pub member: Option<Member>,
 }
 
-/// 送ったことを確かめるための値 (数値か 25 文字までの文字列)。
+/// A value for confirming the message was sent (a number or a string of up to 25 characters).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]
@@ -218,94 +218,94 @@ pub enum Nonce {
 }
 
 int_enum! {
-    /// メッセージの種類。
+    /// The type of a message.
     ///
-    /// 値は公式の仕様と公式ドキュメント (developers/resources/message.mdx の Message Types) から
-    /// (`PURCHASE_NOTIFICATION` はドキュメントだけ、`HD_STREAMING_UPGRADED` は仕様だけにある)。
+    /// Values are from the `OpenAPI` spec and the official docs (Message Types in developers/resources/message.mdx)
+    /// (`PURCHASE_NOTIFICATION` is only in the docs, `HD_STREAMING_UPGRADED` only in the `OpenAPI` spec).
     pub enum MessageType: u8 {
-        /// ふつうのメッセージ。
+        /// A regular message.
         Default = 0,
-        /// グループ DM に人が加わった。
+        /// A user was added to a group DM.
         RecipientAdd = 1,
-        /// グループ DM から人が抜けた。
+        /// A user left a group DM.
         RecipientRemove = 2,
-        /// 通話。
+        /// A call.
         Call = 3,
-        /// チャンネルの名前が変わった。
+        /// The channel name changed.
         ChannelNameChange = 4,
-        /// チャンネルのアイコンが変わった。
+        /// The channel icon changed.
         ChannelIconChange = 5,
-        /// メッセージがピン留めされた。
+        /// A message was pinned.
         ChannelPinnedMessage = 6,
-        /// メンバーが入った。
+        /// A member joined.
         UserJoin = 7,
-        /// サーバーがブーストされた。
+        /// The guild was boosted.
         GuildBoost = 8,
-        /// ブーストでレベル 1 になった。
+        /// Boosting reached level 1.
         GuildBoostTier1 = 9,
-        /// ブーストでレベル 2 になった。
+        /// Boosting reached level 2.
         GuildBoostTier2 = 10,
-        /// ブーストでレベル 3 になった。
+        /// Boosting reached level 3.
         GuildBoostTier3 = 11,
-        /// チャンネルがフォローされた。
+        /// A channel was followed.
         ChannelFollowAdd = 12,
-        /// サーバー発見の条件から外れた。
+        /// The guild was disqualified from Server Discovery.
         GuildDiscoveryDisqualified = 14,
-        /// サーバー発見の条件を満たし直した。
+        /// The guild requalified for Server Discovery.
         GuildDiscoveryRequalified = 15,
-        /// サーバー発見の猶予期間の最初の警告。
+        /// The first warning of the Server Discovery grace period.
         GuildDiscoveryGracePeriodInitialWarning = 16,
-        /// サーバー発見の猶予期間の最後の警告。
+        /// The final warning of the Server Discovery grace period.
         GuildDiscoveryGracePeriodFinalWarning = 17,
-        /// スレッドが作られた。
+        /// A thread was created.
         ThreadCreated = 18,
-        /// 返信。
+        /// A reply.
         Reply = 19,
-        /// スラッシュコマンドの応答。
+        /// A slash command response.
         ChatInputCommand = 20,
-        /// スレッドの最初のメッセージ (元のメッセージを指す)。
+        /// A thread starter message (points to the source message).
         ThreadStarterMessage = 21,
-        /// サーバーへの招待を促す。
+        /// A reminder to invite people to the guild.
         GuildInviteReminder = 22,
-        /// コンテキストメニューのコマンドの応答。
+        /// A context menu command response.
         ContextMenuCommand = 23,
-        /// 自動モデレーションが動いた。
+        /// Auto moderation took an action.
         AutoModerationAction = 24,
-        /// ロールのサブスクリプションが買われた。
+        /// A role subscription was purchased.
         RoleSubscriptionPurchase = 25,
-        /// interaction のプレミアムへの案内。
+        /// An interaction premium upsell.
         InteractionPremiumUpsell = 26,
-        /// ステージが始まった。
+        /// A stage started.
         StageStart = 27,
-        /// ステージが終わった。
+        /// A stage ended.
         StageEnd = 28,
-        /// ステージの話し手になった。
+        /// A user became a stage speaker.
         StageSpeaker = 29,
-        /// ステージの話題が変わった。
+        /// The stage topic changed.
         StageTopic = 31,
-        /// アプリのプレミアムのサブスクリプション。
+        /// An app premium subscription.
         GuildApplicationPremiumSubscription = 32,
-        /// レイド対策の警戒が有効になった。
+        /// Raid alerts were enabled.
         GuildIncidentAlertModeEnabled = 36,
-        /// レイド対策の警戒が無効になった。
+        /// Raid alerts were disabled.
         GuildIncidentAlertModeDisabled = 37,
-        /// レイドが報告された。
+        /// A raid was reported.
         GuildIncidentReportRaid = 38,
-        /// レイドの報告が誤りだった。
+        /// A raid report was a false alarm.
         GuildIncidentReportFalseAlarm = 39,
-        /// 購入の通知。
+        /// A purchase notification.
         PurchaseNotification = 44,
-        /// 投票の結果。
+        /// Poll results.
         PollResult = 46,
-        /// 配信が高画質になった (公式ドキュメントにない)。
+        /// A stream was upgraded to HD (not in the official docs).
         HdStreamingUpgraded = 55,
     }
 }
 
 impl MessageType {
-    /// 消せる種類か (公式ドキュメントの表の Deletable)。
-    /// `AUTO_MODERATION_ACTION` は `MANAGE_MESSAGES` を持つ人だけが消せる。
-    /// 知らない種類は分からないので `false`。
+    /// Whether this type is deletable (Deletable in the official docs' table).
+    /// `AUTO_MODERATION_ACTION` can be deleted only by users with `MANAGE_MESSAGES`.
+    /// Unknown types return `false`, since it cannot be known.
     #[must_use]
     pub const fn is_deletable(self) -> bool {
         !matches!(
@@ -322,51 +322,51 @@ impl MessageType {
 }
 
 flags! {
-    /// メッセージのフラグ。
+    /// Message flags.
     ///
-    /// ビットは公式ドキュメント (developers/resources/message.mdx の Message Flags) から。
+    /// Bits are from the official docs (Message Flags in developers/resources/message.mdx).
     pub struct MessageFlags: u64 {
-        /// フォローしているチャンネルに公開した。
+        /// Published to following channels.
         const CROSSPOSTED = 1 << 0;
-        /// ほかのチャンネルから公開されたメッセージ。
+        /// A message published from another channel.
         const IS_CROSSPOST = 1 << 1;
-        /// 埋め込みを出さない。
+        /// Do not show embeds.
         const SUPPRESS_EMBEDS = 1 << 2;
-        /// 公開元のメッセージが消された。
+        /// The source message of the crosspost was deleted.
         const SOURCE_MESSAGE_DELETED = 1 << 3;
-        /// Discord からの緊急のメッセージ。
+        /// An urgent message from Discord.
         const URGENT = 1 << 4;
-        /// このメッセージ (同じ ID) のスレッドがある。
+        /// A thread for this message (same ID) exists.
         const HAS_THREAD = 1 << 5;
-        /// interaction を使った人にだけ見える。
+        /// Visible only to the user who invoked the interaction.
         const EPHEMERAL = 1 << 6;
-        /// interaction の応答で、bot が「考え中」。
+        /// An interaction response where the bot is "thinking".
         const LOADING = 1 << 7;
-        /// スレッドで、一部のロールをメンションできず、そのメンバーを加えられなかった。
+        /// In a thread, some roles could not be mentioned, so their members were not added.
         const FAILED_TO_MENTION_SOME_ROLES_IN_THREAD = 1 << 8;
-        /// プッシュとデスクトップの通知を出さない。
+        /// Do not trigger push and desktop notifications.
         const SUPPRESS_NOTIFICATIONS = 1 << 12;
-        /// ボイスメッセージ。
+        /// A voice message.
         const IS_VOICE_MESSAGE = 1 << 13;
-        /// 転送したメッセージの写しがある。
+        /// Has a snapshot of a forwarded message.
         const HAS_SNAPSHOT = 1 << 14;
-        /// 部品だけで作るメッセージ (一度付けたら外せない)。
+        /// A message built only from components (cannot be removed once set).
         const IS_COMPONENTS_V2 = 1 << 15;
     }
 }
 
-/// Rich Presence の埋め込みの情報。
+/// Rich Presence embed info.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MessageActivity {
     #[serde(rename = "type")]
     pub kind: MessageActivityType,
-    /// Rich Presence のパーティーの ID。
+    /// The Rich Presence party ID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub party_id: Option<String>,
 }
 
 int_enum! {
-    /// Rich Presence の埋め込みの種類。
+    /// The type of a Rich Presence embed.
     pub enum MessageActivityType: u8 {
         Join = 1,
         Spectate = 2,
@@ -376,17 +376,17 @@ int_enum! {
     }
 }
 
-/// DM の通話のメッセージの情報。
+/// Info about a DM call message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MessageCall {
-    /// 通話に加わったユーザー。
+    /// Users who joined the call.
     pub participants: Vec<UserId>,
-    /// 通話が終わった時刻。
+    /// When the call ended.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ended_timestamp: Option<Timestamp>,
 }
 
-/// メンションされたチャンネル。
+/// A mentioned channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChannelMention {
     pub id: ChannelId,
@@ -396,50 +396,50 @@ pub struct ChannelMention {
     pub name: String,
 }
 
-/// 元のメッセージへの参照 (返信・転送・ピン留め・チャンネルのフォローなど)。
+/// A reference to a source message (replies, forwards, pins, channel follows, and the like).
 ///
-/// 返信を送るときは `message_id` だけでよい。転送を送るときは `type`, `message_id`,
-/// `channel_id` が要る。
+/// To send a reply, `message_id` alone is enough. To send a forward, `type`, `message_id`, and
+/// `channel_id` are required.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct MessageReference {
-    /// 参照の種類。省かれたら `DEFAULT`。
+    /// The reference type. `DEFAULT` if omitted.
     #[serde(rename = "type", default)]
     pub kind: MessageReferenceType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_id: Option<MessageId>,
-    /// 返信を送るときは省ける。受け取るときは必ずある。
+    /// Can be omitted when sending a reply. Always present when receiving.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// 送るとき、元のメッセージがなければ失敗にするか (省いたら `true`)。
-    /// `false` なら、ふつうのメッセージとして送る。
+    /// When sending, whether to fail if the source message does not exist (`true` if omitted).
+    /// If `false`, it is sent as a regular message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fail_if_not_exists: Option<bool>,
 }
 
 int_enum! {
-    /// メッセージの参照の種類。
+    /// The type of a message reference.
     ///
-    /// 値は公式の仕様と公式ドキュメント (developers/resources/message.mdx の Message Reference Types) から
-    /// (`FORWARD` はドキュメントだけにある)。省かれたら `DEFAULT`。
+    /// Values are from the `OpenAPI` spec and the official docs (Message Reference Types in developers/resources/message.mdx)
+    /// (`FORWARD` is only in the docs). `DEFAULT` if omitted.
     #[derive(Default)]
     pub enum MessageReferenceType: u8 {
-        /// ふつうの参照 (返信など)。`referenced_message` に元のメッセージが入る。
+        /// A regular reference (such as a reply). `referenced_message` holds the source message.
         #[default]
         Default = 0,
-        /// 転送。`message_snapshots` に元のメッセージの写しが入る。
+        /// A forward. `message_snapshots` holds a snapshot of the source message.
         Forward = 1,
     }
 }
 
-/// 転送したメッセージの写し。
+/// A snapshot of a forwarded message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MessageSnapshot {
     pub message: SnapshotMessage,
 }
 
-/// 転送したメッセージの写しの中身 (メッセージの一部の項目だけ。`author` はない)。
+/// The contents of a forwarded message snapshot (only some message fields; no `author`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SnapshotMessage {
     #[serde(rename = "type")]
@@ -465,7 +465,7 @@ pub struct SnapshotMessage {
     pub sticker_items: Vec<StickerItem>,
 }
 
-/// メッセージで送られたスタンプ (最小の形)。
+/// A sticker sent in a message (the minimal form).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StickerItem {
     pub id: StickerId,
@@ -473,63 +473,63 @@ pub struct StickerItem {
     pub format_type: StickerFormatType,
 }
 
-/// ロールのサブスクリプションの購入・更新の情報。
+/// Role subscription purchase or renewal info.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoleSubscriptionData {
-    /// サブスクリプションの SKU と出品の ID。
+    /// The subscription's SKU and listing ID.
     pub role_subscription_listing_id: SkuId,
-    /// プランの名前。
+    /// The tier name.
     pub tier_name: String,
-    /// これまでに続けた月数の合計。
+    /// The total number of months subscribed so far.
     pub total_months_subscribed: u32,
-    /// 新しい購入でなく更新か。
+    /// Whether it is a renewal rather than a new purchase.
     pub is_renewal: bool,
 }
 
-/// 購入の通知。
+/// A purchase notification.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PurchaseNotification {
     #[serde(rename = "type")]
     pub kind: PurchaseType,
-    /// サーバーの商品の購入のとき。
+    /// For a guild product purchase.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_product_purchase: Option<GuildProductPurchase>,
 }
 
 int_enum! {
-    /// 購入の通知の種類。
+    /// The type of a purchase notification.
     pub enum PurchaseType: u8 {
-        /// サーバーの商品。
+        /// A guild product.
         GuildProduct = 0,
     }
 }
 
-/// サーバーの商品の購入。
+/// A guild product purchase.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GuildProductPurchase {
-    /// 商品の出品の ID。
+    /// The product listing ID.
     pub listing_id: GenericId,
     pub product_name: String,
 }
 
-/// メッセージで共有するクライアントのテーマ。
+/// A client theme shared in a message.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SharedClientTheme {
-    /// 色 (`5865F2` のような 16 進。5 つまで)。
+    /// Colors (hex such as `5865F2`; up to 5).
     pub colors: Vec<String>,
-    /// 色の向き (0-360)。
+    /// The gradient angle (0-360).
     pub gradient_angle: u16,
-    /// 色の強さ (0-100)。
+    /// The color intensity (0-100).
     pub base_mix: u8,
-    /// 土台のテーマ。
+    /// The base theme.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_theme: Option<BaseTheme>,
 }
 
 int_enum! {
-    /// クライアントのテーマの土台。
+    /// The base of a client theme.
     pub enum BaseTheme: u8 {
-        /// 決めていない (`DARK` と同じ)。
+        /// Unset (same as `DARK`).
         Unset = 0,
         Dark = 1,
         Light = 2,
@@ -538,66 +538,66 @@ int_enum! {
     }
 }
 
-/// ロビーのメッセージを送った人の、ロビーでの情報。
+/// The info, in the lobby, of the author of a lobby message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MessageLobbyMember {
-    /// ロビーでの追加の表示名 (ゲームのキャラクターの名前など)。
+    /// An additional display name in the lobby (such as a game character's name).
     pub additional_name: String,
 }
 
-/// メッセージが応答した interaction (古い形。[`MessageInteractionMetadata`] を使う)。
+/// The interaction a message responds to (legacy; use [`MessageInteractionMetadata`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MessageInteraction {
     pub id: InteractionId,
     #[serde(rename = "type")]
     pub kind: InteractionType,
-    /// コマンドの名前 (サブコマンドを含む)。
+    /// The command name (including subcommands).
     pub name: String,
-    /// 使った人。
+    /// The user who invoked it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
-    /// 使った人のサーバーでのメンバー情報 (`user` はない)。
+    /// The invoking user's guild member info (without `user`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member: Option<Member>,
-    /// 使った人の言語でのコマンドの名前 (公式ドキュメントにない)。
+    /// The command name in the invoking user's locale (not in the official docs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_localized: Option<String>,
 }
 
-/// メッセージのきっかけになった interaction。
+/// The interaction that triggered a message.
 ///
-/// コマンド・部品・モーダルの 3 つの形を 1 つにまとめた。種類によって入る項目が違う。
+/// Combines the command, component, and modal shapes into one. Which fields are present depends on the type.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MessageInteractionMetadata {
     pub id: InteractionId,
     #[serde(rename = "type")]
     pub kind: InteractionType,
-    /// 使った人。
+    /// The user who invoked it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
-    /// interaction を認めたインストール先ごとの ID。
+    /// IDs per installation context that authorized the interaction.
     #[serde(default)]
     pub authorizing_integration_owners: AuthorizingIntegrationOwners,
-    /// 最初の応答のメッセージ (フォローアップのメッセージのときだけ)。
+    /// The original response message (only for follow-up messages).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub original_response_message_id: Option<MessageId>,
-    /// ユーザーコマンドの対象のユーザー。
+    /// The target user of a user command.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_user: Option<User>,
-    /// メッセージコマンドの対象のメッセージ。
+    /// The target message of a message command.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_message_id: Option<MessageId>,
-    /// 部品のとき、その部品を持っていたメッセージ。
+    /// For a component, the message that contained it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interacted_message_id: Option<MessageId>,
-    /// モーダルのとき、モーダルを開いた interaction (コマンドか部品)。
+    /// For a modal, the interaction that opened the modal (a command or a component).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub triggering_interaction_metadata: Option<Box<MessageInteractionMetadata>>,
 }
 
-/// メッセージや interaction の中で参照しているもの (ID から引く)。
+/// Things referenced in a message or interaction (looked up by ID).
 ///
-/// メンバーがあれば、そのユーザーも `users` にある。
+/// If a member is present, its user is also in `users`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Resolved {
     #[serde(
@@ -606,7 +606,7 @@ pub struct Resolved {
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub users: BTreeMap<UserId, User>,
-    /// メンバー (`user`, `deaf`, `mute` はない)。
+    /// Members (without `user`, `deaf`, and `mute`).
     #[serde(
         default,
         deserialize_with = "crate::serde_helpers::null_as_default",
@@ -619,34 +619,34 @@ pub struct Resolved {
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub roles: BTreeMap<RoleId, Role>,
-    /// チャンネル (一部の項目だけ)。
+    /// Channels (partial).
     #[serde(
         default,
         deserialize_with = "crate::serde_helpers::null_as_default",
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub channels: BTreeMap<ChannelId, Channel>,
-    /// メッセージ (一部の項目だけ。interaction だけ)。
+    /// Messages (partial; interactions only).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub messages: BTreeMap<MessageId, Message>,
-    /// 添付ファイル (interaction だけ)。
+    /// Attachments (interactions only).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub attachments: BTreeMap<AttachmentId, Attachment>,
 }
 
-/// ピン留めされたメッセージ。
+/// A pinned message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PinnedMessage {
-    /// ピン留めした時刻。
+    /// When it was pinned.
     pub pinned_at: Timestamp,
     pub message: Message,
 }
 
-/// ピン留めされたメッセージの一覧 (`GET /channels/{id}/messages/pins`)。
+/// A list of pinned messages (`GET /channels/{id}/messages/pins`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PinnedMessages {
     pub items: Vec<PinnedMessage>,
-    /// まだ続きがあるか。
+    /// Whether there are more.
     pub has_more: bool,
 }
 
