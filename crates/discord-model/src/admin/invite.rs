@@ -12,7 +12,7 @@ use crate::{
 ///
 /// `GET /invites/{code}`、`GET /channels/{id}/invites`、`GET /guilds/{id}/invites`、
 /// `POST /channels/{id}/invites` で届く。仕様はサーバー・グループ DM・フレンドの招待で
-/// 型を分けているが、1 つの型にまとめた。種類によって入らない項目は None になる。
+/// 型を分けているが、1 つの型にまとめた。種類によって入らない項目は `None` になる。
 /// 招待の作り手の情報 (`uses`, `max_uses`, `max_age`, `temporary`, `created_at`) は、
 /// `MANAGE_GUILD` があるときなどに入る。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -225,10 +225,10 @@ pub struct CreateInvite {
     /// 使える回数 (0-100。0 なら無制限。省くと 0)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_uses: Option<u32>,
-    /// 一時的なメンバーとして入れるか (省くと false)。
+    /// 一時的なメンバーとして入れるか (省くと `false`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub temporary: Option<bool>,
-    /// 似た招待を使い回さず、必ず新しく作るか (省くと false)。
+    /// 似た招待を使い回さず、必ず新しく作るか (省くと `false`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unique: Option<bool>,
     /// ボイスチャンネルの招待で開くものの種類。

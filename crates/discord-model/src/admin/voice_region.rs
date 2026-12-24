@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 pub struct VoiceRegion {
     pub id: String,
     pub name: String,
-    /// 自分にいちばん近いサーバーか (1 つだけ true)。
+    /// 自分にいちばん近いサーバーか (1 つだけ `true`)。
     pub optimal: bool,
     /// 非推奨か (切り替え先にしない)。
     pub deprecated: bool,

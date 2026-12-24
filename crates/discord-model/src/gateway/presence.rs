@@ -61,7 +61,7 @@ pub struct PresenceUser {
 }
 
 impl PresenceUser {
-    /// [`User`] として読む。ユーザー名などが入っていなければ None。
+    /// [`User`] として読む。ユーザー名などが入っていなければ `None`。
     #[must_use]
     pub fn to_user(&self) -> Option<User> {
         let mut fields = self.other.clone();
@@ -300,12 +300,12 @@ flags! {
 /// Rich Presence のボタン。
 ///
 /// 受け取るときは文字列 (ボタンの文言だけ。bot は URL を見られない) で、送るときは
-/// `label` と `url` を持つオブジェクト。`url` が None なら文字列として書き出す。
+/// `label` と `url` を持つオブジェクト。`url` が `None` なら文字列として書き出す。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActivityButton {
     /// ボタンの文言 (1-32 文字)。
     pub label: String,
-    /// 押したときに開く URL (1-512 文字。受け取ったときは None)。
+    /// 押したときに開く URL (1-512 文字。受け取ったときは `None`)。
     pub url: Option<String>,
 }
 

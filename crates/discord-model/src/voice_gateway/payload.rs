@@ -97,8 +97,8 @@ pub struct VoiceReady {
 pub struct VoiceHeartbeat {
     /// 確かめるための値 (ふつうは今の時刻のミリ秒)。Heartbeat ACK に同じ値が入る。
     pub t: u64,
-    /// 最後に受け取ったシーケンス番号 (`seq`)。まだ受け取っていなければ None
-    /// (読むときは -1 も None にする)。
+    /// 最後に受け取ったシーケンス番号 (`seq`)。まだ受け取っていなければ `None`
+    /// (読むときは -1 も `None` にする)。
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -192,8 +192,8 @@ pub struct VoiceResume {
     pub server_id: GuildId,
     pub session_id: String,
     pub token: Token,
-    /// 最後に受け取ったシーケンス番号 (`seq`)。まだ受け取っていなければ None
-    /// (読むときは -1 も None にする)。
+    /// 最後に受け取ったシーケンス番号 (`seq`)。まだ受け取っていなければ `None`
+    /// (読むときは -1 も `None` にする)。
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

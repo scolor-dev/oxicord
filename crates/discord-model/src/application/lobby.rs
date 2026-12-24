@@ -72,7 +72,7 @@ pub struct EditLobbyMember {
     /// 追加の表示名 (1-80 文字)。送らなければそのまま、null で消す。
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub additional_name: Nullable<String>,
-    /// true ならロビーから外す (`POST /lobbies/{id}/members/bulk` だけ。既定は false)。
+    /// `true` ならロビーから外す (`POST /lobbies/{id}/members/bulk` だけ。既定は `false`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remove_member: Option<bool>,
 }

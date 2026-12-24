@@ -16,7 +16,7 @@ use crate::{
 ///
 /// `GET /webhooks/{id}` など、監査ログの `webhooks`、`OAuth2` のトークンの応答
 /// (`webhook.incoming` のスコープのとき) で届く。仕様は種類 (受信・チャンネルのフォロー・
-/// アプリ) ごとに型を分けているが、1 つの型にまとめた。種類によって入らない項目は None になる。
+/// アプリ) ごとに型を分けているが、1 つの型にまとめた。種類によって入らない項目は `None` になる。
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Webhook {
     pub id: WebhookId,

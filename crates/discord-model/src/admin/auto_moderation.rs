@@ -106,7 +106,7 @@ pub struct CreateAutoModerationRule {
     /// 処置 (1-5 個)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<AutoModerationAction>>,
-    /// 有効にするか (省くと false)。
+    /// 有効にするか (省くと `false`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
     /// 対象にしないロール (20 個まで)。

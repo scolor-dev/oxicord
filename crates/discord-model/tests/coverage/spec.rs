@@ -219,7 +219,7 @@ fn integer_sample(schema: &Value) -> Value {
     }
 }
 
-/// 列挙の型が取りうる値 (oneOf の const / enum)。列挙でなければ None。
+/// 列挙の型が取りうる値 (oneOf の const / enum)。列挙でなければ `None`。
 pub fn enum_values(schema: &Value) -> Option<Vec<Value>> {
     if let Some(values) = schema.get("enum").and_then(Value::as_array) {
         return Some(values.iter().filter(|v| !v.is_null()).cloned().collect());

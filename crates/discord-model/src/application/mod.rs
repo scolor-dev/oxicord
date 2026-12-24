@@ -94,10 +94,10 @@ pub struct Application {
     /// RPC の接続元の URL (RPC を使うとき)。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rpc_origins: Vec<String>,
-    /// false なら、持ち主しかサーバーに入れられない。
+    /// `false` なら、持ち主しかサーバーに入れられない。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bot_public: Option<bool>,
-    /// true なら、OAuth2 の認可コードの流れを終えたときだけ bot がサーバーに入る。
+    /// `true` なら、OAuth2 の認可コードの流れを終えたときだけ bot がサーバーに入る。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bot_require_code_grant: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]

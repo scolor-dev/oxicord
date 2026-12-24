@@ -9,7 +9,7 @@ use crate::{ChannelId, GuildId, Member, Nullable, Timestamp, UserId};
 pub struct VoiceState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// 接続しているチャンネル。切断していれば None。
+    /// 接続しているチャンネル。切断していれば `None`。
     pub channel_id: Option<ChannelId>,
     pub user_id: UserId,
     #[serde(skip_serializing_if = "Option::is_none")]

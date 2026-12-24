@@ -15,7 +15,7 @@ pub trait GatewayCommand: Serialize {
     const OPCODE: Opcode;
 }
 
-/// op 1: ハートビート。最後に受け取ったシーケンス番号 (まだなければ None で null)。
+/// op 1: ハートビート。最後に受け取ったシーケンス番号 (まだなければ `None` で null)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Heartbeat(pub Option<u64>);
@@ -33,7 +33,7 @@ pub struct Identify {
     /// 受け取るイベントの種類。
     pub intents: Intents,
     pub properties: ConnectionProperties,
-    /// ペイロードの圧縮に対応しているか (既定は false)。
+    /// ペイロードの圧縮に対応しているか (既定は `false`)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compress: Option<bool>,
     /// このメンバー数を超えるサーバーでは、オフラインのメンバーを送らない (50-250。既定は 50)。
@@ -171,7 +171,7 @@ str_enum! {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GatewayVoiceStateUpdate {
     pub guild_id: GuildId,
-    /// 参加するボイスチャンネル。None (null) で退出。
+    /// 参加するボイスチャンネル。`None` (null) で退出。
     pub channel_id: Option<ChannelId>,
     /// 自分でミュートするか。
     pub self_mute: bool,
@@ -186,7 +186,7 @@ impl GatewayCommand for GatewayVoiceStateUpdate {
 /// op 3: ステータスやアクティビティを変える (Identify の `presence` にも使う)。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdatePresence {
-    /// AFK になった時刻 (Unix ミリ秒)。AFK でなければ None (null)。
+    /// AFK になった時刻 (Unix ミリ秒)。AFK でなければ `None` (null)。
     pub since: Option<u64>,
     pub activities: Vec<Activity>,
     pub status: Status,

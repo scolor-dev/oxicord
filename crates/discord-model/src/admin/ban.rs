@@ -46,7 +46,7 @@ pub struct BulkBanResult {
 /// メンバーの一括削除の数 (`GET` / `POST /guilds/{id}/prune`)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PruneCount {
-    /// 外す (外した) 人数。`compute_prune_count` を false にしたときは null。
+    /// 外す (外した) 人数。`compute_prune_count` を `false` にしたときは null。
     pub pruned: Option<u32>,
 }
 
@@ -58,7 +58,7 @@ pub struct BeginPrune {
     /// 何日動きのない人を外すか (1-30。省くと 7)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub days: Option<u8>,
-    /// 外した人数を返すか (省くと true。大きなサーバーでは false を勧める)。
+    /// 外した人数を返すか (省くと `true`。大きなサーバーでは `false` を勧める)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compute_prune_count: Option<bool>,
     /// 外す対象に含めるロール (100 個まで。省くとロールのある人は外さない)。

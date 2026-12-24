@@ -63,7 +63,7 @@ pub struct WebhookEventBody {
 }
 
 impl WebhookEventBody {
-    /// `timestamp` を時刻にする。時差がなければ UTC とみなす。読めなければ None。
+    /// `timestamp` を時刻にする。時差がなければ UTC とみなす。読めなければ `None`。
     #[must_use]
     pub fn timestamp(&self) -> Option<Timestamp> {
         if let Ok(at) = OffsetDateTime::parse(&self.timestamp, &Rfc3339) {

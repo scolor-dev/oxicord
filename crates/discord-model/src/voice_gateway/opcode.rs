@@ -155,13 +155,13 @@ int_enum! {
 impl VoiceCloseCode {
     /// Resume を試してよいか (公式ドキュメントで「Try resuming」とあるもの)。
     ///
-    /// 知らない値 (1006 などの WebSocket の close code、通信が途切れたときを含む) も true にする。
+    /// 知らない値 (1006 などの WebSocket の close code、通信が途切れたときを含む) も `true` にする。
     #[must_use]
     pub const fn resume(self) -> bool {
         matches!(self, Self::VoiceServerCrashed | Self::Unknown(_))
     }
 
-    /// 繋ぎ直してよいか (公式ドキュメントで「Should not reconnect」とあるものは false)。
+    /// 繋ぎ直してよいか (公式ドキュメントで「Should not reconnect」とあるものは `false`)。
     ///
     /// Resume できないときは、メインの Gateway の Voice State Update からやり直す
     /// (新しいトークンとセッションをもらう)。

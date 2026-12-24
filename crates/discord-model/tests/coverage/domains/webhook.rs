@@ -81,7 +81,7 @@ fn user() -> Value {
     })
 }
 
-/// 例の `promotion_id` は null。[`Entitlement`] は None を書き出さない (省いたのと同じ) ので、
+/// 例の `promotion_id` は null。[`Entitlement`] は `None` を書き出さない (省いたのと同じ) ので、
 /// 書き出したものと突き合わせられるように除く。
 fn remove_null_promotion_id(v: &mut Value) {
     if let Some(data) = v["event"]["data"].as_object_mut() {

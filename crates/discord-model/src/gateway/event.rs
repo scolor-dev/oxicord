@@ -22,7 +22,7 @@ use crate::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnavailableGuild {
     pub id: GuildId,
-    /// 障害で使えないか。`GUILD_DELETE` で false (や項目なし) なら、抜けた・追い出された。
+    /// 障害で使えないか。`GUILD_DELETE` で `false` (や項目なし) なら、抜けた・追い出された。
     #[serde(default)]
     pub unavailable: bool,
 }
@@ -33,7 +33,7 @@ pub struct UnavailableGuild {
 pub enum GuildCreate {
     /// 使えるサーバー (`GUILD_CREATE` だけの項目 (`members` など) も入る)。
     Available(Box<Guild>),
-    /// 障害で使えないサーバー (`unavailable` が true で、中身がない)。
+    /// 障害で使えないサーバー (`unavailable` が `true` で、中身がない)。
     Unavailable(UnavailableGuild),
 }
 
@@ -85,7 +85,7 @@ pub struct VoiceChannelInfo {
 pub struct ThreadListSync {
     pub guild_id: GuildId,
     /// スレッドを同期した親チャンネル (スレッドのないチャンネルも入る)。
-    /// None ならサーバー全体を同期した。
+    /// `None` ならサーバー全体を同期した。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_ids: Option<Vec<ChannelId>>,
     /// 見られる進行中のスレッド。
@@ -253,7 +253,7 @@ pub struct InviteCreate {
     pub temporary: bool,
     /// 使われた回数 (いつも 0)。
     pub uses: u32,
-    /// 切れる時刻 (切れないなら None)。
+    /// 切れる時刻 (切れないなら `None`)。
     pub expires_at: Option<Timestamp>,
     /// 招待を受けた人に付くロール。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -407,7 +407,7 @@ pub struct VoiceServerUpdate {
     /// VC の接続に使うトークン。
     pub token: String,
     pub guild_id: GuildId,
-    /// ボイスサーバーのホスト。None なら、いまのサーバーがなくなって割り当て直している
+    /// ボイスサーバーのホスト。`None` なら、いまのサーバーがなくなって割り当て直している
     /// (切断して、次の `VOICE_SERVER_UPDATE` を待つ)。
     pub endpoint: Option<String>,
 }

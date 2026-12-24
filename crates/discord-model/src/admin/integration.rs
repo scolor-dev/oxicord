@@ -11,7 +11,7 @@ use crate::{
 ///
 /// 仕様は種類 (Discord のアプリ・外部のサービス・サーバーのサブスクリプション) ごとと、
 /// 監査ログの一部の項目だけのものに型を分けているが、1 つの型にまとめた。
-/// 種類によって入らない項目は None になる。
+/// 種類によって入らない項目は `None` になる。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Integration {
     pub id: IntegrationId,

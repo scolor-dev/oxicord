@@ -72,7 +72,7 @@ int_enum! {
 impl CloseCode {
     /// 繋ぎ直してよいか (公式ドキュメントの Reconnect の列)。
     ///
-    /// 知らない値 (1006 などの WebSocket の close code を含む) は true にする。
+    /// 知らない値 (1006 などの WebSocket の close code を含む) は `true` にする。
     /// 4007 と 4009 は繋ぎ直せるが、Resume ではなく新しいセッションを始める。
     #[must_use]
     pub const fn reconnect(self) -> bool {

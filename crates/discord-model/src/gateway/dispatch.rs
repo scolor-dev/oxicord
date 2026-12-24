@@ -259,7 +259,7 @@ dispatch_events! {
     GuildCreate(GuildCreate),
     /// `GUILD_UPDATE`。
     GuildUpdate(Box<Guild>),
-    /// `GUILD_DELETE`。`unavailable` が false なら、抜けた・追い出された。
+    /// `GUILD_DELETE`。`unavailable` が `false` なら、抜けた・追い出された。
     GuildDelete(UnavailableGuild),
     /// `GUILD_AUDIT_LOG_ENTRY_CREATE` (`guild_id` が入る)。
     GuildAuditLogEntryCreate(Box<AuditLogEntry>),
@@ -321,7 +321,7 @@ dispatch_events! {
     InviteDelete(InviteDelete),
     /// `MESSAGE_CREATE` (`guild_id`, `member` などが入る)。
     MessageCreate(Box<Message>),
-    /// `MESSAGE_UPDATE` (`MESSAGE_CREATE` と同じ項目が入る。`tts` はいつも false)。
+    /// `MESSAGE_UPDATE` (`MESSAGE_CREATE` と同じ項目が入る。`tts` はいつも `false`)。
     MessageUpdate(Box<Message>),
     /// `MESSAGE_DELETE`。
     MessageDelete(MessageDelete),

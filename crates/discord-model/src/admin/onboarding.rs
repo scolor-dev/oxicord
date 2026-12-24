@@ -37,7 +37,7 @@ pub struct OnboardingPrompt {
     /// オンボーディングを終える前に答えが要るか。
     #[serde(default)]
     pub required: bool,
-    /// オンボーディングに出すか (false なら「チャンネル & ロール」にだけ出す)。
+    /// オンボーディングに出すか (`false` なら「チャンネル & ロール」にだけ出す)。
     #[serde(default)]
     pub in_onboarding: bool,
 }
