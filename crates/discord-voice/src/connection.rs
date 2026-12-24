@@ -206,9 +206,14 @@ impl Runner {
         let result = self.reconnect_loop().await;
         match &result {
             Ok(()) => tracing::info!("voice connection shut down"),
-            Err(e) => tracing::info!(
+            // 蹴られた・通話が終わったなどはふつうのこと。続けて失敗したのは異常
+            Err(e @ Error::Closed(_)) => tracing::info!(
                 error = e as &dyn std::error::Error,
                 "voice connection stopped"
+            ),
+            Err(e) => tracing::error!(
+                error = e as &dyn std::error::Error,
+                "voice connection stopped after repeated failures"
             ),
         }
         result
@@ -1051,8 +1056,6 @@ mod tests {
     /// ほかの crate (reqwest など) に頼らず、TLS の暗号の実装が選ばれている。
     /// 選ばれていないと、接続しようとした時点で panic する。
     #[test]
-    // 非推奨だが、tokio-tungstenite が TLS の設定を作るときに通るのがこの道なので、
-    // わざとこれで確かめる
     #[expect(
         deprecated,
         reason = "tokio-tungstenite builds its TLS config this way"

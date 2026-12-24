@@ -390,10 +390,18 @@ impl Dave {
             }
             return Vec::new();
         };
-        let result = match &mut self.session {
-            Some(session) => session
-                .reinit(version, self.user_id, self.channel_id, None)
-                .map_err(|e| e.to_string()),
+        let started = match &mut self.session {
+            Some(session) => match session.reinit(version, self.user_id, self.channel_id, None) {
+                Ok(()) => true,
+                Err(e) => {
+                    tracing::warn!(
+                        error = &e as &dyn std::error::Error,
+                        version,
+                        "failed to reinitialize the DAVE session"
+                    );
+                    false
+                }
+            },
             None => match DaveSession::new(version, self.user_id, self.channel_id, None) {
                 Ok(mut session) => {
                     if let Some(sender) = &self.external_sender
@@ -405,13 +413,19 @@ impl Dave {
                         );
                     }
                     self.session = Some(session);
-                    Ok(())
+                    true
                 }
-                Err(e) => Err(e.to_string()),
+                Err(e) => {
+                    tracing::warn!(
+                        error = &e as &dyn std::error::Error,
+                        version,
+                        "failed to create a DAVE session"
+                    );
+                    false
+                }
             },
         };
-        if let Err(e) = result {
-            tracing::warn!(error = %e, version, "failed to start a DAVE session");
+        if !started {
             return Vec::new();
         }
         let Some(session) = &mut self.session else {

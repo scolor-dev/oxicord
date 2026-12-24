@@ -34,6 +34,7 @@ pub enum VoiceEvent {
 /// Voice Gateway の op 2 Ready (discord-model の `VoiceReady`) とは別物で、
 /// Session Description まで受け取って音声を送受信できるようになったときに届く。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct VoiceSessionReady {
     /// 自分の音声の SSRC。
     pub ssrc: u32,
@@ -55,6 +56,7 @@ pub struct VoiceDisconnected {
 
 /// ほかの人の音声の送信元 (SSRC) ([`VoiceEvent::Speaking`])。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct VoiceSpeaking {
     /// 話す人。
     pub user_id: UserId,
@@ -66,6 +68,7 @@ pub struct VoiceSpeaking {
 
 /// チャンネルに入った人 ([`VoiceEvent::ClientsConnect`])。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct VoiceClientsConnect {
     /// 入った人。
     pub user_ids: Vec<UserId>,
@@ -73,6 +76,7 @@ pub struct VoiceClientsConnect {
 
 /// チャンネルから抜けた人 ([`VoiceEvent::ClientDisconnect`])。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct VoiceClientDisconnect {
     /// 抜けた人。
     pub user_id: UserId,
@@ -80,6 +84,7 @@ pub struct VoiceClientDisconnect {
 
 /// E2EE (DAVE) のプロトコルの変わり目 ([`VoiceEvent::DaveProtocolChanged`])。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct VoiceDaveProtocolChanged {
     /// 新しいバージョン (0 なら E2EE なし)。
     pub version: u16,
@@ -89,6 +94,7 @@ pub struct VoiceDaveProtocolChanged {
 
 /// ほかの人の音声のフレーム (20 ms) ([`VoiceEvent::Audio`])。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct VoiceAudio {
     /// 話した人。SSRC とユーザーの対応 (op 5) がまだ届いていなければ `None`。
     pub user_id: Option<UserId>,
@@ -102,8 +108,8 @@ pub struct VoiceAudio {
     pub opus: Vec<u8>,
 }
 
-/// 溜まったイベントがこの件数の倍数になるたびに警告する。音声は 1 人あたり 1 秒に 50 個
-/// 届くので、discord-gateway (1000) より大きくしてある。
+/// この件数ごとに警告する。音声は 1 人あたり 1 秒に 50 個届くので、
+/// discord-gateway (1000) より大きくしてある。
 const BACKLOG_WARN_STEP: usize = 2000;
 
 pub(crate) fn channel() -> (EventSender, VoiceEvents) {
