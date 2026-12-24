@@ -7,7 +7,10 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use super::{Events, Incoming, ServerConfig, ServerHandle, TimeoutAction, WebhookServer};
+use super::{
+    Incoming, TimeoutAction, WebhookServer, WebhookServerConfig, WebhookServerEvents,
+    WebhookServerHandle,
+};
 use crate::tests::{
     TIMESTAMP, command_body, deauthorized_body, ping_body, sign, verifier, webhook_body,
 };
@@ -40,7 +43,7 @@ impl Reply {
 
 /// HTTP/1.1 のリクエストを 1 つ送り、応答を読む (送ったら接続を閉じてもらう)。
 async fn request(
-    handle: &ServerHandle,
+    handle: &WebhookServerHandle,
     method: &str,
     path: &str,
     headers: &[(&str, &str)],
@@ -80,7 +83,7 @@ async fn request(
 }
 
 /// 署名して POST する。
-async fn post_signed(handle: &ServerHandle, path: &str, body: &[u8]) -> Reply {
+async fn post_signed(handle: &WebhookServerHandle, path: &str, body: &[u8]) -> Reply {
     let signature = sign(TIMESTAMP, body);
     let headers = [
         (SIGNATURE_HEADER, signature.as_str()),
@@ -89,16 +92,16 @@ async fn post_signed(handle: &ServerHandle, path: &str, body: &[u8]) -> Reply {
     request(handle, "POST", path, &headers, body).await
 }
 
-async fn start(config: ServerConfig) -> WebhookServer {
+async fn start(config: WebhookServerConfig) -> WebhookServer {
     WebhookServer::bind("127.0.0.1:0", config).await.unwrap()
 }
 
-fn config() -> ServerConfig {
-    ServerConfig::new(verifier())
+fn config() -> WebhookServerConfig {
+    WebhookServerConfig::new(verifier())
 }
 
 /// 何も届かないこと。
-async fn assert_nothing(events: &mut Events) {
+async fn assert_nothing(events: &mut WebhookServerEvents) {
     let next = tokio::time::timeout(Duration::from_millis(100), events.recv()).await;
     assert!(next.is_err(), "unexpected: {next:?}");
 }

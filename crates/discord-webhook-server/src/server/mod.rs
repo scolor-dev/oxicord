@@ -32,8 +32,8 @@ use tokio::task::JoinHandle;
 
 use service::State;
 
-pub use config::{ServerConfig, TimeoutAction};
-pub use incoming::{Events, Incoming, Late, PendingInteraction, Responder};
+pub use config::{TimeoutAction, WebhookServerConfig};
+pub use incoming::{Incoming, Late, PendingInteraction, Responder, WebhookServerEvents};
 
 /// 応答のあと、相手が送ってくる残りを読み捨てる時間の上限。
 const LINGER_TIMEOUT: Duration = Duration::from_secs(2);
@@ -48,22 +48,22 @@ const ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
 pub struct WebhookServer {
     /// 止める・待ち受けているアドレスを知るためのハンドル。Clone して配れる。
     /// すべてのハンドルが drop されるとサーバーは止まる。
-    pub handle: ServerHandle,
+    pub handle: WebhookServerHandle,
     /// 届いたもの。
-    pub events: Events,
+    pub events: WebhookServerEvents,
     /// サーバーのタスク本体。止まると終わる。
     pub task: JoinHandle<()>,
 }
 
 impl WebhookServer {
     /// `addr` で待ち受けを始める。待ち受けられなければエラー。
-    pub async fn bind(addr: impl ToSocketAddrs, config: ServerConfig) -> io::Result<Self> {
+    pub async fn bind(addr: impl ToSocketAddrs, config: WebhookServerConfig) -> io::Result<Self> {
         let listener = TcpListener::bind(addr).await?;
         Self::serve(listener, config)
     }
 
     /// 待ち受け済みの `listener` で始める。
-    pub fn serve(listener: TcpListener, config: ServerConfig) -> io::Result<Self> {
+    pub fn serve(listener: TcpListener, config: WebhookServerConfig) -> io::Result<Self> {
         let local_addr = listener.local_addr()?;
         let (events_tx, events) = incoming::channel();
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
@@ -74,7 +74,7 @@ impl WebhookServer {
         tracing::info!(%local_addr, "webhook server listening");
         let task = tokio::spawn(run(listener, state, shutdown_rx));
         Ok(Self {
-            handle: ServerHandle {
+            handle: WebhookServerHandle {
                 shutdown: Arc::new(shutdown_tx),
                 local_addr,
             },
@@ -86,14 +86,14 @@ impl WebhookServer {
 
 /// サーバーのハンドル。
 #[derive(Debug, Clone)]
-pub struct ServerHandle {
+pub struct WebhookServerHandle {
     shutdown: Arc<watch::Sender<bool>>,
     local_addr: SocketAddr,
 }
 
-impl ServerHandle {
+impl WebhookServerHandle {
     /// 止める。新しい接続を受けるのをやめ、処理中のリクエストが終わるのを
-    /// [`ServerConfig::shutdown_timeout`] まで待ってから、タスクが終わる。
+    /// [`WebhookServerConfig::shutdown_timeout`] まで待ってから、タスクが終わる。
     pub fn shutdown(&self) {
         self.shutdown.send_replace(true);
     }

@@ -93,7 +93,7 @@ pub struct Late {
 const BACKLOG_WARN_STEP: usize = 1000;
 
 /// サーバーから app へのチャネルを作る。
-pub(crate) fn channel() -> (IncomingSender, Events) {
+pub(crate) fn channel() -> (IncomingSender, WebhookServerEvents) {
     let (tx, rx) = mpsc::unbounded_channel();
     let backlog = Arc::new(AtomicUsize::new(0));
     (
@@ -101,7 +101,7 @@ pub(crate) fn channel() -> (IncomingSender, Events) {
             tx,
             backlog: backlog.clone(),
         },
-        Events { rx, backlog },
+        WebhookServerEvents { rx, backlog },
     )
 }
 
@@ -124,7 +124,7 @@ impl IncomingSender {
         if pending.is_multiple_of(BACKLOG_WARN_STEP) {
             tracing::warn!(
                 pending,
-                "requests are piling up in discord_webhook_server::Events; is the receiver stuck?"
+                "requests are piling up in discord_webhook_server::WebhookServerEvents; is the receiver stuck?"
             );
         }
         true
@@ -137,12 +137,12 @@ impl IncomingSender {
 /// 受け取らずにたまっていくと、一定数ごとにログに警告を出す。
 /// drop すると、サーバーはそれからのリクエストに 503 を返す。
 #[derive(Debug)]
-pub struct Events {
+pub struct WebhookServerEvents {
     rx: mpsc::UnboundedReceiver<Incoming>,
     backlog: Arc<AtomicUsize>,
 }
 
-impl Events {
+impl WebhookServerEvents {
     /// 次に届いたもの。サーバーが止まると `None`。
     pub async fn recv(&mut self) -> Option<Incoming> {
         let item = self.rx.recv().await?;

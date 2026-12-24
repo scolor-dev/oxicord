@@ -11,7 +11,7 @@ use hyper::{Method, Request};
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
-use super::config::{ServerConfig, TimeoutAction};
+use super::config::{TimeoutAction, WebhookServerConfig};
 use super::incoming::{Incoming, IncomingSender, PendingInteraction, Responder};
 use crate::request::{InteractionRequest, WebhookRequest};
 use crate::response::Response;
@@ -19,7 +19,7 @@ use crate::verify::SignatureHeaders;
 
 /// リクエストを扱うのに要るもの (接続ごとに共有する)。
 pub(crate) struct State {
-    pub(crate) config: ServerConfig,
+    pub(crate) config: WebhookServerConfig,
     pub(crate) events: IncomingSender,
 }
 
@@ -69,7 +69,7 @@ async fn route(state: &State, request: Request<Body>, started: Instant) -> Reply
 
 /// 本文を上限まで読む。
 async fn read_body(
-    config: &ServerConfig,
+    config: &WebhookServerConfig,
     headers: &hyper::HeaderMap,
     body: Body,
 ) -> Result<Bytes, Response> {

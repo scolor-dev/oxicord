@@ -41,7 +41,7 @@ const DEFAULT_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 組みこみのサーバーの設定。
 #[derive(Debug, Clone)]
-pub struct ServerConfig {
+pub struct WebhookServerConfig {
     pub(crate) verifier: Verifier,
     pub(crate) interactions_path: Option<String>,
     pub(crate) events_path: Option<String>,
@@ -53,7 +53,7 @@ pub struct ServerConfig {
     pub(crate) shutdown_timeout: Duration,
 }
 
-impl ServerConfig {
+impl WebhookServerConfig {
     /// 既定の設定: 受け口は `/interactions` と `/events`、本文は 1 MiB まで、
     /// app の答えを 2.5 秒待ち、来なければ 500 を返す。
     #[must_use]

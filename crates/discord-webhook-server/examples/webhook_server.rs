@@ -17,7 +17,7 @@
 //! - `RUST_LOG` (任意。既定は `info,discord_webhook_server=debug`): ログの細かさ。
 
 use discord_model::{InteractionData, InteractionMessage, InteractionResponse, MessageFlags};
-use discord_webhook_server::{Incoming, ServerConfig, Verifier, WebhookServer};
+use discord_webhook_server::{Incoming, Verifier, WebhookServer, WebhookServerConfig};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -46,7 +46,7 @@ async fn main() -> Result<()> {
         handle,
         mut events,
         task,
-    } = WebhookServer::bind(addr.as_str(), ServerConfig::new(verifier))
+    } = WebhookServer::bind(addr.as_str(), WebhookServerConfig::new(verifier))
         .await
         .map_err(|e| format!("failed to listen on WEBHOOK_SERVER_ADDR ({addr}): {e}"))?;
     println!("listening on http://{}", handle.local_addr());

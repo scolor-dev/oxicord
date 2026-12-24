@@ -29,11 +29,11 @@
 //! # #[cfg(feature = "server")]
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
 //! use discord_model::{InteractionMessage, InteractionResponse};
-//! use discord_webhook_server::{Incoming, ServerConfig, Verifier, WebhookServer};
+//! use discord_webhook_server::{Incoming, Verifier, WebhookServer, WebhookServerConfig};
 //!
 //! let verifier = Verifier::new("アプリの公開鍵 (16 進)")?;
 //! let WebhookServer { handle, mut events, task } =
-//!     WebhookServer::bind("127.0.0.1:8080", ServerConfig::new(verifier)).await?;
+//!     WebhookServer::bind("127.0.0.1:8080", WebhookServerConfig::new(verifier)).await?;
 //!
 //! while let Some(incoming) = events.recv().await {
 //!     match incoming {
@@ -83,14 +83,15 @@
 //! - interaction の `PING` には `PONG`、Webhook Events の `PING` には 204 を、サーバー
 //!   (か [`Verifier`] の呼び出し側) が答える。app には渡さない。
 //! - (サーバー) interaction は [`PendingInteraction`] として app に渡し、答えを
-//!   [`ServerConfig::response_timeout`] (既定 2.5 秒。Discord は 3 秒で見切る) まで待つ。
+//!   [`WebhookServerConfig::response_timeout`] (既定 2.5 秒。Discord は 3 秒で見切る) まで待つ。
 //!   来なければ [`TimeoutAction`] に従い、既定では 500 を返す (`Defer` にすると代わりに defer する)。
 //!   app が答えずに drop したら、すぐに 500 を返す。
 //! - (サーバー) Webhook Events は、受け取ったらすぐ 204 を返してから app に渡す
 //!   (Discord は 3 秒以内の 204 を求め、返さないと送り直してくる)。中身はまだ読まず
 //!   ([`ReceivedEvent::decode`] で読む)、形が合わなくても 204 を返す。
-//! - (サーバー) app が [`Events`] を drop していたら 503 を返す (Webhook Events は送り直される)。
-//!   [`Events`] の容量は無制限で、受け取らずにたまっていくと一定数ごとにログに警告を出す。
+//! - (サーバー) app が [`WebhookServerEvents`] を drop していたら 503 を返す (Webhook Events は
+//!   送り直される)。[`WebhookServerEvents`] の容量は無制限で、受け取らずにたまっていくと
+//!   一定数ごとにログに警告を出す。
 //! - (サーバー) 受け口のパス (既定 `/interactions` と `/events`) 以外は 404、POST 以外は 405、
 //!   本文が上限 (既定 1 MiB) を超えたら 413。HTTP/1.1 だけを受ける。
 //! - (サーバー) 止めるときは新しい接続を受けるのをやめ、処理中のリクエストが終わるのを待つ。
@@ -116,8 +117,8 @@ pub use request::{InteractionRequest, ReceivedEvent, Rejection, WebhookRequest};
 pub use response::{JSON, Response, TEXT};
 #[cfg(feature = "server")]
 pub use server::{
-    Events, Incoming, Late, PendingInteraction, Responder, ServerConfig, ServerHandle,
-    TimeoutAction, WebhookServer,
+    Incoming, Late, PendingInteraction, Responder, TimeoutAction, WebhookServer,
+    WebhookServerConfig, WebhookServerEvents, WebhookServerHandle,
 };
 pub use verify::{
     KeyError, SIGNATURE_HEADER, SignatureHeaders, TIMESTAMP_HEADER, Verifier, VerifyError,
