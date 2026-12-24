@@ -1,4 +1,5 @@
-//! 署名の確かめ・型付け・応答づくりのテスト。テストの鍵で Discord の役をして署名する。
+//! Tests for signature verification, typing and response building. Signs with a test key, playing
+//! Discord's role.
 
 use ed25519_dalek::{Signer, SigningKey};
 use oxicord_model::{
@@ -11,12 +12,12 @@ use crate::{
     WebhookRequest,
 };
 
-/// テストのアプリの秘密鍵 (Discord が持っている側)。
+/// The test app's private key (the side Discord holds).
 pub(crate) fn signing_key() -> SigningKey {
     SigningKey::from_bytes(&[7; 32])
 }
 
-/// テストのアプリの公開鍵 (16 進)。
+/// The test app's public key (hex).
 pub(crate) fn public_key_hex() -> String {
     hex(signing_key().verifying_key().as_bytes())
 }
@@ -29,7 +30,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Discord と同じように、時刻と本文をつなげたものに署名する (署名は 16 進)。
+/// Signs the concatenation of the time and the body, as Discord does (the signature is hex).
 pub(crate) fn sign(timestamp: &str, body: &[u8]) -> String {
     let mut message = timestamp.as_bytes().to_vec();
     message.extend_from_slice(body);
@@ -38,7 +39,7 @@ pub(crate) fn sign(timestamp: &str, body: &[u8]) -> String {
 
 pub(crate) const TIMESTAMP: &str = "1735689600";
 
-/// コマンドの interaction の本文。
+/// The body of a command interaction.
 pub(crate) fn command_body() -> Vec<u8> {
     serde_json::to_vec(&json!({
         "id": "100",
@@ -54,7 +55,7 @@ pub(crate) fn command_body() -> Vec<u8> {
     .unwrap()
 }
 
-/// `PING` の interaction の本文 (Discord が送るもの)。
+/// The body of a `PING` interaction (what Discord sends).
 pub(crate) fn ping_body() -> Vec<u8> {
     br#"{"app_permissions":"0","application_id":"200","entitlements":[],"id":"100","token":"t","type":1,"user":{"avatar":null,"discriminator":"0","global_name":null,"id":"500","username":"a"},"version":1}"#.to_vec()
 }
@@ -88,7 +89,7 @@ fn accepts_a_correct_signature() {
         verifier().verify(SignatureHeaders::new(&signature, timestamp), &body),
         Ok(())
     );
-    // 16 進の大文字と前後の空白も受ける
+    // Uppercase hex and surrounding whitespace are accepted too
     let upper = format!(" {} ", signature.to_uppercase());
     assert_eq!(
         verifier().verify(SignatureHeaders::new(&upper, timestamp), &body),
@@ -171,17 +172,17 @@ fn validates_the_public_key_once() {
         Verifier::new(&"g".repeat(64)).unwrap_err(),
         KeyError::Malformed
     );
-    // 曲線の上の点にならない値 (y = 2 は x を持たない)
+    // A value that is not a point on the curve (y = 2 has no x)
     let mut not_a_point = [0u8; 32];
     not_a_point[0] = 2;
     assert_eq!(
         Verifier::from_bytes(&not_a_point).unwrap_err(),
         KeyError::Invalid
     );
-    // 前後の空白は無視する (環境変数から読んだときなど)
+    // Surrounding whitespace is ignored (e.g. when read from an environment variable)
     let key = format!("  {}\n", public_key_hex());
     assert_eq!(Verifier::new(&key).unwrap(), verifier());
-    // Debug は公開鍵を出す
+    // Debug shows the public key
     assert!(format!("{:?}", verifier()).contains(&public_key_hex()));
 }
 
@@ -215,7 +216,7 @@ fn requires_a_signature_for_ping_too() {
     assert_eq!(err.response().status, 401);
 }
 
-/// 表示には自分の層の説明だけを書き、原因 (`source`) の説明は繰り返さない。
+/// The display describes only its own layer and does not repeat the cause (`source`).
 #[test]
 fn does_not_repeat_the_cause_in_the_rejection_message() {
     let err = Rejection::from(VerifyError::BadSignature);

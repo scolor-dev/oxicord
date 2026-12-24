@@ -1,12 +1,14 @@
-//! 組みこみの HTTP サーバー (`server` feature)。
+//! The built-in HTTP server (`server` feature).
 //!
-//! hyper (HTTP/1) で受け、同じプロセスの tokio タスクとして動く。外とはチャネルで繋がる。
+//! It receives with hyper (HTTP/1) and runs as a tokio task in the same process. It is connected
+//! to the outside by channels.
 //!
-//! # 接続の閉じ方 (lingering close)
-//! 本文を読み終える前に答える (404 / 405 / 413 など) と、読んでいない本文がソケットに残る。
-//! そのまま閉じるとカーネルが RST を送り、相手は受け取り済みの応答まで失うことがある。
-//! そこで hyper にはソケットを閉じさせず、応答のあとに送る側だけを閉じ (FIN)、残りを
-//! 読み捨ててから閉じる。読み捨ては [`LINGER_TIMEOUT`] と [`LINGER_LIMIT`] までにとどめる。
+//! # How connections are closed (lingering close)
+//! Answering before the body has been fully read (404 / 405 / 413, etc.) leaves the unread body
+//! in the socket. Closing as is makes the kernel send an RST, and the peer may lose even the
+//! response it has already received. So hyper is not allowed to close the socket; after the
+//! response only the sending side is closed (FIN), the rest is read and discarded, then the
+//! socket is closed. Discarding is limited to [`LINGER_TIMEOUT`] and [`LINGER_LIMIT`].
 
 mod config;
 mod incoming;
@@ -35,34 +37,34 @@ use service::State;
 pub use config::{TimeoutAction, WebhookServerConfig};
 pub use incoming::{Incoming, Late, PendingInteraction, Responder, WebhookServerEvents};
 
-/// 応答のあと、相手が送ってくる残りを読み捨てる時間の上限。
+/// The time limit for reading and discarding what the peer still sends after the response.
 const LINGER_TIMEOUT: Duration = Duration::from_secs(2);
-/// 応答のあと、読み捨てるバイト数の上限。
+/// The limit on bytes read and discarded after the response.
 const LINGER_LIMIT: u64 = 16 * 1024 * 1024;
-/// 読み捨てに使うバッファの大きさ。
+/// The size of the buffer used for discarding.
 const LINGER_BUFFER: usize = 8192;
-/// 接続を受けるのに失敗したとき、次に受けるまで待つ時間。
+/// How long to wait before accepting again after failing to accept a connection.
 const ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
 
-/// 起動したサーバー。
+/// A started server.
 pub struct WebhookServer {
-    /// 止める・待ち受けているアドレスを知るためのハンドル。Clone して配れる。
-    /// すべてのハンドルが drop されるとサーバーは止まる。
+    /// The handle for stopping the server and learning the listening address. Can be cloned and
+    /// passed around. The server stops when every handle is dropped.
     pub handle: WebhookServerHandle,
-    /// 届いたもの。
+    /// What arrives.
     pub events: WebhookServerEvents,
-    /// サーバーのタスク本体。止まると終わる。
+    /// The server task itself. Ends when stopped.
     pub task: JoinHandle<()>,
 }
 
 impl WebhookServer {
-    /// `addr` で待ち受けを始める。待ち受けられなければエラー。
+    /// Starts listening on `addr`. Fails if it cannot listen.
     pub async fn bind(addr: impl ToSocketAddrs, config: WebhookServerConfig) -> io::Result<Self> {
         let listener = TcpListener::bind(addr).await?;
         Self::serve(listener, config)
     }
 
-    /// 待ち受け済みの `listener` で始める。
+    /// Starts with an already-listening `listener`.
     pub fn serve(listener: TcpListener, config: WebhookServerConfig) -> io::Result<Self> {
         let local_addr = listener.local_addr()?;
         let (events_tx, events) = incoming::channel();
@@ -84,7 +86,7 @@ impl WebhookServer {
     }
 }
 
-/// サーバーのハンドル。
+/// The server handle.
 #[derive(Debug, Clone)]
 pub struct WebhookServerHandle {
     shutdown: Arc<watch::Sender<bool>>,
@@ -92,27 +94,28 @@ pub struct WebhookServerHandle {
 }
 
 impl WebhookServerHandle {
-    /// 止める。新しい接続を受けるのをやめ、処理中のリクエストが終わるのを
-    /// [`WebhookServerConfig::shutdown_timeout`] まで待ってから、タスクが終わる。
+    /// Stops the server. It stops accepting new connections, waits up to
+    /// [`WebhookServerConfig::shutdown_timeout`] for in-flight requests to finish, then the task
+    /// ends.
     pub fn shutdown(&self) {
         self.shutdown.send_replace(true);
     }
 
-    /// 待ち受けているアドレス (ポートに 0 を指定したとき、実際のポートが分かる)。
+    /// The listening address (reveals the actual port when port 0 was given).
     #[must_use]
     pub fn local_addr(&self) -> SocketAddr {
         self.local_addr
     }
 }
 
-/// 止める合図 (か、すべてのハンドルの drop) を待つ。
+/// Waits for the stop signal (or for every handle to be dropped).
 async fn stopped(shutdown: &mut watch::Receiver<bool>) {
-    // `Err` はハンドルがすべて drop されたとき。それも止める合図とみなす
+    // `Err` means every handle was dropped. Treat that as a stop signal too
     let _ = shutdown.wait_for(|stop| *stop).await;
 }
 
 async fn run(listener: TcpListener, state: Arc<State>, mut shutdown: watch::Receiver<bool>) {
-    // 接続ごとのタスクが写しを持つ。すべて drop されたら、処理中の接続がなくなった
+    // Each connection task holds a copy. When all are dropped, no connections are in flight
     let (alive, mut all_done) = mpsc::channel::<()>(1);
     loop {
         let accepted = tokio::select! {
@@ -122,7 +125,7 @@ async fn run(listener: TcpListener, state: Arc<State>, mut shutdown: watch::Rece
         let (stream, peer) = match accepted {
             Ok(accepted) => accepted,
             Err(e) => {
-                // ファイル記述子が足りないなど。少し待って受け続ける
+                // Out of file descriptors, etc. Wait a little and keep accepting
                 tracing::warn!(
                     error = &e as &dyn std::error::Error,
                     "failed to accept connection"
@@ -150,7 +153,7 @@ async fn run(listener: TcpListener, state: Arc<State>, mut shutdown: watch::Rece
     }
 }
 
-/// 1 つの接続を扱う。止める合図が来たら、処理中のリクエストに答えてから閉じる。
+/// Handles one connection. On the stop signal, answers the in-flight request, then closes.
 async fn serve_connection(
     stream: TcpStream,
     peer: SocketAddr,
@@ -158,7 +161,7 @@ async fn serve_connection(
     mut shutdown: watch::Receiver<bool>,
 ) {
     let header_read_timeout = state.config.header_read_timeout;
-    // poll_without_shutdown は Unpin な Future を求めるので、Box に入れる
+    // poll_without_shutdown requires an Unpin Future, so box it
     let service = service_fn(move |request| {
         let future: Pin<Box<dyn Future<Output = _> + Send>> =
             Box::pin(service::handle(state.clone(), request));
@@ -189,7 +192,7 @@ async fn serve_connection(
     linger(stream).await;
 }
 
-/// 送る側を閉じ (FIN)、相手が閉じるまで残りを読み捨ててから閉じる。
+/// Closes the sending side (FIN), reads and discards the rest until the peer closes, then closes.
 async fn linger(mut stream: TcpStream) {
     if stream.shutdown().await.is_err() {
         return;

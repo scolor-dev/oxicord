@@ -1,45 +1,46 @@
-//! 組みこみのサーバーの設定。
+//! Settings for the built-in server.
 
 use std::time::Duration;
 
 use crate::verify::Verifier;
 
-/// app が interaction に答えないまま時間が来たときに、サーバーが代わりに返すもの。
+/// What the server returns instead when time runs out without the app answering an interaction.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TimeoutAction {
-    /// 500 を返す (既定)。使った人には「アプリが応答しませんでした」と出る。
+    /// Returns 500 (the default). The user sees "The application did not respond".
     ///
-    /// 答えなかったことがそのまま見えるので、取りこぼしに気づける。
+    /// The missing answer is visible as is, so gaps get noticed.
     #[default]
     Fail,
-    /// 代わりに defer する (あとで答えると伝える)。
+    /// Defers instead (says the answer comes later).
     ///
-    /// コマンドとモーダルには「考え中」(`DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE`)、
-    /// 部品には `DEFERRED_UPDATE_MESSAGE`、オートコンプリートには空の候補を返す
-    /// (オートコンプリートは defer できない)。そのほかの種類には 500 を返す。
+    /// Returns "thinking" (`DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE`) for commands and modals,
+    /// `DEFERRED_UPDATE_MESSAGE` for components and empty choices for autocomplete
+    /// (autocomplete cannot be deferred). Returns 500 for any other kind.
     ///
-    /// app はあとから REST (oxicord-rest) の followup か元の応答の編集で答える
-    /// (15 分以内)。答えないと、使った人には「考え中」が出たままになる。
+    /// The app answers later with a followup or by editing the original response over REST
+    /// (oxicord-rest), within 15 minutes. Otherwise the user keeps seeing "thinking".
     Defer,
 }
 
-/// interaction の受け口の既定のパス。
+/// The default path of the interaction endpoint.
 const DEFAULT_INTERACTIONS_PATH: &str = "/interactions";
-/// Webhook Events の受け口の既定のパス。
+/// The default path of the Webhook Events endpoint.
 const DEFAULT_EVENTS_PATH: &str = "/events";
-/// 本文の大きさの既定の上限 (1 MiB)。
+/// The default body size limit (1 MiB).
 const DEFAULT_BODY_LIMIT: usize = 1024 * 1024;
-/// app の答えを待つ既定の時間。Discord が見切る 3 秒より、通信の時間のぶん短くする。
+/// The default time to wait for the app's answer. Shorter than Discord's 3-second cutoff by the
+/// network time.
 const DEFAULT_RESPONSE_TIMEOUT: Duration = Duration::from_millis(2500);
-/// リクエストの見出し (ヘッダ) を読み終えるまでの既定の時間。
+/// The default time to finish reading the request head (headers).
 const DEFAULT_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
-/// 本文を読み終えるまでの既定の時間。
+/// The default time to finish reading the body.
 const DEFAULT_BODY_READ_TIMEOUT: Duration = Duration::from_secs(10);
-/// 止めるとき、処理中のリクエストが終わるのを待つ既定の時間。
+/// The default time to wait for in-flight requests to finish on shutdown.
 const DEFAULT_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// 組みこみのサーバーの設定。
+/// Settings for the built-in server.
 #[derive(Debug, Clone)]
 pub struct WebhookServerConfig {
     pub(crate) verifier: Verifier,
@@ -54,8 +55,8 @@ pub struct WebhookServerConfig {
 }
 
 impl WebhookServerConfig {
-    /// 既定の設定: 受け口は `/interactions` と `/events`、本文は 1 MiB まで、
-    /// app の答えを 2.5 秒待ち、来なければ 500 を返す。
+    /// The default settings: endpoints at `/interactions` and `/events`, bodies up to 1 MiB,
+    /// waiting 2.5 seconds for the app's answer and returning 500 if none comes.
     #[must_use]
     pub fn new(verifier: Verifier) -> Self {
         Self {
@@ -71,61 +72,63 @@ impl WebhookServerConfig {
         }
     }
 
-    /// interaction の受け口のパス (`/` で始める。既定は `/interactions`)。
-    /// `None` なら受け付けない (404)。
+    /// The path of the interaction endpoint (starts with `/`; `/interactions` by default).
+    /// `None` disables it (404).
     #[must_use]
     pub fn interactions_path(mut self, path: Option<&str>) -> Self {
         self.interactions_path = path.map(normalize);
         self
     }
 
-    /// Webhook Events の受け口のパス (`/` で始める。既定は `/events`)。
-    /// `None` なら受け付けない (404)。
+    /// The path of the Webhook Events endpoint (starts with `/`; `/events` by default).
+    /// `None` disables it (404).
     #[must_use]
     pub fn events_path(mut self, path: Option<&str>) -> Self {
         self.events_path = path.map(normalize);
         self
     }
 
-    /// 本文の大きさの上限 (バイト。既定は 1 MiB)。超えたら 413。
+    /// The body size limit (bytes; 1 MiB by default). 413 when exceeded.
     #[must_use]
     pub fn body_limit(mut self, limit: usize) -> Self {
         self.body_limit = limit;
         self
     }
 
-    /// interaction が届いてから、app の答えを待つ時間 (既定は 2.5 秒)。
+    /// How long to wait for the app's answer after an interaction arrives (2.5 seconds by default).
     ///
-    /// Discord は 3 秒で見切るので、それより短くする (届くまでと返すまでの通信の時間を残す)。
+    /// Discord gives up at 3 seconds, so keep it shorter (leaving time for the request and the
+    /// response to travel).
     #[must_use]
     pub fn response_timeout(mut self, timeout: Duration) -> Self {
         self.response_timeout = timeout;
         self
     }
 
-    /// app が答えないまま [`response_timeout`](Self::response_timeout) が来たときに返すもの
-    /// (既定は [`TimeoutAction::Fail`])。
+    /// What to return when [`response_timeout`](Self::response_timeout) passes without the app
+    /// answering ([`TimeoutAction::Fail`] by default).
     #[must_use]
     pub fn on_timeout(mut self, action: TimeoutAction) -> Self {
         self.on_timeout = action;
         self
     }
 
-    /// リクエストの見出し (ヘッダ) を読み終えるまでの時間 (既定は 10 秒)。超えたら接続を切る。
+    /// The time to finish reading the request head (headers) (10 seconds by default). The
+    /// connection is closed when exceeded.
     #[must_use]
     pub fn header_read_timeout(mut self, timeout: Duration) -> Self {
         self.header_read_timeout = timeout;
         self
     }
 
-    /// 本文を読み終えるまでの時間 (既定は 10 秒)。超えたら 408。
+    /// The time to finish reading the body (10 seconds by default). 408 when exceeded.
     #[must_use]
     pub fn body_read_timeout(mut self, timeout: Duration) -> Self {
         self.body_read_timeout = timeout;
         self
     }
 
-    /// 止めるとき、処理中のリクエストが終わるのを待つ時間 (既定は 5 秒)。
+    /// The time to wait for in-flight requests to finish on shutdown (5 seconds by default).
     #[must_use]
     pub fn shutdown_timeout(mut self, timeout: Duration) -> Self {
         self.shutdown_timeout = timeout;
@@ -133,7 +136,7 @@ impl WebhookServerConfig {
     }
 }
 
-/// 先頭に `/` を付ける。
+/// Prepends `/`.
 fn normalize(path: &str) -> String {
     if path.starts_with('/') {
         path.to_owned()

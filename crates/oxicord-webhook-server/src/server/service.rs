@@ -1,4 +1,5 @@
-//! 1 つのリクエストの扱い: パスとメソッドを見て、本文を読み、署名を確かめ、app に渡して答える。
+//! Handling one request: checks the path and method, reads the body, verifies the signature,
+//! hands it to the app and answers.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -17,13 +18,13 @@ use crate::request::{InteractionRequest, WebhookRequest};
 use crate::response::Response;
 use crate::verify::SignatureHeaders;
 
-/// リクエストを扱うのに要るもの (接続ごとに共有する)。
+/// What is needed to handle requests (shared across connections).
 pub(crate) struct State {
     pub(crate) config: WebhookServerConfig,
     pub(crate) events: IncomingSender,
 }
 
-/// どの受け口か。
+/// Which endpoint.
 enum Endpoint {
     Interactions,
     Events,
@@ -67,13 +68,13 @@ async fn route(state: &State, request: Request<Body>, started: Instant) -> Reply
     Reply::plain(response)
 }
 
-/// 本文を上限まで読む。
+/// Reads the body up to the limit.
 async fn read_body(
     config: &WebhookServerConfig,
     headers: &hyper::HeaderMap,
     body: Body,
 ) -> Result<Bytes, Response> {
-    // Content-Length で先に分かるなら、読まずに断る
+    // If Content-Length tells in advance, reject without reading
     let declared = headers
         .get(CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
@@ -111,7 +112,7 @@ async fn interaction(
         }
         Ok(InteractionRequest::Interaction(interaction)) => interaction,
         Err(rejection) => {
-            // Discord はわざと正しくない署名を送って確かめてくるので、debug にとどめる
+            // Discord deliberately sends invalid signatures to check, so keep this at debug
             tracing::debug!(
                 error = &rejection as &dyn std::error::Error,
                 "rejected interaction request"
@@ -147,7 +148,7 @@ async fn interaction(
     }
 }
 
-/// 時間切れのときに代わりに返す応答。`None` なら 500。
+/// The response returned instead on timeout. `None` means 500.
 fn timeout_response(action: TimeoutAction, kind: InteractionType) -> Option<InteractionResponse> {
     match action {
         TimeoutAction::Fail => None,
@@ -175,7 +176,7 @@ fn event(state: &State, headers: SignatureHeaders<'_>, body: &[u8]) -> Response 
         Ok(WebhookRequest::Event(event)) => {
             let kind = event.event.kind.clone();
             if !state.events.send(Incoming::Event(event)) {
-                // 受け取れないなら 204 を返さない (Discord が送り直してくる)
+                // If it cannot be received, do not return 204 (Discord resends it)
                 tracing::warn!(
                     event = kind.as_str(),
                     "no one is receiving webhook events; answering 503"
@@ -199,7 +200,7 @@ fn event(state: &State, headers: SignatureHeaders<'_>, body: &[u8]) -> Response 
     }
 }
 
-/// 応答と、`Allow: POST` を付けるか。
+/// The response, and whether to add `Allow: POST`.
 struct Reply {
     response: Response,
     allow_post: bool,

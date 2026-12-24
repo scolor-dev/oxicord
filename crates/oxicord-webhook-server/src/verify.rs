@@ -1,29 +1,30 @@
-//! 署名 (Ed25519) の確かめ。
+//! Signature (Ed25519) verification.
 //!
-//! Discord は、`X-Signature-Timestamp` の値と本文 (バイト列そのまま) を繋げたものに
-//! アプリの秘密鍵で署名し、署名を `X-Signature-Ed25519` に 16 進で入れて送ってくる。
-//! それをアプリの公開鍵 (開発者ポータルの General Information の Public Key) で確かめる。
+//! Discord signs the concatenation of the `X-Signature-Timestamp` value and the body (the bytes
+//! as they are) with the app's private key, and sends the signature in hex in
+//! `X-Signature-Ed25519`. This is verified with the app's public key (the Public Key under
+//! General Information in the Developer Portal).
 
 use std::fmt;
 
 use ed25519_dalek::{Signature, VerifyingKey};
 
-/// 署名の入ったヘッダの名前。
+/// The name of the header that holds the signature.
 pub const SIGNATURE_HEADER: &str = "X-Signature-Ed25519";
-/// 署名した時刻の入ったヘッダの名前。
+/// The name of the header that holds the signing time.
 pub const TIMESTAMP_HEADER: &str = "X-Signature-Timestamp";
 
-/// 署名を確かめるのに使う 2 つのヘッダの値。
+/// The values of the two headers used to verify a signature.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SignatureHeaders<'a> {
-    /// `X-Signature-Ed25519` (署名、16 進)。
+    /// `X-Signature-Ed25519` (the signature, in hex).
     pub signature: Option<&'a str>,
-    /// `X-Signature-Timestamp` (署名した時刻)。
+    /// `X-Signature-Timestamp` (the signing time).
     pub timestamp: Option<&'a str>,
 }
 
 impl<'a> SignatureHeaders<'a> {
-    /// 2 つのヘッダの値から作る (どちらもあるとき)。
+    /// Creates it from the two header values (when both are present).
     #[must_use]
     pub const fn new(signature: &'a str, timestamp: &'a str) -> Self {
         Self {
@@ -32,7 +33,8 @@ impl<'a> SignatureHeaders<'a> {
         }
     }
 
-    /// ヘッダの名前から値を引く関数で作る (HTTP サーバーのヘッダの型に依らないように)。
+    /// Creates it from a function that looks up a value by header name (so as not to depend on an
+    /// HTTP server's header type).
     ///
     /// ```
     /// use oxicord_webhook_server::SignatureHeaders;
@@ -54,61 +56,61 @@ impl<'a> SignatureHeaders<'a> {
     }
 }
 
-/// 公開鍵が正しくない。
+/// The public key is invalid.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum KeyError {
-    /// 16 進の 64 文字 (32 バイト) でない。
+    /// Not 64 hex characters (32 bytes).
     #[error("public key must be 64 hex characters")]
     Malformed,
-    /// Ed25519 の公開鍵として正しくない。
+    /// Not a valid Ed25519 public key.
     #[error("public key is not a valid Ed25519 key")]
     Invalid,
 }
 
-/// 署名を確かめられなかった (401 を返す)。
+/// The signature could not be verified (401 is returned).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum VerifyError {
-    /// `X-Signature-Ed25519` ヘッダがない。
+    /// The `X-Signature-Ed25519` header is missing.
     #[error("missing X-Signature-Ed25519 header")]
     MissingSignature,
-    /// `X-Signature-Timestamp` ヘッダがない。
+    /// The `X-Signature-Timestamp` header is missing.
     #[error("missing X-Signature-Timestamp header")]
     MissingTimestamp,
-    /// 署名が 16 進の 128 文字 (64 バイト) でない。
+    /// The signature is not 128 hex characters (64 bytes).
     #[error("malformed signature")]
     MalformedSignature,
-    /// 署名が合わない (本文か時刻が書き換えられた、別のアプリの鍵、など)。
+    /// The signature does not match (the body or time was altered, another app's key, etc.).
     #[error("signature does not match")]
     BadSignature,
 }
 
-/// アプリの公開鍵で署名を確かめるもの。
+/// Verifies signatures with the app's public key.
 ///
-/// 公開鍵は作るときに 1 度だけ確かめる。Clone は安い (32 バイトの写し)。
+/// The public key is checked only once, at creation. Cloning is cheap (a 32-byte copy).
 #[derive(Clone, PartialEq, Eq)]
 pub struct Verifier {
     key: VerifyingKey,
 }
 
 impl Verifier {
-    /// アプリの公開鍵 (16 進の 64 文字) から作る。前後の空白は無視する。
+    /// Creates it from the app's public key (64 hex characters). Surrounding whitespace is ignored.
     pub fn new(public_key: &str) -> Result<Self, KeyError> {
         let bytes: [u8; 32] = decode_hex(public_key.trim()).ok_or(KeyError::Malformed)?;
         let key = VerifyingKey::from_bytes(&bytes).map_err(|_| KeyError::Invalid)?;
         Ok(Self { key })
     }
 
-    /// 公開鍵 (32 バイト) から作る。
+    /// Creates it from a public key (32 bytes).
     pub fn from_bytes(public_key: &[u8; 32]) -> Result<Self, KeyError> {
         let key = VerifyingKey::from_bytes(public_key).map_err(|_| KeyError::Invalid)?;
         Ok(Self { key })
     }
 
-    /// 署名を確かめる。`body` は受け取った本文のバイト列そのまま (読み直したものでなく)。
+    /// Verifies a signature. `body` is the received body bytes as they are (not re-serialized).
     ///
-    /// 署名した時刻が古すぎるかは確かめない (Discord のドキュメントに決まりがない)。
+    /// Does not check whether the signing time is too old (the Discord docs set no rule).
     pub fn verify(&self, headers: SignatureHeaders<'_>, body: &[u8]) -> Result<(), VerifyError> {
         let signature = headers.signature.ok_or(VerifyError::MissingSignature)?;
         let timestamp = headers.timestamp.ok_or(VerifyError::MissingTimestamp)?;
@@ -118,7 +120,8 @@ impl Verifier {
         let mut message = Vec::with_capacity(timestamp.len() + body.len());
         message.extend_from_slice(timestamp.as_bytes());
         message.extend_from_slice(body);
-        // verify_strict は、正しく作った署名なら必ず通り、作り変えた署名 (malleability) を通さない
+        // verify_strict always accepts correctly made signatures and rejects altered ones
+        // (malleability)
         self.key
             .verify_strict(&message, &signature)
             .map_err(|_| VerifyError::BadSignature)
@@ -127,7 +130,7 @@ impl Verifier {
 
 impl fmt::Debug for Verifier {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // 公開鍵なので伏せなくてよい
+        // It is a public key, so it need not be redacted
         let hex: String = self
             .key
             .as_bytes()
@@ -138,7 +141,8 @@ impl fmt::Debug for Verifier {
     }
 }
 
-/// 16 進の文字列を、ちょうど `N` バイトに読む。長さが違う・16 進でないなら `None`。
+/// Reads a hex string into exactly `N` bytes. Returns `None` if the length differs or it is not
+/// hex.
 fn decode_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
     let text = text.as_bytes();
     if text.len() != N * 2 {

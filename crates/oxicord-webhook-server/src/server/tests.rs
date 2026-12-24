@@ -1,4 +1,4 @@
-//! 組みこみのサーバーのテスト。localhost の本物のソケットで、署名したリクエストを送る。
+//! Tests for the built-in server. Sends signed requests over real localhost sockets.
 
 use std::time::Duration;
 
@@ -16,10 +16,10 @@ use crate::tests::{
 };
 use crate::verify::{SIGNATURE_HEADER, TIMESTAMP_HEADER};
 
-/// 届くはずのものを待つ時間の上限。
+/// The time limit for waiting for what should arrive.
 const WAIT: Duration = Duration::from_secs(5);
 
-/// 受け取った HTTP の応答。
+/// A received HTTP response.
 #[derive(Debug)]
 struct Reply {
     status: u16,
@@ -32,7 +32,7 @@ impl Reply {
         serde_json::from_slice(&self.body).unwrap()
     }
 
-    /// 見出し (ヘッダ) の値 (名前の大文字・小文字は問わない)。
+    /// A header value (the name is case-insensitive).
     fn header(&self, name: &str) -> Option<&str> {
         self.head.lines().skip(1).find_map(|line| {
             let (n, v) = line.split_once(':')?;
@@ -41,7 +41,8 @@ impl Reply {
     }
 }
 
-/// HTTP/1.1 のリクエストを 1 つ送り、応答を読む (送ったら接続を閉じてもらう)。
+/// Sends one HTTP/1.1 request and reads the response (asking the server to close the connection
+/// after).
 async fn request(
     handle: &WebhookServerHandle,
     method: &str,
@@ -82,7 +83,7 @@ async fn request(
     }
 }
 
-/// 署名して POST する。
+/// Signs and POSTs.
 async fn post_signed(handle: &WebhookServerHandle, path: &str, body: &[u8]) -> Reply {
     let signature = sign(TIMESTAMP, body);
     let headers = [
@@ -100,7 +101,7 @@ fn config() -> WebhookServerConfig {
     WebhookServerConfig::new(verifier())
 }
 
-/// 何も届かないこと。
+/// Asserts that nothing arrives.
 async fn assert_nothing(events: &mut WebhookServerEvents) {
     let next = tokio::time::timeout(Duration::from_millis(100), events.recv()).await;
     assert!(next.is_err(), "unexpected: {next:?}");
@@ -203,7 +204,7 @@ async fn times_out_with_500_by_default() {
         let Some(Incoming::Interaction(pending)) = events.recv().await else {
             panic!("no interaction");
         };
-        // 答えずに時間切れを待つ
+        // Wait for the timeout without answering
         tokio::time::sleep_until(pending.responder.deadline() + Duration::from_millis(100)).await;
         assert!(!pending.responder.is_open());
         let late = pending
@@ -278,7 +279,7 @@ async fn answers_503_when_no_one_receives() {
     assert_eq!(reply.status, 503);
     let reply = post_signed(&handle, "/events", &deauthorized_body()).await;
     assert_eq!(reply.status, 503);
-    // PING はアプリに渡さないので答えられる
+    // PING is not handed to the app, so it can still be answered
     let reply = post_signed(&handle, "/interactions", &ping_body()).await;
     assert_eq!(reply.status, 200);
 }
@@ -294,8 +295,8 @@ async fn limits_the_body_size() {
     assert_nothing(&mut events).await;
 }
 
-/// 本文を送り終える前に 413 が返っても、応答を受け取れる (RST で失わない)。
-/// 既定の上限 (1 MiB) を超える本文を、応答を読みながら送り続ける。
+/// Even if 413 comes back before the body has been fully sent, the response is received (not
+/// lost to an RST). Keeps sending a body over the default limit (1 MiB) while reading the response.
 #[tokio::test]
 async fn delivers_an_early_413_to_a_client_still_sending() {
     let WebhookServer {
@@ -311,7 +312,7 @@ async fn delivers_an_early_413_to_a_client_still_sending() {
     );
     let writer = tokio::spawn(async move {
         write.write_all(head.as_bytes()).await?;
-        // サーバーが読み捨てをやめると失敗しうる (応答はもう届いている)
+        // May fail once the server stops discarding (the response has already arrived)
         write.write_all(&body).await
     });
     let mut raw = Vec::new();
@@ -331,7 +332,7 @@ async fn limits_chunked_bodies_too() {
     let WebhookServer {
         handle, mut events, ..
     } = start(config).await;
-    // Content-Length のない本文 (読みながら上限を確かめる)
+    // A body without Content-Length (the limit is checked while reading)
     let body = command_body();
     let signature = sign(TIMESTAMP, &body);
     let mut stream = TcpStream::connect(handle.local_addr()).await.unwrap();
@@ -359,7 +360,7 @@ async fn accepts_only_post_on_known_paths() {
     assert_eq!(reply.status, 404);
     let reply = post_signed(&handle, "/interactions/", &ping_body()).await;
     assert_eq!(reply.status, 404);
-    // クエリは見ない
+    // The query is ignored
     let reply = post_signed(&handle, "/interactions?x=1", &ping_body()).await;
     assert_eq!(reply.status, 200);
 }
@@ -393,7 +394,7 @@ async fn shuts_down() {
         .expect("did not stop")
         .unwrap();
     assert!(TcpStream::connect(addr).await.is_err());
-    // 止まると events も終わる
+    // Once stopped, events ends too
     assert!(events.recv().await.is_none());
 }
 

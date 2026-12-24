@@ -1,4 +1,4 @@
-//! 署名を確かめた本文を、型の付いた値にする。
+//! Turns verified bodies into typed values.
 
 use oxicord_model::{
     ApplicationId, Interaction, InteractionResponse, InteractionType, WebhookEvent,
@@ -9,68 +9,68 @@ use serde::Deserialize;
 use crate::response::Response;
 use crate::verify::{SignatureHeaders, Verifier, VerifyError};
 
-/// Interactions Endpoint URL に届いたもの。
+/// What arrived at the Interactions Endpoint URL.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum InteractionRequest {
-    /// Discord が受け口を確かめる (`PING`)。[`InteractionRequest::ping_response`] を返す。
+    /// Discord checking the endpoint (`PING`). Return [`InteractionRequest::ping_response`].
     Ping,
-    /// interaction。3 秒以内に [`Response::interaction`] で答える。
+    /// An interaction. Answer with [`Response::interaction`] within 3 seconds.
     Interaction(Box<Interaction>),
 }
 
 impl InteractionRequest {
-    /// `PING` への応答 (`PONG`)。
+    /// The response to `PING` (`PONG`).
     #[must_use]
     pub fn ping_response() -> Response {
         Response::interaction(&InteractionResponse::Pong)
     }
 }
 
-/// Webhook Events URL に届いたもの。どれにも 204 ([`Response::no_content`]) を返す。
+/// What arrived at the Webhook Events URL. Return 204 ([`Response::no_content`]) for all of them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum WebhookRequest {
-    /// Discord が受け口を確かめる (`PING`)。
+    /// Discord checking the endpoint (`PING`).
     Ping,
-    /// イベント。
+    /// An event.
     Event(ReceivedEvent),
-    /// 知らない種類の封筒。受け取ったことだけを返す。
+    /// An envelope of an unknown kind. Only acknowledge receipt.
     Other(Box<WebhookEventPayload>),
 }
 
-/// 届いた Webhook Events のイベント。
+/// A received Webhook Events event.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReceivedEvent {
-    /// どのアプリへのイベントか。
+    /// The app the event is for.
     pub application_id: ApplicationId,
-    /// イベントの種類・時刻・中身。
+    /// The event's kind, time and body.
     pub event: WebhookEventBody,
 }
 
 impl ReceivedEvent {
-    /// 中身を、種類ごとの型にする ([`WebhookEventBody::decode`])。
+    /// Decodes the body into the type for its kind ([`WebhookEventBody::decode`]).
     pub fn decode(&self) -> serde_json::Result<WebhookEvent> {
         self.event.decode()
     }
 }
 
-/// 受け付けなかった理由。[`Rejection::response`] を返す。
+/// Why a request was rejected. Return [`Rejection::response`].
 ///
-/// 表示には自分の層の説明だけを書き、原因のエラーは `source()` でたどる。
+/// The display describes only this layer; follow the underlying error with `source()`.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Rejection {
-    /// 署名を確かめられなかった (401)。
+    /// The signature could not be verified (401).
     #[error("invalid request signature")]
     Unauthorized(#[from] VerifyError),
-    /// 署名は正しいが、本文を読めなかった (400)。
+    /// The signature is valid, but the body could not be read (400).
     #[error("unreadable body")]
     BadRequest(#[source] serde_json::Error),
 }
 
 impl Rejection {
-    /// 返す応答 (401 か 400)。
+    /// The response to return (401 or 400).
     #[must_use]
     pub fn response(&self) -> Response {
         match self {
@@ -80,7 +80,7 @@ impl Rejection {
     }
 }
 
-/// 種類だけを先に読む (`PING` は interaction の項目がそろっていなくても答えるため)。
+/// Reads only the kind first (so that `PING` is answered even without all interaction fields).
 #[derive(Deserialize)]
 struct Kind {
     #[serde(rename = "type")]
@@ -88,9 +88,9 @@ struct Kind {
 }
 
 impl Verifier {
-    /// Interactions Endpoint URL に届いたものの署名を確かめ、型を付ける。
+    /// Verifies the signature of what arrived at the Interactions Endpoint URL and types it.
     ///
-    /// `body` は受け取った本文のバイト列そのまま。
+    /// `body` is the received body bytes as they are.
     pub fn interaction(
         &self,
         headers: SignatureHeaders<'_>,
@@ -105,10 +105,10 @@ impl Verifier {
         Ok(InteractionRequest::Interaction(Box::new(interaction)))
     }
 
-    /// Webhook Events URL に届いたものの署名を確かめ、型を付ける。
+    /// Verifies the signature of what arrived at the Webhook Events URL and types it.
     ///
-    /// イベントの中身 (`data`) はここでは読まない ([`ReceivedEvent::decode`] で読む)。
-    /// 中身が型に合わなくても 204 を返せるように (返さないと Discord が送り直してくる)。
+    /// The event body (`data`) is not read here (read it with [`ReceivedEvent::decode`]), so that
+    /// 204 can be returned even if the body does not fit the type (otherwise Discord resends it).
     pub fn webhook_event(
         &self,
         headers: SignatureHeaders<'_>,

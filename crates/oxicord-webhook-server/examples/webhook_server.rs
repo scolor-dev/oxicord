@@ -1,32 +1,33 @@
-//! HTTP の受け口を立て、スラッシュコマンドに短いメッセージで答え、Webhook Events をログに出す。
+//! Runs the HTTP endpoints, answers slash commands with a short message and logs Webhook Events.
 //!
 //!     DISCORD_PUBLIC_KEY=... WEBHOOK_SERVER_ADDR=127.0.0.1:8080 \
 //!         cargo run -p oxicord-webhook-server --example webhook_server
 //!
-//! Discord は公開された HTTPS の URL にしか送らないので、前にトンネルを置く
-//! (例: `cloudflared tunnel --url http://127.0.0.1:8080`)。開発者ポータルで
-//! Interactions Endpoint URL に `https://<トンネルの URL>/interactions`、
-//! Webhook Events の Endpoint URL に `https://<トンネルの URL>/events` を入れる。
-//! 保存するときに Discord が PING を送ってくるので、このサーバーが動いている必要がある。
+//! Discord only sends to public HTTPS URLs, so put a tunnel in front
+//! (e.g. `cloudflared tunnel --url http://127.0.0.1:8080`). In the Developer Portal, set the
+//! Interactions Endpoint URL to `https://<tunnel URL>/interactions` and the Webhook Events
+//! Endpoint URL to `https://<tunnel URL>/events`.
+//! Discord sends a PING when saving, so this server needs to be running.
 //!
-//! Ctrl-C で止める。
+//! Stop it with Ctrl-C.
 //!
-//! 環境変数:
-//! - `DISCORD_PUBLIC_KEY` (必須): アプリの公開鍵 (開発者ポータルの General Information の Public Key)。
-//! - `WEBHOOK_SERVER_ADDR` (任意。既定は `127.0.0.1:8080`): 待ち受けるアドレス。
-//! - `RUST_LOG` (任意。既定は `info,oxicord_webhook_server=debug`): ログの細かさ。
+//! Environment variables:
+//! - `DISCORD_PUBLIC_KEY` (required): the app's public key (the Public Key under General
+//!   Information in the Developer Portal).
+//! - `WEBHOOK_SERVER_ADDR` (optional; `127.0.0.1:8080` by default): the address to listen on.
+//! - `RUST_LOG` (optional; `info,oxicord_webhook_server=debug` by default): log verbosity.
 
 use oxicord_model::{InteractionData, InteractionMessage, InteractionResponse, MessageFlags};
 use oxicord_webhook_server::{Incoming, Verifier, WebhookServer, WebhookServerConfig};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-/// 必須の環境変数を読む。
+/// Reads a required environment variable.
 fn env(name: &str) -> Result<String> {
     std::env::var(name).map_err(|_| format!("set {name}").into())
 }
 
-/// `RUST_LOG` を読む。なければ `default`。値がおかしければ、その名前を出して止める。
+/// Reads `RUST_LOG`. `default` if unset. If the value is invalid, stops with an error naming it.
 fn log_filter(default: &str) -> Result<tracing_subscriber::EnvFilter> {
     match std::env::var("RUST_LOG").as_deref() {
         Err(_) | Ok("") => Ok(default.into()),

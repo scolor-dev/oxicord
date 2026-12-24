@@ -1,13 +1,13 @@
-//! 返す HTTP の応答 (HTTP サーバーの型に依らない形)。
+//! HTTP responses to return (in a form independent of the HTTP server's types).
 
 use oxicord_model::InteractionResponse;
 
-/// `application/json`。
+/// `application/json`.
 pub const JSON: &str = "application/json";
-/// `text/plain; charset=utf-8`。
+/// `text/plain; charset=utf-8`.
 pub const TEXT: &str = "text/plain; charset=utf-8";
 
-/// 返すステータスコード。
+/// Status codes to return.
 mod status {
     pub(super) const OK: u16 = 200;
     pub(super) const NO_CONTENT: u16 = 204;
@@ -26,19 +26,19 @@ mod status {
     pub(super) const SERVICE_UNAVAILABLE: u16 = 503;
 }
 
-/// 返す HTTP の応答。使う HTTP サーバーの応答の型に写して返す。
+/// An HTTP response to return. Map it onto the response type of the HTTP server in use.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Response {
-    /// ステータスコード。
+    /// The status code.
     pub status: u16,
-    /// `Content-Type` (本文がなければ `None`)。
+    /// `Content-Type` (`None` if there is no body).
     pub content_type: Option<&'static str>,
-    /// 本文 (なければ空)。
+    /// The body (empty if none).
     pub body: Vec<u8>,
 }
 
 impl Response {
-    /// interaction への応答 (200 と JSON)。
+    /// A response to an interaction (200 with JSON).
     #[must_use]
     pub fn interaction(response: &InteractionResponse) -> Self {
         match serde_json::to_vec(response) {
@@ -47,12 +47,12 @@ impl Response {
                 content_type: Some(JSON),
                 body,
             },
-            // oxicord-model の型は書き出しに失敗しない (Unknown の中身も JSON の値)
+            // oxicord-model types never fail to serialize (Unknown also holds a JSON value)
             Err(_) => Self::internal_error(),
         }
     }
 
-    /// 本文のない 204 (Webhook Events の受け取り)。
+    /// A 204 with no body (acknowledging Webhook Events).
     #[must_use]
     pub const fn no_content() -> Self {
         Self {
@@ -62,7 +62,7 @@ impl Response {
         }
     }
 
-    /// 文字だけの応答 (エラーなど)。
+    /// A plain-text response (errors, etc.).
     #[must_use]
     pub fn text(status: u16, text: &str) -> Self {
         Self {
@@ -72,53 +72,53 @@ impl Response {
         }
     }
 
-    /// 401 (署名を確かめられなかった)。
+    /// 401 (the signature could not be verified).
     #[must_use]
     pub fn unauthorized() -> Self {
         Self::text(status::UNAUTHORIZED, "invalid request signature")
     }
 
-    /// 400 (署名は正しいが、本文を読めなかった)。
+    /// 400 (the signature is valid, but the body could not be read).
     #[must_use]
     pub fn bad_request() -> Self {
         Self::text(status::BAD_REQUEST, "bad request")
     }
 
-    /// 500 (app が答えなかった、など)。
+    /// 500 (the app did not answer, etc.).
     #[must_use]
     pub fn internal_error() -> Self {
         Self::text(status::INTERNAL_SERVER_ERROR, "internal server error")
     }
 }
 
-/// 組みこみのサーバーだけが返す応答。
+/// Responses returned only by the built-in server.
 #[cfg(feature = "server")]
 impl Response {
-    /// 404 (受け口のパスでない)。
+    /// 404 (not an endpoint path).
     #[must_use]
     pub(crate) fn not_found() -> Self {
         Self::text(status::NOT_FOUND, "not found")
     }
 
-    /// 405 (POST でない)。
+    /// 405 (not POST).
     #[must_use]
     pub(crate) fn method_not_allowed() -> Self {
         Self::text(status::METHOD_NOT_ALLOWED, "method not allowed")
     }
 
-    /// 408 (本文を読み終えるのが間に合わなかった)。
+    /// 408 (the body was not fully read in time).
     #[must_use]
     pub(crate) fn request_timeout() -> Self {
         Self::text(status::REQUEST_TIMEOUT, "request timeout")
     }
 
-    /// 413 (本文が上限を超えた)。
+    /// 413 (the body exceeded the limit).
     #[must_use]
     pub(crate) fn payload_too_large() -> Self {
         Self::text(status::PAYLOAD_TOO_LARGE, "payload too large")
     }
 
-    /// 503 (app が受け口を drop していて、渡せない)。
+    /// 503 (the app has dropped the receiver, so it cannot be handed over).
     #[must_use]
     pub(crate) fn service_unavailable() -> Self {
         Self::text(status::SERVICE_UNAVAILABLE, "service unavailable")

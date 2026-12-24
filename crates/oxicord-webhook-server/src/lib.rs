@@ -1,37 +1,39 @@
-//! Discord から HTTP で届くものの受け口 (Interactions Endpoint URL と Webhook Events URL)。
+//! The receiver for what Discord sends over HTTP (the Interactions Endpoint URL and the Webhook
+//! Events URL).
 //!
-//! # 責務
-//! - 署名 (`X-Signature-Ed25519` / `X-Signature-Timestamp`、Ed25519) の確かめ。
-//!   アプリの公開鍵は [`Verifier::new`] で 1 度だけ確かめる。
-//! - 確かめた本文を型の付いた値にする: interaction ([`InteractionRequest`]) と
-//!   Webhook Events ([`WebhookRequest`])。`PING` もここで見分ける。
-//! - 返す HTTP の応答 ([`Response`]: ステータス・`Content-Type`・本文) を作る。
-//! - (`server` feature) 小さな HTTP サーバー ([`WebhookServer`])。同じプロセスの tokio タスクとして
-//!   動き、届いたものをチャネルで app に渡す。
+//! # Responsibilities
+//! - Verifying signatures (`X-Signature-Ed25519` / `X-Signature-Timestamp`, Ed25519).
+//!   The app's public key is checked only once, in [`Verifier::new`].
+//! - Turning verified bodies into typed values: interactions ([`InteractionRequest`]) and
+//!   Webhook Events ([`WebhookRequest`]). `PING` is also told apart here.
+//! - Building the HTTP response to return ([`Response`]: status, `Content-Type`, body).
+//! - (`server` feature) A small HTTP server ([`WebhookServer`]). It runs as a tokio task in the
+//!   same process and hands what arrives to the app over a channel.
 //!
-//! 署名の確かめと型付けは HTTP サーバーに依らない。ヘッダの値 2 つと本文のバイト列だけで
-//! 使えるので、axum などに組みこむときは `default-features = false` にして、
-//! [`Verifier::interaction`] / [`Verifier::webhook_event`] と [`Response`] だけを使う。
+//! Signature verification and typing do not depend on an HTTP server. They work with just the
+//! two header values and the body bytes, so when embedding in axum or the like, set
+//! `default-features = false` and use only [`Verifier::interaction`] / [`Verifier::webhook_event`]
+//! and [`Response`].
 //!
-//! # 責務でないもの
-//! - HTTPS (TLS)。前に置いたトンネルかリバースプロキシ (Cloudflare Tunnel など) が受け、
-//!   ここには HTTP で渡す想定。Discord は公開された HTTPS の URL にしか送らない。
-//! - interaction にあとから答えること (followup・元の応答の編集)。それは REST
-//!   (oxicord-rest) で、interaction のトークンを使ってする。
-//! - ファイルを付けた応答 (`multipart/form-data`)。HTTP の応答では JSON だけを返す。
-//!   ファイルを付けるなら defer してから REST で送る。
-//! - イベントの型 (oxicord-model の [`Interaction`](oxicord_model::Interaction) と
-//!   [`WebhookEvent`](oxicord_model::WebhookEvent))。
-//! - 何に答えるかの判断 (app の役目)。
+//! # Out of scope
+//! - HTTPS (TLS). A tunnel or reverse proxy in front (Cloudflare Tunnel, etc.) is expected to
+//!   receive it and pass it here over HTTP. Discord only sends to public HTTPS URLs.
+//! - Answering an interaction later (followups, editing the original response). That is done
+//!   over REST (oxicord-rest) with the interaction token.
+//! - Responses with files (`multipart/form-data`). The HTTP response only returns JSON.
+//!   To attach files, defer and then send them over REST.
+//! - The event types (oxicord-model's [`Interaction`](oxicord_model::Interaction) and
+//!   [`WebhookEvent`](oxicord_model::WebhookEvent)).
+//! - Deciding what to answer (the app's job).
 //!
-//! # 使い方
+//! # Usage
 //! ```no_run
 //! # #[cfg(feature = "server")]
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
 //! use oxicord_model::{InteractionMessage, InteractionResponse};
 //! use oxicord_webhook_server::{Incoming, Verifier, WebhookServer, WebhookServerConfig};
 //!
-//! let verifier = Verifier::new("アプリの公開鍵 (16 進)")?;
+//! let verifier = Verifier::new("the app's public key (hex)")?;
 //! let WebhookServer { handle, mut events, task } =
 //!     WebhookServer::bind("127.0.0.1:8080", WebhookServerConfig::new(verifier)).await?;
 //!
@@ -53,7 +55,7 @@
 //! # Ok(()) }
 //! ```
 //!
-//! ほかの HTTP サーバーに組みこむとき:
+//! When embedding in another HTTP server:
 //! ```
 //! use oxicord_webhook_server::{InteractionRequest, Response, SignatureHeaders, Verifier};
 //!
@@ -67,40 +69,44 @@
 //!     match verifier.interaction(headers, body) {
 //!         Ok(InteractionRequest::Ping) => InteractionRequest::ping_response(),
 //!         Ok(InteractionRequest::Interaction(interaction)) => {
-//!             // 3 秒以内に Response::interaction(&...) を返す
+//!             // Return Response::interaction(&...) within 3 seconds
 //!             Response::internal_error()
 //!         }
-//!         // この crate があとから種類を足したとき
+//!         // When this crate adds more kinds later
 //!         Ok(_) => Response::internal_error(),
-//!         Err(rejection) => rejection.response(), // 401 か 400
+//!         Err(rejection) => rejection.response(), // 401 or 400
 //!     }
 //! }
 //! ```
 //!
-//! # 動き
-//! - 署名が合わない・ヘッダがないものには 401 を返す (Discord はわざと正しくない署名を送って
-//!   確かめてくる。通すと受け口の URL を消される)。署名は合うが本文が読めないものには 400。
-//! - interaction の `PING` には `PONG`、Webhook Events の `PING` には 204 を、サーバー
-//!   (か [`Verifier`] の呼び出し側) が答える。app には渡さない。
-//! - (サーバー) interaction は [`PendingInteraction`] として app に渡し、答えを
-//!   [`WebhookServerConfig::response_timeout`] (既定 2.5 秒。Discord は 3 秒で見切る) まで待つ。
-//!   来なければ [`TimeoutAction`] に従い、既定では 500 を返す (`Defer` にすると代わりに defer する)。
-//!   app が答えずに drop したら、すぐに 500 を返す。
-//! - (サーバー) Webhook Events は、受け取ったらすぐ 204 を返してから app に渡す
-//!   (Discord は 3 秒以内の 204 を求め、返さないと送り直してくる)。中身はまだ読まず
-//!   ([`ReceivedEvent::decode`] で読む)、形が合わなくても 204 を返す。
-//! - (サーバー) app が [`WebhookServerEvents`] を drop していたら 503 を返す (Webhook Events は
-//!   送り直される)。[`WebhookServerEvents`] の容量は無制限で、受け取らずにたまっていくと
-//!   一定数ごとにログに警告を出す。
-//! - (サーバー) 受け口のパス (既定 `/interactions` と `/events`) 以外は 404、POST 以外は 405、
-//!   本文が上限 (既定 1 MiB) を超えたら 413。HTTP/1.1 だけを受ける。
-//! - (サーバー) 止めるときは新しい接続を受けるのをやめ、処理中のリクエストが終わるのを待つ。
-//! - (サーバー) 本文を読み終える前に答えたとき (404 / 405 / 413 など) も、応答が RST で
-//!   失われないよう、送る側を閉じてから残りを読み捨てて (最長 2 秒・16 MiB) 閉じる。
-//! - 本文やトークンはログに出さない。
+//! # Behavior
+//! - Requests with a mismatched signature or missing headers get 401 (Discord deliberately sends
+//!   invalid signatures to check; letting them through gets the endpoint URL removed). Requests
+//!   whose signature matches but whose body cannot be read get 400.
+//! - The server (or the caller of [`Verifier`]) answers an interaction `PING` with `PONG` and a
+//!   Webhook Events `PING` with 204. These are not handed to the app.
+//! - (Server) An interaction is handed to the app as a [`PendingInteraction`], and the answer is
+//!   awaited up to [`WebhookServerConfig::response_timeout`] (2.5 seconds by default; Discord gives
+//!   up at 3 seconds). If none comes, [`TimeoutAction`] applies; by default 500 is returned (with
+//!   `Defer` it defers instead). If the app drops it without answering, 500 is returned at once.
+//! - (Server) Webhook Events get 204 as soon as they are received, then are handed to the app
+//!   (Discord requires a 204 within 3 seconds and resends otherwise). The body is not read yet
+//!   (read it with [`ReceivedEvent::decode`]), and 204 is returned even if its shape does not fit.
+//! - (Server) If the app has dropped [`WebhookServerEvents`], 503 is returned (Webhook Events are
+//!   resent). [`WebhookServerEvents`] is unbounded; if events pile up unreceived, a warning is
+//!   logged every so many.
+//! - (Server) Paths other than the endpoint paths (`/interactions` and `/events` by default) get
+//!   404, methods other than POST get 405, and bodies over the limit (1 MiB by default) get 413.
+//!   Only HTTP/1.1 is accepted.
+//! - (Server) On shutdown it stops accepting new connections and waits for in-flight requests
+//!   to finish.
+//! - (Server) Even when answering before the body has been fully read (404 / 405 / 413, etc.),
+//!   so that the response is not lost to an RST, it closes the sending side, reads and discards
+//!   the rest (up to 2 seconds / 16 MiB), then closes.
+//! - Bodies and tokens are never logged.
 //!
-//! # feature
-//! - `server` (既定で有効): [`WebhookServer`] を使えるようにする (hyper, hyper-util, tokio)。
+//! # Features
+//! - `server` (enabled by default): enables [`WebhookServer`] (hyper, hyper-util, tokio).
 
 #![warn(missing_docs)]
 
