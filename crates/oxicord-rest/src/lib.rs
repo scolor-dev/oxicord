@@ -54,6 +54,12 @@
 //! - Never puts tokens, client secrets, authorization codes, or tokens in URLs into logs,
 //!   errors, or Debug output.
 
+// Compiles the examples in the README files as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+#[doc = include_str!("../README.ja.md")]
+struct ReadmeDoctests;
+
 mod body;
 mod client;
 pub mod endpoints;
