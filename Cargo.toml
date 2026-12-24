@@ -1,11 +1,11 @@
 # oxicord: a Discord bot library. Every crate lives under crates/.
 #
-#   discord-model           Discord API types only
-#   discord-gateway         the main Gateway (WebSocket)
-#   discord-rest            the HTTP API (calling Discord)
-#   discord-webhook-server  HTTP receiver (interactions and Webhook Events sent by Discord)
-#   discord-voice           voice connections (sending and receiving audio)
-#   discord                 the facade an application uses to run a bot
+#   oxicord-model           Discord API types only
+#   oxicord-gateway         the main Gateway (WebSocket)
+#   oxicord-rest            the HTTP API (calling Discord)
+#   oxicord-webhook-server  HTTP receiver (interactions and Webhook Events sent by Discord)
+#   oxicord-voice           voice connections (sending and receiving audio)
+#   oxicord                 the facade an application uses to run a bot
 [workspace]
 members = ["crates/*"]
 resolver = "3"
@@ -18,12 +18,12 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/scolor-dev/oxicord"
 
 [workspace.dependencies]
-discord-model = { path = "crates/discord-model" }
-discord-gateway = { path = "crates/discord-gateway" }
-discord-rest = { path = "crates/discord-rest" }
-discord-webhook-server = { path = "crates/discord-webhook-server" }
-discord = { path = "crates/discord" }
-discord-voice = { path = "crates/discord-voice" }
+oxicord-model = { path = "crates/oxicord-model" }
+oxicord-gateway = { path = "crates/oxicord-gateway" }
+oxicord-rest = { path = "crates/oxicord-rest" }
+oxicord-webhook-server = { path = "crates/oxicord-webhook-server" }
+oxicord = { path = "crates/oxicord" }
+oxicord-voice = { path = "crates/oxicord-voice" }
 
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -60,7 +60,7 @@ flate2 = { version = "1.1.11", default-features = false, features = ["rust_backe
 zstd = { version = "0.14.6", default-features = false }
 # Verifies signatures (Ed25519) on requests received over HTTP (RustCrypto's dalek)
 ed25519-dalek = { version = "2.2.0", default-features = false, features = ["std"] }
-# HTTP receiver (the server feature of discord-webhook-server). Only the HTTP/1 server is used
+# HTTP receiver (the server feature of oxicord-webhook-server). Only the HTTP/1 server is used
 hyper = { version = "1.13.1", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"] }
 http-body-util = "0.1.5"

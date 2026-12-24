@@ -1,0 +1,49 @@
+[package]
+name = "oxicord-gateway"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+# Gateway の通信の圧縮 (transport compression) と ETF を使えるようにする。既定ですべて入る。
+# 使わないなら default-features = false で外せる (圧縮はそのぶんの依存が入らない)
+[features]
+default = ["zlib-stream", "zstd-stream", "etf"]
+zlib-stream = ["dep:flate2"]
+zstd-stream = ["dep:zstd"]
+# encoding=etf。読み書きはこの crate で書いているので、依存は増えない
+etf = []
+# テスト用の偽の Gateway (oxicord crate のテストでも使う)
+testing = []
+
+[dependencies]
+oxicord-model.workspace = true
+flate2 = { workspace = true, optional = true }
+futures-util.workspace = true
+# tokio-tungstenite の TLS が使う暗号の実装を、この crate 自身で選ぶ
+# (選ばないと、ほかの crate が選んでいない限り接続時に panic する)
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt"] }
+tokio-tungstenite.workspace = true
+tracing.workspace = true
+zstd = { workspace = true, optional = true }
+
+[dev-dependencies]
+# テストで Discord の役をして、送るデータを圧縮する
+flate2.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util"] }
+# example でログを出す
+tracing-subscriber.workspace = true
+zstd.workspace = true
+
+[[example]]
+name = "gateway"
+# GATEWAY_COMPRESS でどちらの圧縮も、GATEWAY_ENCODING で ETF も選べるようにしているため
+required-features = ["zlib-stream", "zstd-stream", "etf"]

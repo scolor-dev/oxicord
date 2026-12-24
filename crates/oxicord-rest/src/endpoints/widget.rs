@@ -1,0 +1,117 @@
+//! サーバーのウィジェット。
+
+use oxicord_model::{EditWidgetSettings, GuildId, Widget, WidgetSettings, WidgetStyle};
+
+use crate::route::route;
+use crate::{Body, Query, RawResponse, Request, Route};
+
+/// `GET /guilds/{guild_id}/widget`: ウィジェットの設定 (`MANAGE_GUILD`)。
+#[derive(Debug, Clone, Copy)]
+pub struct GetGuildWidgetSettings {
+    pub guild_id: GuildId,
+}
+
+impl GetGuildWidgetSettings {
+    #[must_use]
+    pub fn new(guild_id: GuildId) -> Self {
+        Self { guild_id }
+    }
+}
+
+impl Request for GetGuildWidgetSettings {
+    type Response = WidgetSettings;
+
+    fn route(&self) -> Route {
+        route!(GET "/guilds/{guild_id}/widget", guild_id = self.guild_id)
+    }
+}
+
+/// `PATCH /guilds/{guild_id}/widget`: ウィジェットの設定を変える (`MANAGE_GUILD`)。
+#[derive(Debug, Clone)]
+pub struct UpdateGuildWidgetSettings {
+    pub guild_id: GuildId,
+    pub body: EditWidgetSettings,
+    pub reason: Option<String>,
+}
+
+impl UpdateGuildWidgetSettings {
+    #[must_use]
+    pub fn new(guild_id: GuildId, body: EditWidgetSettings) -> Self {
+        Self {
+            guild_id,
+            body,
+            reason: None,
+        }
+    }
+}
+
+audit_log_reason!(UpdateGuildWidgetSettings);
+
+impl Request for UpdateGuildWidgetSettings {
+    type Response = WidgetSettings;
+
+    fn route(&self) -> Route {
+        route!(PATCH "/guilds/{guild_id}/widget", guild_id = self.guild_id)
+    }
+
+    fn body(&self) -> Result<Body, serde_json::Error> {
+        Body::json(&self.body)
+    }
+
+    fn audit_log_reason(&self) -> Option<&str> {
+        self.reason.as_deref()
+    }
+}
+
+/// `GET /guilds/{guild_id}/widget.json`: ウィジェット (有効なサーバーなら認証なしでも取れる)。
+#[derive(Debug, Clone, Copy)]
+pub struct GetGuildWidget {
+    pub guild_id: GuildId,
+}
+
+impl GetGuildWidget {
+    #[must_use]
+    pub fn new(guild_id: GuildId) -> Self {
+        Self { guild_id }
+    }
+}
+
+impl Request for GetGuildWidget {
+    type Response = Widget;
+
+    fn route(&self) -> Route {
+        route!(GET "/guilds/{guild_id}/widget.json", guild_id = self.guild_id)
+    }
+}
+
+/// `GET /guilds/{guild_id}/widget.png`: ウィジェットの画像 (PNG。認証なしでも取れる)。
+#[derive(Debug, Clone)]
+pub struct GetGuildWidgetPng {
+    pub guild_id: GuildId,
+    /// 画像の形 (既定は `shield`)。
+    pub style: Option<WidgetStyle>,
+}
+
+impl GetGuildWidgetPng {
+    #[must_use]
+    pub fn new(guild_id: GuildId) -> Self {
+        Self {
+            guild_id,
+            style: None,
+        }
+    }
+}
+
+optional_setters!(GetGuildWidgetPng { style: WidgetStyle });
+
+impl Request for GetGuildWidgetPng {
+    type Response = RawResponse;
+
+    fn route(&self) -> Route {
+        route!(GET "/guilds/{guild_id}/widget.png", guild_id = self.guild_id)
+    }
+
+    fn query(&self, query: &mut Query) {
+        query.push("style", &self.style);
+    }
+}

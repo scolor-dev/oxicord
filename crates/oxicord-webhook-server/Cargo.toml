@@ -1,0 +1,39 @@
+[package]
+name = "oxicord-webhook-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+# server: 小さな HTTP サーバー (hyper) を同じプロセスの tokio タスクとして動かす。既定で入る。
+# axum などほかの HTTP サーバーに組みこむなら default-features = false で外せる
+# (署名の確かめ・本文の型付け・応答づくりだけが残り、HTTP サーバーの依存が入らない)
+[features]
+default = ["server"]
+server = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:tokio", "dep:tracing"]
+
+[dependencies]
+oxicord-model.workspace = true
+ed25519-dalek.workspace = true
+http-body-util = { workspace = true, optional = true }
+hyper = { workspace = true, optional = true }
+hyper-util = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, optional = true, features = ["io-util", "macros", "net", "rt"] }
+tracing = { workspace = true, optional = true }
+
+[dev-dependencies]
+# テストで Discord の役をして、送るものに署名する
+ed25519-dalek.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "test-util"] }
+tracing-subscriber.workspace = true
+
+[[example]]
+name = "webhook_server"
+required-features = ["server"]

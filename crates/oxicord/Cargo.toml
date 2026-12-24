@@ -1,0 +1,32 @@
+[package]
+name = "oxicord"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+oxicord-gateway.workspace = true
+oxicord-model.workspace = true
+oxicord-rest.workspace = true
+oxicord-voice.workspace = true
+thiserror.workspace = true
+# rt: イベントを型にするタスクを tokio::spawn で動かす
+tokio = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+# テストで偽の Gateway (WebSocket) と偽の音声サーバーを立てる
+oxicord-gateway = { workspace = true, features = ["testing"] }
+oxicord-voice = { workspace = true, features = ["testing"] }
+# テストで偽の REST (HTTP) を立て、偽の Gateway に届いた生のメッセージを読む
+futures-util.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal"] }
+tokio-tungstenite.workspace = true
+# example でログを出す
+tracing-subscriber.workspace = true

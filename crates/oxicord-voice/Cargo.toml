@@ -1,0 +1,37 @@
+[package]
+name = "oxicord-voice"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# テスト用の偽の音声サーバー (oxicord crate のテストでも使う)
+testing = []
+
+[dependencies]
+aes-gcm.workspace = true
+chacha20poly1305.workspace = true
+davey.workspace = true
+oxicord-model.workspace = true
+futures-util.workspace = true
+# tokio-tungstenite の TLS が使う暗号の実装を、この crate 自身で選ぶ
+# (選ばないと、ほかの crate が選んでいない限り接続時に panic する)
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt", "time"] }
+tokio-tungstenite.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# DAVE のテストで、偽の外部送信者 (Voice Gateway の MLS の役) を作るため
+openmls.workspace = true
+openmls_basic_credential.workspace = true
+openmls_rust_crypto.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util"] }
