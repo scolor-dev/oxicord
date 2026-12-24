@@ -79,6 +79,11 @@ pub(crate) enum DecompressError {
     #[error("zstd-stream data is corrupt")]
     Zstd(#[source] std::io::Error),
 
+    /// zstd の展開の状態を作れなかった (データとは関係ない)。
+    #[cfg(feature = "zstd-stream")]
+    #[error("failed to create the zstd-stream decompressor")]
+    ZstdInit(#[source] std::io::Error),
+
     /// 出力に空きがあるのに展開が進まない (データが足りないか壊れている)。
     #[error("decompression made no progress")]
     Stalled,
@@ -203,7 +208,7 @@ impl ZstdStream {
     const CHUNK: usize = 32 * 1024;
 
     fn new() -> Result<Self, DecompressError> {
-        let decoder = zstd::stream::raw::Decoder::new().map_err(DecompressError::Zstd)?;
+        let decoder = zstd::stream::raw::Decoder::new().map_err(DecompressError::ZstdInit)?;
         Ok(Self { decoder })
     }
 
@@ -448,6 +453,16 @@ mod tests {
                 );
             }
             assert!(sizes[1] * 4 < sizes[0], "{sizes:?}");
+        }
+
+        /// 展開の状態を作れなかったことを、データが壊れていたとは書かない。
+        #[test]
+        fn init_failure_is_not_reported_as_corrupt_data() {
+            let err = DecompressError::ZstdInit(std::io::Error::other("no memory"));
+            assert_eq!(
+                err.to_string(),
+                "failed to create the zstd-stream decompressor"
+            );
         }
 
         #[test]

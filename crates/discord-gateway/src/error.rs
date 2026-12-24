@@ -78,11 +78,12 @@ pub(crate) enum ConnectionError {
     #[error("invalid payload")]
     Json(#[from] serde_json::Error),
 
-    /// 圧縮されたデータを展開できなかった。展開の状態ごと捨てて繋ぎ直す。
-    #[error("failed to decompress")]
-    Decompress(#[from] crate::compression::DecompressError),
+    /// 送るペイロードを、選んだ形 (JSON / ETF) にできなかった。
+    #[error("failed to encode payload")]
+    Encode(#[from] crate::codec::EncodeError),
 
-    /// 受け取ったものを読めなかった (Hello を読めない、展開できないなど)。繋ぎ直す。
+    /// 受け取ったものを読めなかった (展開できない、Hello を読めないなど)。繋ぎ直す。
+    /// 展開の失敗 (展開の状態を作れなかったときも含む) は、すべてここを通る。
     #[error("failed to decode")]
     Decode(#[from] crate::codec::DecodeError),
 

@@ -78,7 +78,20 @@ pub(crate) enum PayloadError {
     Utf8(#[from] std::str::Utf8Error),
 
     #[cfg(feature = "etf")]
-    #[error("invalid etf payload")]
+    #[error("invalid ETF payload")]
+    Etf(#[from] crate::etf::EtfError),
+}
+
+/// 送るペイロードを、選んだ形にできなかった。
+///
+/// 受け取ったものを読めなかったとき ([`DecodeError`]、`ConnectionError::Json`) とは分ける。
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum EncodeError {
+    #[error("failed to serialize payload")]
+    Json(#[from] serde_json::Error),
+
+    #[cfg(feature = "etf")]
+    #[error("failed to convert payload to ETF")]
     Etf(#[from] crate::etf::EtfError),
 }
 
@@ -89,7 +102,9 @@ pub(crate) struct Decoder {
 }
 
 impl Decoder {
-    pub fn new(compression: Compression, encoding: Encoding) -> Result<Self, DecompressError> {
+    /// 新しい接続のための、まっさらな状態を作る。展開の状態を作れなければ
+    /// [`DecodeError::Decompress`] (受信中の展開の失敗と同じ道で返す)。
+    pub fn new(compression: Compression, encoding: Encoding) -> Result<Self, DecodeError> {
         Ok(Self {
             inflater: Inflater::new(compression)?,
             encoding,
@@ -123,14 +138,14 @@ pub(crate) fn message<T: Serialize>(
     encoding: Encoding,
     op: u8,
     d: &T,
-) -> Result<WsMessage, serde_json::Error> {
+) -> Result<WsMessage, EncodeError> {
     match encoding {
         Encoding::Json => Ok(WsMessage::text(payload::encode(op, d)?)),
         #[cfg(feature = "etf")]
         Encoding::Etf => {
             // 送るのはこちらで作った小さなペイロードだけなので、一度 JSON の値にしてから直す
             let value = payload::to_value(op, d)?;
-            let data = crate::etf::from_json(&value).map_err(serde::ser::Error::custom)?;
+            let data = crate::etf::from_json(&value)?;
             Ok(WsMessage::binary(data))
         }
     }
@@ -160,11 +175,29 @@ mod tests {
         assert_eq!(m, WsMessage::text(r#"{"op":1,"d":null}"#));
     }
 
+    /// 展開の失敗は、展開の状態を作るときも受信中も、同じ道 (`ConnectionError::Decode`) で
+    /// 届く (以前は作るときだけ `ConnectionError::Decompress` という別の道だった)。
+    #[cfg(feature = "zstd-stream")]
+    #[test]
+    fn decompress_failures_take_one_path() {
+        use crate::error::ConnectionError;
+
+        // 作るときの失敗も DecodeError で返る (型で決まる)
+        let new: fn(Compression, Encoding) -> Result<Decoder, DecodeError> = Decoder::new;
+        let mut decoder = new(Compression::ZstdStream, Encoding::Json).unwrap();
+        let err = ConnectionError::from(decoder.binary(&[0xFF; 16]).unwrap_err());
+        assert!(matches!(
+            err,
+            ConnectionError::Decode(DecodeError::Decompress(_))
+        ));
+    }
+
     #[cfg(feature = "etf")]
     mod etf {
         use serde_json::{Value, json};
 
         use super::*;
+        use crate::error::ConnectionError;
         use crate::etf::testing::discord_etf;
 
         #[test]
@@ -210,6 +243,21 @@ mod tests {
                 decoder.binary(&[0xFF; 16]),
                 Err(DecodeError::Decompress(_))
             ));
+        }
+
+        /// ETF にできなかったという送りの失敗は、受け取ったものを読めなかったとき
+        /// (`invalid payload`) とは別のエラーになる (以前は同じ `ConnectionError::Json` だった)。
+        #[test]
+        fn etf_encode_failure_is_not_reported_as_invalid_payload() {
+            let mut deep = Value::Null;
+            for _ in 0..crate::etf::MAX_DEPTH {
+                deep = Value::Array(vec![deep]);
+            }
+            let err = message(Encoding::Etf, 1, &deep).unwrap_err();
+            assert!(matches!(err, EncodeError::Etf(_)));
+            let err = ConnectionError::from(err);
+            assert!(matches!(err, ConnectionError::Encode(_)));
+            assert_eq!(err.to_string(), "failed to encode payload");
         }
 
         #[test]
