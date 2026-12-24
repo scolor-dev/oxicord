@@ -1,79 +1,79 @@
-//! op コード・close code・Intents。
+//! Op codes, close codes, and intents.
 //!
-//! 値は公式ドキュメント (developers/topics/opcodes-and-status-codes.mdx の Gateway Opcodes /
-//! Gateway Close Event Codes と、developers/events/gateway.mdx の List of Intents) から。
+//! Values are from the official docs (Gateway Opcodes / Gateway Close Event Codes in
+//! developers/topics/opcodes-and-status-codes.mdx, and List of Intents in developers/events/gateway.mdx).
 
 int_enum! {
-    /// Gateway の op コード (ペイロードの `op`)。
+    /// A Gateway op code (the `op` of a payload).
     pub enum Opcode: u8 {
-        /// 受信: イベント (`t` が名前、`d` が中身)。
+        /// Receive: an event (`t` is the name, `d` the contents).
         Dispatch = 0,
-        /// 送受信: ハートビート。受け取ったらすぐ送り返す。
+        /// Send/receive: a heartbeat. When received, send one back immediately.
         Heartbeat = 1,
-        /// 送信: 新しいセッションを始める。
+        /// Send: starts a new session.
         Identify = 2,
-        /// 送信: プレゼンスを変える。
+        /// Send: updates the presence.
         PresenceUpdate = 3,
-        /// 送信: VC への参加・移動・退出。
+        /// Send: joins, moves between, or leaves voice channels.
         VoiceStateUpdate = 4,
-        /// 送信: 切れたセッションを再開する。
+        /// Send: resumes a dropped session.
         Resume = 6,
-        /// 受信: 繋ぎ直して Resume してほしい。
+        /// Receive: asks the client to reconnect and resume.
         Reconnect = 7,
-        /// 送信: サーバーのメンバーを要求する。
+        /// Send: requests guild members.
         RequestGuildMembers = 8,
-        /// 受信: セッションが無効になった (`d` は Resume できるか)。
+        /// Receive: the session was invalidated (`d` is whether it can be resumed).
         InvalidSession = 9,
-        /// 受信: 接続した直後に届く。ハートビートの間隔を持つ。
+        /// Receive: arrives right after connecting. Holds the heartbeat interval.
         Hello = 10,
-        /// 受信: ハートビートを受け取った。
+        /// Receive: the heartbeat was received.
         HeartbeatAck = 11,
-        /// 送信: サーバーのサウンドボードの音を要求する。
+        /// Send: requests a guild's soundboard sounds.
         RequestSoundboardSounds = 31,
-        /// 送信: チャンネルの一時的な情報 (ボイスチャンネルのステータスなど) を要求する。
+        /// Send: requests ephemeral channel info (such as voice channel statuses).
         RequestChannelInfo = 43,
     }
 }
 
 int_enum! {
-    /// Gateway が接続を閉じたときの close code。
+    /// A close code sent when the Gateway closes the connection.
     pub enum CloseCode: u16 {
-        /// 原因が分からない。
+        /// The cause is unknown.
         UnknownError = 4000,
-        /// 知らない op コードか、op コードに合わない中身を送った。
+        /// Sent an unknown op code, or contents that do not match the op code.
         UnknownOpcode = 4001,
-        /// 読めないペイロードを送った (4096 バイトを超えたときも)。
+        /// Sent an unreadable payload (also when it exceeds 4096 bytes).
         DecodeError = 4002,
-        /// Identify の前に送った、またはセッションが無効になった。
+        /// Sent before Identify, or the session was invalidated.
         NotAuthenticated = 4003,
-        /// トークンが正しくない。
+        /// The token is invalid.
         AuthenticationFailed = 4004,
-        /// Identify を 2 回送った。
+        /// Sent Identify twice.
         AlreadyAuthenticated = 4005,
-        /// Resume の `seq` が正しくない。新しいセッションを始める。
+        /// The Resume `seq` is invalid. Start a new session.
         InvalidSeq = 4007,
-        /// 送るのが速すぎる。
+        /// Sending too fast.
         RateLimited = 4008,
-        /// セッションが切れた。新しいセッションを始める。
+        /// The session timed out. Start a new session.
         SessionTimedOut = 4009,
-        /// Identify のシャードが正しくない。
+        /// The Identify shard is invalid.
         InvalidShard = 4010,
-        /// サーバーが多すぎる。シャーディングが要る。
+        /// Too many guilds. Sharding is required.
         ShardingRequired = 4011,
-        /// Gateway のバージョンが正しくない。
+        /// The Gateway version is invalid.
         InvalidApiVersion = 4012,
-        /// Intents の値が正しくない。
+        /// The intents value is invalid.
         InvalidIntents = 4013,
-        /// 許されていない Intent (Developer Portal で有効にしていない特権 Intent など)。
+        /// A disallowed intent (such as a privileged intent not enabled in the Developer Portal).
         DisallowedIntents = 4014,
     }
 }
 
 impl CloseCode {
-    /// 繋ぎ直してよいか (公式ドキュメントの Reconnect の列)。
+    /// Whether reconnecting is allowed (the Reconnect column in the official docs).
     ///
-    /// 知らない値 (1006 などの WebSocket の close code を含む) は `true` にする。
-    /// 4007 と 4009 は繋ぎ直せるが、Resume ではなく新しいセッションを始める。
+    /// Unknown values (including WebSocket close codes such as 1006) return `true`.
+    /// 4007 and 4009 allow reconnecting, but start a new session instead of resuming.
     #[must_use]
     pub const fn can_reconnect(self) -> bool {
         !matches!(
@@ -87,7 +87,7 @@ impl CloseCode {
         )
     }
 
-    /// 短い説明 (英語。エラーメッセージ用)。
+    /// A short description (in English; for error messages).
     #[must_use]
     pub const fn description(self) -> &'static str {
         match self {
@@ -113,10 +113,10 @@ impl CloseCode {
 }
 
 flags! {
-    /// Gateway Intents: どの種類のイベントを受け取るか (Identify の `intents`)。
+    /// Gateway intents: which kinds of events to receive (the `intents` of Identify).
     pub struct Intents: u64 {
         const GUILDS = 1 << 0;
-        /// 特権 Intent (Developer Portal で有効にする必要がある)。
+        /// A privileged intent (must be enabled in the Developer Portal).
         const GUILD_MEMBERS = 1 << 1;
         const GUILD_MODERATION = 1 << 2;
         const GUILD_EXPRESSIONS = 1 << 3;
@@ -124,7 +124,7 @@ flags! {
         const GUILD_WEBHOOKS = 1 << 5;
         const GUILD_INVITES = 1 << 6;
         const GUILD_VOICE_STATES = 1 << 7;
-        /// 特権 Intent。
+        /// A privileged intent.
         const GUILD_PRESENCES = 1 << 8;
         const GUILD_MESSAGES = 1 << 9;
         const GUILD_MESSAGE_REACTIONS = 1 << 10;
@@ -132,7 +132,7 @@ flags! {
         const DIRECT_MESSAGES = 1 << 12;
         const DIRECT_MESSAGE_REACTIONS = 1 << 13;
         const DIRECT_MESSAGE_TYPING = 1 << 14;
-        /// 特権 Intent。メンション以外のメッセージの本文を読むのに必要。
+        /// A privileged intent. Required to read the content of messages other than mentions.
         const MESSAGE_CONTENT = 1 << 15;
         const GUILD_SCHEDULED_EVENTS = 1 << 16;
         const AUTO_MODERATION_CONFIGURATION = 1 << 20;
@@ -143,12 +143,12 @@ flags! {
 }
 
 impl Intents {
-    /// 特権 Intent (Developer Portal で有効にしないと 4014 で切られる)。
+    /// The privileged intents (the connection is closed with 4014 unless they are enabled in the Developer Portal).
     pub const PRIVILEGED: Self = Self::from_bits(
         Self::GUILD_MEMBERS.bits() | Self::GUILD_PRESENCES.bits() | Self::MESSAGE_CONTENT.bits(),
     );
 
-    /// 含まれている特権 Intent。
+    /// Returns the privileged intents included.
     #[must_use]
     pub const fn privileged(self) -> Self {
         Self::from_bits(self.bits() & Self::PRIVILEGED.bits())
@@ -156,9 +156,9 @@ impl Intents {
 }
 
 flags! {
-    /// Gateway のふるまいを選ぶビット (Identify の `capabilities`)。
+    /// Bits that select Gateway behavior (the `capabilities` of Identify).
     ///
-    /// 公式ドキュメントでは、いまは選べるものがない。
+    /// The official docs currently list nothing to select.
     pub struct GatewayCapabilities: u64 {}
 }
 

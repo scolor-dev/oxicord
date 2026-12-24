@@ -1,4 +1,4 @@
-//! Dispatch (op 0) のイベント名と、イベント名で中身を振り分ける [`DispatchEvent`]。
+//! Dispatch (op 0) event names, and [`DispatchEvent`], which dispatches the contents by event name.
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -17,11 +17,11 @@ use crate::{
 };
 
 str_enum! {
-    /// Gateway の Dispatch (op 0) のイベント名 (`t`)。
+    /// A Gateway Dispatch (op 0) event name (`t`).
     ///
-    /// 値は公式の仕様 (`ActionTypes`) と公式ドキュメント
-    /// (developers/events/gateway-events.mdx の Receive Events) を合わせたもの。
-    /// 仕様の `ActionTypes` はどこからも参照されていない (イベントの中身の型は仕様にない)。
+    /// Values combine the `OpenAPI` spec (`ActionTypes`) and the official docs
+    /// (Receive Events in developers/events/gateway-events.mdx).
+    /// The `OpenAPI` spec's `ActionTypes` is not referenced anywhere (the spec has no types for event contents).
     pub enum DispatchEventName {
         Ready = "READY",
         Resumed = "RESUMED",
@@ -34,7 +34,7 @@ str_enum! {
         ChannelCreate = "CHANNEL_CREATE",
         ChannelUpdate = "CHANNEL_UPDATE",
         ChannelDelete = "CHANNEL_DELETE",
-        /// 公式ドキュメントにだけある。
+        /// Only in the official docs.
         ChannelInfo = "CHANNEL_INFO",
         ChannelPinsUpdate = "CHANNEL_PINS_UPDATE",
         ThreadCreate = "THREAD_CREATE",
@@ -70,9 +70,9 @@ str_enum! {
         GuildSoundboardSoundCreate = "GUILD_SOUNDBOARD_SOUND_CREATE",
         GuildSoundboardSoundUpdate = "GUILD_SOUNDBOARD_SOUND_UPDATE",
         GuildSoundboardSoundDelete = "GUILD_SOUNDBOARD_SOUND_DELETE",
-        /// 公式ドキュメントにだけある。
+        /// Only in the official docs.
         GuildSoundboardSoundsUpdate = "GUILD_SOUNDBOARD_SOUNDS_UPDATE",
-        /// 公式ドキュメントにだけある。
+        /// Only in the official docs.
         SoundboardSounds = "SOUNDBOARD_SOUNDS",
         IntegrationCreate = "INTEGRATION_CREATE",
         IntegrationUpdate = "INTEGRATION_UPDATE",
@@ -88,56 +88,56 @@ str_enum! {
         MessageReactionRemove = "MESSAGE_REACTION_REMOVE",
         MessageReactionRemoveAll = "MESSAGE_REACTION_REMOVE_ALL",
         MessageReactionRemoveEmoji = "MESSAGE_REACTION_REMOVE_EMOJI",
-        /// 公式ドキュメントにだけある。
+        /// Only in the official docs.
         MessagePollVoteAdd = "MESSAGE_POLL_VOTE_ADD",
-        /// 公式ドキュメントにだけある。
+        /// Only in the official docs.
         MessagePollVoteRemove = "MESSAGE_POLL_VOTE_REMOVE",
         PresenceUpdate = "PRESENCE_UPDATE",
         StageInstanceCreate = "STAGE_INSTANCE_CREATE",
         StageInstanceUpdate = "STAGE_INSTANCE_UPDATE",
         StageInstanceDelete = "STAGE_INSTANCE_DELETE",
-        /// 公式ドキュメントにだけある。
+        /// Only in the official docs.
         SubscriptionCreate = "SUBSCRIPTION_CREATE",
-        /// 公式ドキュメントにだけある。
+        /// Only in the official docs.
         SubscriptionUpdate = "SUBSCRIPTION_UPDATE",
-        /// 公式ドキュメントにだけある。
+        /// Only in the official docs.
         SubscriptionDelete = "SUBSCRIPTION_DELETE",
         TypingStart = "TYPING_START",
         UserUpdate = "USER_UPDATE",
-        /// 公式ドキュメントにだけある。
+        /// Only in the official docs.
         VoiceChannelEffectSend = "VOICE_CHANNEL_EFFECT_SEND",
-        /// 公式ドキュメントにだけある。
+        /// Only in the official docs.
         VoiceChannelStartTimeUpdate = "VOICE_CHANNEL_START_TIME_UPDATE",
         VoiceChannelStatusUpdate = "VOICE_CHANNEL_STATUS_UPDATE",
         VoiceStateUpdate = "VOICE_STATE_UPDATE",
         VoiceServerUpdate = "VOICE_SERVER_UPDATE",
         WebhooksUpdate = "WEBHOOKS_UPDATE",
-        /// 仕様にだけある (Webhook Events の名前。Gateway では届かない)。
+        /// Only in the `OpenAPI` spec (a Webhook Events name; not delivered over the Gateway).
         LobbyMessageCreate = "LOBBY_MESSAGE_CREATE",
-        /// 仕様にだけある (Webhook Events の名前。Gateway では届かない)。
+        /// Only in the `OpenAPI` spec (a Webhook Events name; not delivered over the Gateway).
         LobbyMessageUpdate = "LOBBY_MESSAGE_UPDATE",
-        /// 仕様にだけある (Webhook Events の名前。Gateway では届かない)。
+        /// Only in the `OpenAPI` spec (a Webhook Events name; not delivered over the Gateway).
         LobbyMessageDelete = "LOBBY_MESSAGE_DELETE",
-        /// 仕様にだけある (Webhook Events の名前。Gateway では届かない)。
+        /// Only in the `OpenAPI` spec (a Webhook Events name; not delivered over the Gateway).
         GameDirectMessageCreate = "GAME_DIRECT_MESSAGE_CREATE",
-        /// 仕様にだけある (Webhook Events の名前。Gateway では届かない)。
+        /// Only in the `OpenAPI` spec (a Webhook Events name; not delivered over the Gateway).
         GameDirectMessageUpdate = "GAME_DIRECT_MESSAGE_UPDATE",
-        /// 仕様にだけある (Webhook Events の名前。Gateway では届かない)。
+        /// Only in the `OpenAPI` spec (a Webhook Events name; not delivered over the Gateway).
         GameDirectMessageDelete = "GAME_DIRECT_MESSAGE_DELETE",
-        /// 仕様にだけある (Webhook Events の名前。Gateway では届かない)。
+        /// Only in the `OpenAPI` spec (a Webhook Events name; not delivered over the Gateway).
         ApplicationAuthorized = "APPLICATION_AUTHORIZED",
-        /// 仕様にだけある (Webhook Events の名前。Gateway では届かない)。
+        /// Only in the `OpenAPI` spec (a Webhook Events name; not delivered over the Gateway).
         ApplicationDeauthorized = "APPLICATION_DEAUTHORIZED",
-        /// 仕様にだけある (Webhook Events の名前。Gateway では届かない)。
+        /// Only in the `OpenAPI` spec (a Webhook Events name; not delivered over the Gateway).
         QuestUserEnrollment = "QUEST_USER_ENROLLMENT",
     }
 }
 
-/// 公式の仕様の `ActionTypes` にだけあり、Gateway では届かないイベント名。
+/// Event names only in the `OpenAPI` spec's `ActionTypes`, not delivered over the Gateway.
 ///
-/// Webhook Events (HTTP で届くイベント) の名前で、中身の型は公式ドキュメント
-/// (developers/events/webhook-events.mdx) にある。[`DispatchEvent`] では [`DispatchEvent::Unknown`] になる
-/// (HTTP で届いたものは [`WebhookEvent`](crate::WebhookEvent) で読む)。
+/// These are Webhook Events (events delivered over HTTP) names; their content types are in the official docs
+/// (developers/events/webhook-events.mdx). In [`DispatchEvent`] they become [`DispatchEvent::Unknown`]
+/// (read those delivered over HTTP with [`WebhookEvent`](crate::WebhookEvent)).
 pub const WEBHOOK_ONLY_EVENTS: &[&str] = &[
     "LOBBY_MESSAGE_CREATE",
     "LOBBY_MESSAGE_UPDATE",
@@ -150,23 +150,23 @@ pub const WEBHOOK_ONLY_EVENTS: &[&str] = &[
     "QUEST_USER_ENROLLMENT",
 ];
 
-/// イベント名ごとの中身の型から [`DispatchEvent`] を作る。
+/// Builds [`DispatchEvent`] from the content type of each event name.
 ///
-/// 変種の名前は [`DispatchEventName`] の変種と同じにする (名前から変種を選ぶため)。
+/// Variant names match the variants of [`DispatchEventName`] (so the variant can be chosen by name).
 macro_rules! dispatch_events {
     ($( $(#[$meta:meta])* $variant:ident($ty:ty), )*) => {
-        /// 型の付いた Dispatch (op 0) イベント。
+        /// A typed Dispatch (op 0) event.
         ///
-        /// [`DispatchEvent::from_value`] / [`DispatchEvent::from_json`] で、イベント名 (`t`) と
-        /// 中身 (`d`) から作る。知らないイベント名 (と [`WEBHOOK_ONLY_EVENTS`]) は
-        /// [`DispatchEvent::Unknown`] になる。
+        /// Built from the event name (`t`) and contents (`d`) with [`DispatchEvent::from_value`] /
+        /// [`DispatchEvent::from_json`]. Unknown event names (and [`WEBHOOK_ONLY_EVENTS`]) become
+        /// [`DispatchEvent::Unknown`].
         #[derive(Debug, Clone, PartialEq)]
         #[non_exhaustive]
         pub enum DispatchEvent {
             $( $(#[$meta])* $variant($ty), )*
-            /// `RESUMED`。Resume が終わった (取りこぼしたイベントはこの前に届いている)。
+            /// `RESUMED`. Resume finished (missed events have arrived before this).
             Resumed,
-            /// まだ型を付けていないイベント。名前と中身をそのまま持つ。
+            /// An event not typed yet. Holds the name and contents as-is.
             Unknown {
                 name: String,
                 data: Value,
@@ -174,15 +174,15 @@ macro_rules! dispatch_events {
         }
 
         impl DispatchEvent {
-            /// イベント名と、中身の JSON の値から作る。
+            /// Builds one from the event name and the contents as a JSON value.
             ///
-            /// 知らないイベント名なら [`DispatchEvent::Unknown`]。知っているイベント名で
-            /// 中身が型に合わなければエラー。
+            /// Returns [`DispatchEvent::Unknown`] for an unknown event name. For a known event name,
+            /// returns an error if the contents do not match the type.
             pub fn from_value(name: &str, data: Value) -> serde_json::Result<Self> {
                 Self::decode(name, Data::Value(data))
             }
 
-            /// イベント名と、中身の JSON の文字列から作る。
+            /// Builds one from the event name and the contents as a JSON string.
             pub fn from_json(name: &str, data: &str) -> serde_json::Result<Self> {
                 Self::decode(name, Data::Str(data))
             }
@@ -198,7 +198,7 @@ macro_rules! dispatch_events {
                 })
             }
 
-            /// イベント名。
+            /// Returns the event name.
             #[must_use]
             pub fn name(&self) -> DispatchEventName {
                 match self {
@@ -212,162 +212,162 @@ macro_rules! dispatch_events {
 }
 
 dispatch_events! {
-    /// `READY`。Identify が通った。
+    /// `READY`. Identify succeeded.
     Ready(Box<Ready>),
-    /// `RATE_LIMITED`。送ったものが送信制限にかかった。
+    /// `RATE_LIMITED`. Something sent hit the rate limit.
     RateLimited(RateLimited),
-    /// `APPLICATION_COMMAND_PERMISSIONS_UPDATE`。コマンドの権限が変わった。
+    /// `APPLICATION_COMMAND_PERMISSIONS_UPDATE`. Command permissions changed.
     ApplicationCommandPermissionsUpdate(Box<GuildCommandPermissions>),
-    /// `AUTO_MODERATION_RULE_CREATE` (`MANAGE_GUILD` の権限が要る)。
+    /// `AUTO_MODERATION_RULE_CREATE` (requires the `MANAGE_GUILD` permission).
     AutoModerationRuleCreate(Box<AutoModerationRule>),
-    /// `AUTO_MODERATION_RULE_UPDATE`。
+    /// `AUTO_MODERATION_RULE_UPDATE`.
     AutoModerationRuleUpdate(Box<AutoModerationRule>),
-    /// `AUTO_MODERATION_RULE_DELETE`。
+    /// `AUTO_MODERATION_RULE_DELETE`.
     AutoModerationRuleDelete(Box<AutoModerationRule>),
-    /// `AUTO_MODERATION_ACTION_EXECUTION`。ルールが働いて処置をした。
+    /// `AUTO_MODERATION_ACTION_EXECUTION`. A rule was triggered and an action was taken.
     AutoModerationActionExecution(Box<AutoModerationActionExecution>),
-    /// `CHANNEL_CREATE`。
+    /// `CHANNEL_CREATE`.
     ChannelCreate(Box<Channel>),
-    /// `CHANNEL_UPDATE` (`last_message_id` が変わっただけでは届かない)。
+    /// `CHANNEL_UPDATE` (not sent when only `last_message_id` changes).
     ChannelUpdate(Box<Channel>),
-    /// `CHANNEL_DELETE`。
+    /// `CHANNEL_DELETE`.
     ChannelDelete(Box<Channel>),
-    /// `CHANNEL_INFO` (op 43 Request Channel Info の返事)。
+    /// `CHANNEL_INFO` (the reply to op 43 Request Channel Info).
     ChannelInfo(ChannelInfo),
-    /// `CHANNEL_PINS_UPDATE`。
+    /// `CHANNEL_PINS_UPDATE`.
     ChannelPinsUpdate(ChannelPinsUpdate),
-    /// `THREAD_CREATE`。作られたときは `newly_created`、非公開のスレッドに入れられたときは
-    /// `member` が入る。
+    /// `THREAD_CREATE`. Includes `newly_created` when created, and `member` when the bot is added to a
+    /// private thread.
     ThreadCreate(Box<Channel>),
-    /// `THREAD_UPDATE`。
+    /// `THREAD_UPDATE`.
     ThreadUpdate(Box<Channel>),
-    /// `THREAD_DELETE` (`id`, `guild_id`, `parent_id`, `type` だけ)。
+    /// `THREAD_DELETE` (only `id`, `guild_id`, `parent_id`, and `type`).
     ThreadDelete(Box<Channel>),
-    /// `THREAD_LIST_SYNC`。
+    /// `THREAD_LIST_SYNC`.
     ThreadListSync(ThreadListSync),
-    /// `THREAD_MEMBER_UPDATE`。自分のスレッドのメンバー情報が変わった (`guild_id` が入る)。
+    /// `THREAD_MEMBER_UPDATE`. The bot's own thread member info changed (includes `guild_id`).
     ThreadMemberUpdate(Box<ThreadMember>),
-    /// `THREAD_MEMBERS_UPDATE`。
+    /// `THREAD_MEMBERS_UPDATE`.
     ThreadMembersUpdate(ThreadMembersUpdate),
-    /// `ENTITLEMENT_CREATE`。
+    /// `ENTITLEMENT_CREATE`.
     EntitlementCreate(Box<Entitlement>),
-    /// `ENTITLEMENT_UPDATE`。
+    /// `ENTITLEMENT_UPDATE`.
     EntitlementUpdate(Box<Entitlement>),
-    /// `ENTITLEMENT_DELETE`。
+    /// `ENTITLEMENT_DELETE`.
     EntitlementDelete(Box<Entitlement>),
-    /// `GUILD_CREATE`。
+    /// `GUILD_CREATE`.
     GuildCreate(GuildCreate),
-    /// `GUILD_UPDATE`。
+    /// `GUILD_UPDATE`.
     GuildUpdate(Box<Guild>),
-    /// `GUILD_DELETE`。`unavailable` が `false` なら、抜けた・追い出された。
+    /// `GUILD_DELETE`. If `unavailable` is `false`, the bot left or was removed.
     GuildDelete(UnavailableGuild),
-    /// `GUILD_AUDIT_LOG_ENTRY_CREATE` (`guild_id` が入る)。
+    /// `GUILD_AUDIT_LOG_ENTRY_CREATE` (includes `guild_id`).
     GuildAuditLogEntryCreate(Box<AuditLogEntry>),
-    /// `GUILD_BAN_ADD`。
+    /// `GUILD_BAN_ADD`.
     GuildBanAdd(Box<GuildUser>),
-    /// `GUILD_BAN_REMOVE`。
+    /// `GUILD_BAN_REMOVE`.
     GuildBanRemove(Box<GuildUser>),
-    /// `GUILD_EMOJIS_UPDATE`。
+    /// `GUILD_EMOJIS_UPDATE`.
     GuildEmojisUpdate(GuildEmojisUpdate),
-    /// `GUILD_STICKERS_UPDATE`。
+    /// `GUILD_STICKERS_UPDATE`.
     GuildStickersUpdate(GuildStickersUpdate),
-    /// `GUILD_INTEGRATIONS_UPDATE`。
+    /// `GUILD_INTEGRATIONS_UPDATE`.
     GuildIntegrationsUpdate(GuildIntegrationsUpdate),
-    /// `GUILD_MEMBER_ADD` (`guild_id` が入る)。
+    /// `GUILD_MEMBER_ADD` (includes `guild_id`).
     GuildMemberAdd(Box<Member>),
-    /// `GUILD_MEMBER_REMOVE`。
+    /// `GUILD_MEMBER_REMOVE`.
     GuildMemberRemove(Box<GuildUser>),
-    /// `GUILD_MEMBER_UPDATE` (`guild_id` と `user` が入る)。
+    /// `GUILD_MEMBER_UPDATE` (includes `guild_id` and `user`).
     GuildMemberUpdate(Box<Member>),
-    /// `GUILD_MEMBERS_CHUNK` (op 8 Request Guild Members の返事)。
+    /// `GUILD_MEMBERS_CHUNK` (the reply to op 8 Request Guild Members).
     GuildMembersChunk(Box<GuildMembersChunk>),
-    /// `GUILD_ROLE_CREATE`。
+    /// `GUILD_ROLE_CREATE`.
     GuildRoleCreate(Box<GuildRole>),
-    /// `GUILD_ROLE_UPDATE`。
+    /// `GUILD_ROLE_UPDATE`.
     GuildRoleUpdate(Box<GuildRole>),
-    /// `GUILD_ROLE_DELETE`。
+    /// `GUILD_ROLE_DELETE`.
     GuildRoleDelete(GuildRoleDelete),
-    /// `GUILD_SCHEDULED_EVENT_CREATE`。
+    /// `GUILD_SCHEDULED_EVENT_CREATE`.
     GuildScheduledEventCreate(Box<ScheduledEvent>),
-    /// `GUILD_SCHEDULED_EVENT_UPDATE`。
+    /// `GUILD_SCHEDULED_EVENT_UPDATE`.
     GuildScheduledEventUpdate(Box<ScheduledEvent>),
-    /// `GUILD_SCHEDULED_EVENT_DELETE`。
+    /// `GUILD_SCHEDULED_EVENT_DELETE`.
     GuildScheduledEventDelete(Box<ScheduledEvent>),
-    /// `GUILD_SCHEDULED_EVENT_USER_ADD`。
+    /// `GUILD_SCHEDULED_EVENT_USER_ADD`.
     GuildScheduledEventUserAdd(GuildScheduledEventUser),
-    /// `GUILD_SCHEDULED_EVENT_USER_REMOVE`。
+    /// `GUILD_SCHEDULED_EVENT_USER_REMOVE`.
     GuildScheduledEventUserRemove(GuildScheduledEventUser),
-    /// `GUILD_SOUNDBOARD_SOUND_CREATE`。
+    /// `GUILD_SOUNDBOARD_SOUND_CREATE`.
     GuildSoundboardSoundCreate(Box<SoundboardSound>),
-    /// `GUILD_SOUNDBOARD_SOUND_UPDATE`。
+    /// `GUILD_SOUNDBOARD_SOUND_UPDATE`.
     GuildSoundboardSoundUpdate(Box<SoundboardSound>),
-    /// `GUILD_SOUNDBOARD_SOUND_DELETE`。
+    /// `GUILD_SOUNDBOARD_SOUND_DELETE`.
     GuildSoundboardSoundDelete(GuildSoundboardSoundDelete),
-    /// `GUILD_SOUNDBOARD_SOUNDS_UPDATE`。
+    /// `GUILD_SOUNDBOARD_SOUNDS_UPDATE`.
     GuildSoundboardSoundsUpdate(GuildSoundboardSounds),
-    /// `SOUNDBOARD_SOUNDS` (op 31 Request Soundboard Sounds の返事)。
+    /// `SOUNDBOARD_SOUNDS` (the reply to op 31 Request Soundboard Sounds).
     SoundboardSounds(GuildSoundboardSounds),
-    /// `INTEGRATION_CREATE` (`guild_id` が入り、`user` はない)。
+    /// `INTEGRATION_CREATE` (includes `guild_id`; no `user`).
     IntegrationCreate(Box<Integration>),
-    /// `INTEGRATION_UPDATE` (`guild_id` が入り、`user` はない)。
+    /// `INTEGRATION_UPDATE` (includes `guild_id`; no `user`).
     IntegrationUpdate(Box<Integration>),
-    /// `INTEGRATION_DELETE`。
+    /// `INTEGRATION_DELETE`.
     IntegrationDelete(IntegrationDelete),
-    /// `INTERACTION_CREATE`。
+    /// `INTERACTION_CREATE`.
     InteractionCreate(Box<Interaction>),
-    /// `INVITE_CREATE`。
+    /// `INVITE_CREATE`.
     InviteCreate(Box<InviteCreate>),
-    /// `INVITE_DELETE`。
+    /// `INVITE_DELETE`.
     InviteDelete(InviteDelete),
-    /// `MESSAGE_CREATE` (`guild_id`, `member` などが入る)。
+    /// `MESSAGE_CREATE` (includes `guild_id`, `member`, and so on).
     MessageCreate(Box<Message>),
-    /// `MESSAGE_UPDATE` (`MESSAGE_CREATE` と同じ項目が入る。`tts` はいつも `false`)。
+    /// `MESSAGE_UPDATE` (includes the same fields as `MESSAGE_CREATE`; `tts` is always `false`).
     MessageUpdate(Box<Message>),
-    /// `MESSAGE_DELETE`。
+    /// `MESSAGE_DELETE`.
     MessageDelete(MessageDelete),
-    /// `MESSAGE_DELETE_BULK`。
+    /// `MESSAGE_DELETE_BULK`.
     MessageDeleteBulk(MessageDeleteBulk),
-    /// `MESSAGE_REACTION_ADD`。
+    /// `MESSAGE_REACTION_ADD`.
     MessageReactionAdd(Box<MessageReaction>),
-    /// `MESSAGE_REACTION_REMOVE`。
+    /// `MESSAGE_REACTION_REMOVE`.
     MessageReactionRemove(Box<MessageReaction>),
-    /// `MESSAGE_REACTION_REMOVE_ALL`。
+    /// `MESSAGE_REACTION_REMOVE_ALL`.
     MessageReactionRemoveAll(MessageReactionRemoveAll),
-    /// `MESSAGE_REACTION_REMOVE_EMOJI`。
+    /// `MESSAGE_REACTION_REMOVE_EMOJI`.
     MessageReactionRemoveEmoji(MessageReactionRemoveEmoji),
-    /// `MESSAGE_POLL_VOTE_ADD`。
+    /// `MESSAGE_POLL_VOTE_ADD`.
     MessagePollVoteAdd(MessagePollVote),
-    /// `MESSAGE_POLL_VOTE_REMOVE`。
+    /// `MESSAGE_POLL_VOTE_REMOVE`.
     MessagePollVoteRemove(MessagePollVote),
-    /// `PRESENCE_UPDATE` (`GUILD_PRESENCES` Intent が要る)。
+    /// `PRESENCE_UPDATE` (requires the `GUILD_PRESENCES` intent).
     PresenceUpdate(Box<Presence>),
-    /// `STAGE_INSTANCE_CREATE`。
+    /// `STAGE_INSTANCE_CREATE`.
     StageInstanceCreate(Box<StageInstance>),
-    /// `STAGE_INSTANCE_UPDATE`。
+    /// `STAGE_INSTANCE_UPDATE`.
     StageInstanceUpdate(Box<StageInstance>),
-    /// `STAGE_INSTANCE_DELETE`。
+    /// `STAGE_INSTANCE_DELETE`.
     StageInstanceDelete(Box<StageInstance>),
-    /// `SUBSCRIPTION_CREATE`。
+    /// `SUBSCRIPTION_CREATE`.
     SubscriptionCreate(Box<Subscription>),
-    /// `SUBSCRIPTION_UPDATE`。
+    /// `SUBSCRIPTION_UPDATE`.
     SubscriptionUpdate(Box<Subscription>),
-    /// `SUBSCRIPTION_DELETE`。
+    /// `SUBSCRIPTION_DELETE`.
     SubscriptionDelete(Box<Subscription>),
-    /// `TYPING_START`。
+    /// `TYPING_START`.
     TypingStart(Box<TypingStart>),
-    /// `USER_UPDATE`。自分 (bot) の情報が変わった。
+    /// `USER_UPDATE`. The current user's (the bot's) info changed.
     UserUpdate(Box<User>),
-    /// `VOICE_CHANNEL_EFFECT_SEND`。
+    /// `VOICE_CHANNEL_EFFECT_SEND`.
     VoiceChannelEffectSend(Box<VoiceChannelEffectSend>),
-    /// `VOICE_CHANNEL_START_TIME_UPDATE` (`status` はない)。
+    /// `VOICE_CHANNEL_START_TIME_UPDATE` (no `status`).
     VoiceChannelStartTimeUpdate(VoiceChannelInfo),
-    /// `VOICE_CHANNEL_STATUS_UPDATE` (`voice_start_time` はない)。
+    /// `VOICE_CHANNEL_STATUS_UPDATE` (no `voice_start_time`).
     VoiceChannelStatusUpdate(VoiceChannelInfo),
-    /// `VOICE_STATE_UPDATE`。
+    /// `VOICE_STATE_UPDATE`.
     VoiceStateUpdate(Box<VoiceState>),
-    /// `VOICE_SERVER_UPDATE`。
+    /// `VOICE_SERVER_UPDATE`.
     VoiceServerUpdate(VoiceServerUpdate),
-    /// `WEBHOOKS_UPDATE`。
+    /// `WEBHOOKS_UPDATE`.
     WebhooksUpdate(WebhooksUpdate),
 }
 
@@ -377,7 +377,7 @@ impl Known for DispatchEvent {
     }
 }
 
-/// 中身の JSON (値か文字列)。
+/// The contents as JSON (a value or a string).
 enum Data<'a> {
     Value(Value),
     Str(&'a str),
@@ -398,9 +398,9 @@ mod tests {
 
     #[test]
     fn has_a_type_for_every_gateway_event_name() {
-        // 知っているイベント名は、中身を読もうとする (Unknown にならない)。
-        // 中身が null なので、型のあるイベントは読めずにエラーになり、Unknown にはならない。
-        // イベント名を足して DispatchEvent に足し忘れると、ここで Unknown になって分かる
+        // A known event name makes it try to read the contents (it does not become Unknown).
+        // The contents are null, so typed events fail to read and error out instead of becoming Unknown.
+        // If an event name is added but not added to DispatchEvent, it becomes Unknown here and is caught
         for &name in DispatchEventName::VALUES {
             let result = DispatchEvent::from_value(name, Value::Null);
             let unknown = matches!(result, Ok(DispatchEvent::Unknown { .. }));

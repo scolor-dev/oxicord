@@ -1,52 +1,52 @@
-//! 接続まわりで受け取るもの (Hello, Ready, Rate Limited)。
+//! Connection-related payloads received (Hello, Ready, Rate Limited).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{ApplicationFlags, ApplicationId, GuildId, Opcode, UnavailableGuild, User};
 
-/// op 10 Hello の中身。接続した直後に届く。
+/// The contents of op 10 Hello. Arrives right after connecting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hello {
-    /// ハートビートを送る間隔 (ミリ秒)。
+    /// The heartbeat interval (milliseconds).
     pub heartbeat_interval: u64,
 }
 
-/// `READY`。Identify が通ったときに届く。
+/// `READY`. Arrives when Identify succeeds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ready {
-    /// API のバージョン。
+    /// The API version.
     #[serde(rename = "v")]
     pub version: u8,
-    /// 自分 (bot)。メールアドレスなども入る。
+    /// The current user (the bot). Also includes the email address and so on.
     pub user: User,
-    /// 参加しているサーバー (シャーディングしていれば、このシャードの分だけ)。
-    /// この時点では中身がなく、`GUILD_CREATE` で順に届く。
+    /// The guilds the bot is in (only this shard's, when sharding).
+    /// They have no contents at this point; they arrive one by one via `GUILD_CREATE`.
     pub guilds: Vec<UnavailableGuild>,
-    /// Resume に使うセッションの ID。
+    /// The session ID used for Resume.
     pub session_id: String,
-    /// Resume するときの接続先。
+    /// The URL to connect to when resuming.
     pub resume_gateway_url: String,
-    /// Identify で送ったシャード ([シャードの番号, シャードの数])。
+    /// The shard sent in Identify ([shard ID, number of shards]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shard: Option<[u32; 2]>,
     pub application: PartialApplication,
 }
 
-/// `READY` の `application` (アプリケーションの `id`, `flags`, `flags_new` だけ)。
+/// The `application` of `READY` (only the application's `id`, `flags`, and `flags_new`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PartialApplication {
     pub id: ApplicationId,
-    /// 公開されているフラグ (31 ビットまで)。
+    /// The public flags (up to 31 bits).
     #[serde(default)]
     pub flags: ApplicationFlags,
-    /// すべてのフラグを数値の文字列にしたもの。[`PartialApplication::all_flags`] で読む。
+    /// All flags as a numeric string. Read with [`PartialApplication::all_flags`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags_new: Option<String>,
 }
 
 impl PartialApplication {
-    /// すべてのフラグ。`flags_new` があればそれを、なければ `flags` を使う。
+    /// Returns all flags: `flags_new` if present, otherwise `flags`.
     #[must_use]
     pub fn all_flags(&self) -> ApplicationFlags {
         self.flags_new
@@ -56,39 +56,39 @@ impl PartialApplication {
     }
 }
 
-/// `RATE_LIMITED`。送ったもの (op) が送信制限にかかった。
+/// `RATE_LIMITED`. Something sent (an op) hit the rate limit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "RawRateLimited")]
 pub struct RateLimited {
-    /// 制限にかかった op コード。
+    /// The op code that was rate limited.
     pub opcode: Opcode,
-    /// 次に送れるまでの秒数。
+    /// Seconds until it can be sent again.
     pub retry_after: f64,
-    /// 制限にかかったものの情報 (op コードで形が変わる)。
+    /// Info about what was rate limited (its shape depends on the op code).
     pub meta: RateLimitMetadata,
 }
 
-/// [`RateLimited`] の `meta`。
+/// The `meta` of [`RateLimited`].
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 #[non_exhaustive]
 pub enum RateLimitMetadata {
-    /// op 8 Request Guild Members のとき。
+    /// For op 8 Request Guild Members.
     RequestGuildMembers(RequestGuildMembersRateLimit),
-    /// まだ知らない op コードのとき。受け取った JSON をそのまま持つ。
+    /// For op codes not known yet. Holds the received JSON as-is.
     Unknown(Value),
 }
 
-/// op 8 Request Guild Members が制限にかかったときの `meta`。
+/// The `meta` when op 8 Request Guild Members is rate limited.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestGuildMembersRateLimit {
     pub guild_id: GuildId,
-    /// 要求に付けた `nonce`。
+    /// The `nonce` attached to the request.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nonce: Option<String>,
 }
 
-/// `meta` の形を `opcode` で決めるため、いったん JSON のまま読む。
+/// Read as raw JSON first, since the shape of `meta` is decided by `opcode`.
 #[derive(Deserialize)]
 struct RawRateLimited {
     opcode: Opcode,

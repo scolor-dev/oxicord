@@ -1,5 +1,5 @@
-//! 公式ドキュメント (developers/events/gateway-events.mdx) の例と、それに倣った実際の形を読めること・
-//! 送る形に書けること。
+//! The examples from the official docs (developers/events/gateway-events.mdx), and real shapes modeled on them,
+//! can be read and written in the shape for sending.
 
 use serde_json::{Value, json};
 
@@ -19,7 +19,7 @@ fn event(name: &str, data: Value) -> DispatchEvent {
 
 #[test]
 fn decodes_documented_identify() {
-    // Example Identify (コメントを除いた)
+    // Example Identify (comments removed)
     let identify: Identify = decode(json!({
         "token": "my_token",
         "properties": {"os": "linux", "browser": "disco", "device": "disco"},
@@ -47,7 +47,7 @@ fn decodes_documented_identify() {
     assert_eq!(presence.status, Status::Dnd);
     assert_eq!(presence.since, Some(91_879_201));
     assert_eq!(presence.activities[0].kind, ActivityKind::Playing);
-    // トークンは Debug に出ない
+    // The token does not appear in Debug
     assert!(!format!("{identify:?}").contains("my_token"));
     assert_eq!(Identify::OPCODE, Opcode::Identify);
 }
@@ -63,7 +63,7 @@ fn encodes_minimal_identify() {
             device: "my_library".into(),
         },
     );
-    // Example Identify Payload (developers/events/gateway.mdx) と同じ中身
+    // The same contents as the Example Identify Payload (developers/events/gateway.mdx)
     assert_eq!(
         serde_json::to_value(&identify).unwrap(),
         json!({
@@ -101,7 +101,7 @@ fn decodes_documented_requests() {
     }));
     assert_eq!(members.query.as_deref(), Some(""));
     assert_eq!(members.user_ids, None);
-    // user_ids は 1 つの ID でもよい
+    // user_ids may also be a single ID
     let one: RequestGuildMembers = decode(json!({
         "guild_id": "1", "limit": 0, "user_ids": "2"
     }));
@@ -140,7 +140,7 @@ fn decodes_documented_voice_state_update() {
         update.channel_id,
         Some(ChannelId::new(127_121_515_262_115_840))
     );
-    // 退出は channel_id を null で送る
+    // Leaving is sent with channel_id set to null
     let leave = GatewayVoiceStateUpdate {
         channel_id: None,
         ..update
@@ -181,7 +181,7 @@ fn decodes_documented_hello() {
     assert_eq!(hello.heartbeat_interval, 45000);
     assert_eq!(Opcode::from(10), Opcode::Hello);
     assert_eq!(Opcode::from(7), Opcode::Reconnect);
-    // Invalid Session の d は bool
+    // The d of Invalid Session is a bool
     assert!(!decode::<bool>(json!(false)));
 }
 
@@ -279,7 +279,7 @@ fn decodes_guild_create_with_extra_fields() {
     assert_eq!(guild.presences[0].guild_id, None);
     assert_eq!(guild.presences[0].status, Some(Status::Online));
 
-    // 障害で使えないサーバー
+    // A guild unavailable due to an outage
     let e = event("GUILD_CREATE", json!({"id": "1", "unavailable": true}));
     assert_eq!(
         e,
@@ -288,7 +288,7 @@ fn decodes_guild_create_with_extra_fields() {
             unavailable: true
         }))
     );
-    // 抜けた (unavailable がない)
+    // Left (no unavailable)
     let e = event("GUILD_DELETE", json!({"id": "1"}));
     assert_eq!(
         e,
@@ -484,7 +484,7 @@ fn decodes_documented_voice_server_update() {
     );
     assert!(!format!("{update:?}").contains("my_token"));
 
-    // endpoint が null: ボイスサーバーを割り当て直している
+    // endpoint is null: the voice server is being reallocated
     let update: VoiceServerUpdate =
         decode(json!({"token": "t", "guild_id": "1", "endpoint": null}));
     assert_eq!(update.endpoint, None);
@@ -528,7 +528,7 @@ fn decodes_voice_channel_events() {
         effect.animation_type,
         Some(VoiceChannelEffectAnimationType::Basic)
     );
-    // 既定の音の ID は数値で届く
+    // Default sound IDs arrive as numbers
     assert_eq!(effect.sound_id, Some(SoundboardSoundId::new(1)));
 }
 
@@ -626,7 +626,7 @@ fn decodes_presence_update() {
     assert_eq!(spotify.buttons[0].label, "Play on Spotify");
     assert_eq!(spotify.status_display_type, Some(StatusDisplayType::State));
     assert_eq!(presence.client_status.mobile, Some(Status::Idle));
-    // user は部分的なこともある。ユーザー名があれば User として読める
+    // user may be partial. If it has a username, it can be read as a User
     assert_eq!(presence.user.to_user().unwrap().username, "a");
 }
 
@@ -649,7 +649,7 @@ fn decodes_rate_limited() {
             nonce: Some("n".into())
         })
     );
-    // 知らない op コードの meta はそのまま持つ
+    // The meta of an unknown op code is kept as-is
     let other: RateLimited = decode(json!({"opcode": 99, "retry_after": 1.0, "meta": {"x": 1}}));
     assert_eq!(other.meta, RateLimitMetadata::Unknown(json!({"x": 1})));
     assert_eq!(

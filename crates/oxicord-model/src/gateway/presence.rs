@@ -1,7 +1,7 @@
-//! プレゼンス (オンライン状態とアクティビティ)。
+//! Presences (online status and activities).
 //!
-//! bot が設定するとき (op 3 Update Presence / Identify の `presence`) と、ほかのユーザーの
-//! 状態を受け取るとき (`PRESENCE_UPDATE`、`GUILD_CREATE` の `presences` など) の両方で使う。
+//! Used both when the bot sets its own (op 3 Update Presence / the `presence` of Identify) and when
+//! receiving other users' states (`PRESENCE_UPDATE`, the `presences` of `GUILD_CREATE`, and so on).
 
 use std::fmt;
 
@@ -13,55 +13,55 @@ use serde_json::{Map, Value};
 use crate::{ApplicationId, GuildId, PartialEmoji, User, UserId};
 
 str_enum! {
-    /// オンライン状態。
+    /// An online status.
     pub enum Status {
         Online = "online",
-        /// 取り込み中 (Do Not Disturb)。
+        /// Do Not Disturb.
         Dnd = "dnd",
-        /// 退席中 (AFK)。
+        /// Idle (AFK).
         Idle = "idle",
-        /// オフラインに見せる (設定するときだけ。受け取るときは [`Status::Offline`] になる)。
+        /// Appears offline (only when setting; received as [`Status::Offline`]).
         Invisible = "invisible",
         Offline = "offline",
     }
 }
 
-/// ユーザーのプレゼンス (`PRESENCE_UPDATE` の中身。`GUILD_CREATE` と
-/// `GUILD_MEMBERS_CHUNK` の `presences`、`THREAD_MEMBERS_UPDATE` のメンバーの `presence`)。
+/// A user's presence (the contents of `PRESENCE_UPDATE`; the `presences` of `GUILD_CREATE` and
+/// `GUILD_MEMBERS_CHUNK`; the members' `presence` in `THREAD_MEMBERS_UPDATE`).
 ///
-/// 公式ドキュメントでは、どの項目も省かれうる (型も確かめられていない) とされている。
-/// そのため `status` も `Option` にし、`user` は ID のほかを [`PresenceUser`] に生のまま持つ。
+/// The official docs say any field may be omitted (and the types are not validated).
+/// So `status` is also an `Option`, and `user` keeps everything but the ID raw in [`PresenceUser`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Presence {
     pub user: PresenceUser,
-    /// サーバー (`GUILD_CREATE` の中では省かれる)。
+    /// The guild (omitted inside `GUILD_CREATE`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guild_id: Option<GuildId>,
-    /// オンライン状態 (`idle`, `dnd`, `online`, `offline` のどれか)。
+    /// The online status (one of `idle`, `dnd`, `online`, `offline`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<Status>,
-    /// いまのアクティビティ。
+    /// The current activities.
     #[serde(default)]
     pub activities: Vec<Activity>,
-    /// 端末ごとのオンライン状態。
+    /// The online status per client platform.
     #[serde(default)]
     pub client_status: ClientStatus,
 }
 
-/// プレゼンスの `user`。`id` だけが必ずあり、ほかの項目は変わったものだけが入る。
+/// The `user` of a presence. Only `id` is always present; other fields are included only when changed.
 ///
-/// 項目の型も確かめられていないため、`id` 以外は JSON のまま持つ。
-/// [`User`] として読むには [`PresenceUser::to_user`] を使う。
+/// The field types are not validated either, so everything except `id` is kept as JSON.
+/// Use [`PresenceUser::to_user`] to read it as a [`User`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PresenceUser {
     pub id: UserId,
-    /// `id` 以外の項目。
+    /// Fields other than `id`.
     #[serde(flatten)]
     pub other: Map<String, Value>,
 }
 
 impl PresenceUser {
-    /// [`User`] として読む。ユーザー名などが入っていなければ `None`。
+    /// Reads it as a [`User`]. Returns `None` if it lacks the username and so on.
     #[must_use]
     pub fn to_user(&self) -> Option<User> {
         let mut fields = self.other.clone();
@@ -70,77 +70,77 @@ impl PresenceUser {
     }
 }
 
-/// 端末ごとのオンライン状態。オフライン (見えない状態を含む) の端末は項目がない。
+/// The online status per client platform. Offline (including invisible) platforms have no field.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ClientStatus {
-    /// デスクトップアプリ。
+    /// The desktop app.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub desktop: Option<Status>,
-    /// モバイルアプリ。
+    /// The mobile app.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mobile: Option<Status>,
-    /// ブラウザ (と bot)。
+    /// The browser (and bots).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub web: Option<Status>,
-    /// VR アプリ。
+    /// The VR app.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vr: Option<Status>,
 }
 
-/// アクティビティ (Playing / Listening to などの表示)。
+/// An activity (shown as Playing / Listening to and so on).
 ///
-/// bot が設定できるのは `name`, `type`, `state`, `url` だけ。ほかの項目は受け取るときに入る。
+/// A bot can set only `name`, `type`, `state`, and `url`. The other fields are present when receiving.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Activity {
     pub name: String,
     #[serde(rename = "type")]
     pub kind: ActivityKind,
-    /// 配信の URL ([`ActivityKind::Streaming`] のとき。Twitch と `YouTube` だけ)。
+    /// The stream URL (for [`ActivityKind::Streaming`]; Twitch and `YouTube` only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// セッションに足された時刻 (Unix ミリ秒。受け取るときは必ずある)。
+    /// When it was added to the session (Unix milliseconds; always present when receiving).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_at: Option<u64>,
-    /// ゲームの開始・終了の時刻。
+    /// The game's start and end times.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timestamps: Option<ActivityTimestamps>,
-    /// ゲームのアプリケーション。
+    /// The game's application.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application_id: Option<ApplicationId>,
-    /// メンバー一覧のステータスの文言に、どの項目を出すか。
+    /// Which field to show in the status text of the member list.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status_display_type: Option<StatusDisplayType>,
-    /// いましていること。
+    /// What the user is currently doing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub details: Option<String>,
-    /// `details` を押したときに開く URL。
+    /// The URL opened when `details` is clicked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub details_url: Option<String>,
-    /// パーティーの状態や、カスタムステータスの文言 ([`ActivityKind::Custom`] のとき)。
+    /// The party status, or the custom status text (for [`ActivityKind::Custom`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
-    /// `state` を押したときに開く URL。
+    /// The URL opened when `state` is clicked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state_url: Option<String>,
-    /// カスタムステータスの絵文字。
+    /// The custom status emoji.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji: Option<PartialEmoji>,
-    /// いまのパーティー。
+    /// The current party.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub party: Option<ActivityParty>,
-    /// 画像と、その説明。
+    /// Images and their descriptions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assets: Option<ActivityAssets>,
-    /// Rich Presence で参加・観戦するための秘密の値。
+    /// Secrets for joining and spectating via Rich Presence.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub secrets: Option<ActivitySecrets>,
-    /// インスタンスのあるゲームのセッションか。
+    /// Whether it is an instanced game session.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub instance: Option<bool>,
-    /// 中身に何が入っているか。
+    /// What the contents include.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flags: Option<ActivityFlags>,
-    /// Rich Presence のボタン (2 つまで)。
+    /// Rich Presence buttons (up to 2).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub buttons: Vec<ActivityButton>,
 }
@@ -170,7 +170,7 @@ impl Activity {
         }
     }
 
-    /// カスタムステータス (「〇〇中」のような一言)。
+    /// Creates a custom status (a short phrase such as "Doing something").
     #[must_use]
     pub fn custom(text: impl Into<String>) -> Self {
         Self {
@@ -181,36 +181,36 @@ impl Activity {
 }
 
 int_enum! {
-    /// アクティビティの種類。
+    /// The type of an activity.
     pub enum ActivityKind: u8 {
-        /// 「Playing {name}」。
+        /// "Playing {name}".
         Playing = 0,
-        /// 「Streaming {details}」。
+        /// "Streaming {details}".
         Streaming = 1,
-        /// 「Listening to {name}」。
+        /// "Listening to {name}".
         Listening = 2,
-        /// 「Watching {name}」。
+        /// "Watching {name}".
         Watching = 3,
-        /// 「{emoji} {state}」。
+        /// "{emoji} {state}".
         Custom = 4,
-        /// 「Competing in {name}」。
+        /// "Competing in {name}".
         Competing = 5,
     }
 }
 
 int_enum! {
-    /// メンバー一覧のステータスの文言に出す項目。
+    /// The field shown in the status text of the member list.
     pub enum StatusDisplayType: u8 {
-        /// `name`。
+        /// `name`.
         Name = 0,
-        /// `state`。
+        /// `state`.
         State = 1,
-        /// `details`。
+        /// `details`.
         Details = 2,
     }
 }
 
-/// アクティビティの開始・終了の時刻 (Unix ミリ秒)。
+/// An activity's start and end times (Unix milliseconds).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ActivityTimestamps {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -219,64 +219,64 @@ pub struct ActivityTimestamps {
     pub end: Option<u64>,
 }
 
-/// アクティビティのパーティー。
+/// An activity's party.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ActivityParty {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// [いまの人数, 最大の人数]。
+    /// [current size, max size].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<[u32; 2]>,
 }
 
-/// アクティビティの画像と、その説明。
+/// An activity's images and their descriptions.
 ///
-/// 画像はアプリのアセットの ID か、`mp:` で始まるメディアプロキシの画像
-/// (`https://media.discordapp.net/{mp: のあと}`)。利用者が書ける値なので、そのまま信用しない。
+/// An image is an app asset ID, or a media proxy image starting with `mp:`
+/// (`https://media.discordapp.net/{after mp:}`). Users can write these values, so do not trust them as-is.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ActivityAssets {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub large_image: Option<String>,
-    /// 大きい画像に重ねたときに出す文言。
+    /// Text shown when hovering over the large image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub large_text: Option<String>,
-    /// 大きい画像を押したときに開く URL。
+    /// The URL opened when the large image is clicked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub large_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub small_image: Option<String>,
-    /// 小さい画像に重ねたときに出す文言。
+    /// Text shown when hovering over the small image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub small_text: Option<String>,
-    /// 小さい画像を押したときに開く URL。
+    /// The URL opened when the small image is clicked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub small_url: Option<String>,
-    /// ゲームの招待に出すバナーの画像。
+    /// The banner image shown in game invites.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invite_cover_image: Option<String>,
 }
 
-/// Rich Presence で参加・観戦するための秘密の値。
+/// Secrets for joining and spectating via Rich Presence.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ActivitySecrets {
-    /// パーティーに参加する。
+    /// Joins a party.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub join: Option<ActivitySecret>,
-    /// 観戦する。
+    /// Spectates.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spectate: Option<ActivitySecret>,
-    /// インスタンスのある試合。
+    /// An instanced match.
     #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
     pub match_: Option<ActivitySecret>,
 }
 
 secret_string! {
-    /// Rich Presence で参加・観戦するための秘密の値 1 つ。Debug は伏せ字にする。
+    /// A single secret for joining and spectating via Rich Presence. Redacted in `Debug`.
     pub struct ActivitySecret;
 }
 
 flags! {
-    /// アクティビティの中身に何が入っているか。
+    /// What an activity's contents include.
     pub struct ActivityFlags: u64 {
         const INSTANCE = 1 << 0;
         const JOIN = 1 << 1;
@@ -290,15 +290,15 @@ flags! {
     }
 }
 
-/// Rich Presence のボタン。
+/// A Rich Presence button.
 ///
-/// 受け取るときは文字列 (ボタンの文言だけ。bot は URL を見られない) で、送るときは
-/// `label` と `url` を持つオブジェクト。`url` が `None` なら文字列として書き出す。
+/// When receiving, a string (only the button text; bots cannot see the URL); when sending, an object
+/// with `label` and `url`. Written as a string if `url` is `None`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActivityButton {
-    /// ボタンの文言 (1-32 文字)。
+    /// The button text (1-32 characters).
     pub label: String,
-    /// 押したときに開く URL (1-512 文字。受け取ったときは `None`)。
+    /// The URL opened when clicked (1-512 characters; `None` when received).
     pub url: Option<String>,
 }
 
