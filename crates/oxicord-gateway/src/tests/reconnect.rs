@@ -1,4 +1,4 @@
-//! 繋ぎ直し: Resume / Identify のやり直し、詰まった接続の見切り、待ち時間。
+//! Reconnection: Resume / restarting from Identify, giving up on stalled connections, and delays.
 
 use super::*;
 
@@ -26,7 +26,7 @@ async fn resumes_after_resumable_close() {
         }
     );
 
-    // resume_gateway_url に繋ぎ直して Resume する
+    // Reconnects to resume_gateway_url and Resumes
     let (mut conn, _) = server.accept().await;
     let resume = conn.expect_resume().await;
     assert_eq!(resume["d"]["token"], TOKEN);
@@ -54,7 +54,7 @@ async fn resumes_after_reconnect_request() {
     next(&mut events).await;
 
     conn.send(json!({"op":RECONNECT,"d":null})).await;
-    // Resume できるよう 1000 以外で閉じる
+    // Closed with something other than 1000 so that Resume is possible
     assert_eq!(conn.expect_close().await, Some(4000));
     assert_eq!(
         next_disconnected(&mut events).await,
@@ -91,7 +91,7 @@ async fn reidentifies_after_invalid_session() {
         }
     );
 
-    // 最初の URL に繋ぎ直して Identify からやり直す
+    // Reconnects to the first URL and starts over from Identify
     let (mut conn, _) = server.accept().await;
     conn.expect_identify().await;
 
@@ -133,7 +133,7 @@ async fn reconnects_when_heartbeat_is_not_acked() {
         task,
     } = Gateway::spawn(server.config());
     let (mut conn, _) = server.accept().await;
-    // ACK を返さない。READY を送る前に zombie と判断されないよう、間隔は少し余裕を持たせる
+    // No ACK is sent. The interval has some slack so it is not judged a zombie before READY is sent
     conn.hello(500).await;
     conn.recv_op_without_ack(IDENTIFY).await;
     conn.send(server.ready(1)).await;
@@ -156,8 +156,8 @@ async fn reconnects_when_heartbeat_is_not_acked() {
 
 #[tokio::test]
 async fn retries_when_connection_fails() {
-    // ポートを確保だけして (listen はしない) 繋がらない状態にし、あとからサーバーにする。
-    // 一度手放してから bind し直すと、その間に他のテストに取られることがある
+    // Only reserve the port (without listening) so connecting fails, and turn it into a server later.
+    // Releasing it and binding again could let another test take it in between
     let socket = TcpSocket::new_v4().unwrap();
     socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let addr = socket.local_addr().unwrap();
@@ -169,7 +169,7 @@ async fn retries_when_connection_fails() {
         task,
     } = Gateway::spawn(config);
 
-    // 何度か失敗させてから受け付け始める
+    // Let it fail a few times before starting to accept
     tokio::time::sleep(Duration::from_millis(100)).await;
     let server = FakeGateway::from_listener(socket.listen(16).unwrap());
     let (mut conn, _) = server.accept().await;
@@ -189,9 +189,9 @@ async fn gives_up_on_stalled_handshake() {
         task,
     } = Gateway::spawn(config);
 
-    // TCP は繋がるが、WebSocket のハンドシェイクに答えない
+    // TCP connects, but the WebSocket handshake gets no answer
     let _stalled = server.accept_tcp().await;
-    // 見切りをつけて繋ぎ直してくる
+    // It gives up and reconnects
     let (mut conn, _) = server.accept().await;
     conn.expect_identify().await;
 
@@ -212,7 +212,7 @@ async fn gives_up_on_stalled_send() {
     stalled.login(&server, 1).await;
     next(&mut events).await;
 
-    // サーバーが受け取らなくなったところへ大きなコマンドを送り続け、送信を詰まらせる
+    // Keep sending large commands after the server stops receiving, to stall sending
     let sender = handle.clone();
     let flood = tokio::spawn(async move {
         let request = RequestGuildMembers {
@@ -230,7 +230,7 @@ async fn gives_up_on_stalled_send() {
         }
     });
 
-    // 詰まった接続を捨てて Resume しに来る (stalled は閉じずに持ったまま)
+    // It discards the stalled connection and comes to Resume (stalled is kept open)
     assert_eq!(
         next_disconnected(&mut events).await,
         GatewayDisconnected {
@@ -261,7 +261,7 @@ async fn backs_off_when_closed_right_after_ready() {
     conn.login(&server, 1).await;
     next(&mut events).await;
 
-    // Ready の直後に切られた (4008 など) ので、すぐには繋ぎ直さない
+    // Closed right after Ready (4008, etc.), so it does not reconnect immediately
     conn.close(4008).await;
     assert_eq!(
         next_disconnected(&mut events).await,
@@ -274,7 +274,7 @@ async fn backs_off_when_closed_right_after_ready() {
         .expect_no_connection(Duration::from_millis(300))
         .await;
 
-    // 待っている間の終了指示もすぐ届く
+    // A shutdown request while waiting also arrives immediately
     stop(&handle, task).await;
 }
 
@@ -296,7 +296,7 @@ async fn resets_backoff_after_stable_connection() {
 
     tokio::time::sleep(Duration::from_millis(100)).await;
     conn.close(4000).await;
-    // しばらく続いた接続だったので、待たずに繋ぎ直す (待てば 10 秒かかる)
+    // The connection lasted a while, so it reconnects without waiting (waiting would take 10 seconds)
     let (mut conn, _) = server.accept().await;
     conn.expect_resume().await;
 
@@ -318,12 +318,12 @@ async fn paces_identify_after_invalid_session() {
     conn.expect_identify().await;
     let first = Instant::now();
 
-    // Identify が通らなかった (Ready の前の op 9)
+    // Identify did not go through (op 9 before Ready)
     conn.send(json!({"op":INVALID_SESSION,"d":false})).await;
     let (mut conn, _) = server.accept().await;
     conn.expect_identify().await;
-    // 前の Identify から間隔を空けている。受信側で測るので、最初の Identify が
-    // 届くのが遅れた分だけ短く見える。負荷が高くても外れないよう余裕を大きく取る
+    // It is spaced from the previous Identify. Measured on the receiving side, it looks shorter by however
+    // late the first Identify arrived. A large margin is kept so it does not fail under heavy load
     assert!(first.elapsed() >= interval * 7 / 10);
 
     stop(&handle, task).await;

@@ -1,7 +1,7 @@
-//! 手元に立てた偽の Gateway サーバーに繋いで、接続の流れを確かめる。
+//! Connects to a fake Gateway server started locally to check the connection flow.
 //!
-//! 偽のサーバーは [`crate::testing`] にあり (oxicord crate のテストでも使う)、テストで共通に使う
-//! 補助はここにまとめ、テストは機能ごとのファイルに置く。
+//! The fake server lives in [`crate::testing`] (also used by the oxicord crate's tests); helpers shared by the tests
+//! are collected here, and the tests are placed in a file per feature.
 
 #[cfg(any(feature = "zlib-stream", feature = "zstd-stream"))]
 mod compression;
@@ -27,7 +27,7 @@ use crate::payload::opcode::{
 use crate::testing::{FakeGateway, FakeGatewayConn, LONG_INTERVAL_MS, WAIT};
 use crate::*;
 
-/// この間、余計なものが届かないことを確かめる ([`FakeGatewayConn::expect_quiet`])。
+/// Checks that nothing extra arrives during this time ([`FakeGatewayConn::expect_quiet`]).
 const QUIET: Duration = Duration::from_millis(100);
 const TOKEN: &str = "test-token";
 
@@ -56,7 +56,7 @@ async fn next(events: &mut GatewayEvents) -> GatewayEvent {
         .expect("events closed")
 }
 
-/// 次のイベントが Disconnected であることを確かめて、中身を返す。
+/// Checks that the next event is Disconnected and returns its contents.
 async fn next_disconnected(events: &mut GatewayEvents) -> GatewayDisconnected {
     match next(events).await {
         GatewayEvent::Disconnected(d) => d,
@@ -64,7 +64,7 @@ async fn next_disconnected(events: &mut GatewayEvents) -> GatewayDisconnected {
     }
 }
 
-/// タスクが終わるのを待つ。
+/// Waits for the task to end.
 async fn join(task: JoinHandle<Result<(), Error>>) -> Result<(), Error> {
     timeout(WAIT, task)
         .await
@@ -72,13 +72,13 @@ async fn join(task: JoinHandle<Result<(), Error>>) -> Result<(), Error> {
         .expect("gateway task panicked")
 }
 
-/// 終了を指示して、タスクが正常に終わるのを待つ。
+/// Requests shutdown and waits for the task to end normally.
 async fn stop(handle: &GatewayHandle, task: JoinHandle<Result<(), Error>>) {
     handle.shutdown();
     join(task).await.unwrap();
 }
 
-/// サーバーの ID のうち、シャードを決める部分 (`>> 22`) が `n` になるもの。
+/// Returns a guild ID whose shard-determining part (`>> 22`) is `n`.
 fn guild(n: u64) -> oxicord_model::GuildId {
     oxicord_model::GuildId::new(n << 22)
 }
@@ -90,8 +90,8 @@ async fn next_shard(events: &mut ShardEvents) -> ShardEvent {
         .expect("events closed")
 }
 
-/// `n` 個のシャードの接続を受け付け、Hello を送って Identify を待つ。
-/// シャードの番号の順に並べて、Identify と一緒に返す。
+/// Accepts the connections of `n` shards, sends Hello, and waits for Identify.
+/// Returns them in shard-number order, together with the Identify.
 async fn accept_shards(server: &FakeGateway, n: usize) -> Vec<(FakeGatewayConn, Value)> {
     let mut conns = Vec::new();
     for _ in 0..n {
@@ -107,7 +107,7 @@ async fn accept_shards(server: &FakeGateway, n: usize) -> Vec<(FakeGatewayConn, 
     shards
 }
 
-/// すべてのシャードに終了を指示して、タスクが正常に終わるのを待つ。
+/// Requests shutdown of all shards and waits for the task to end normally.
 async fn stop_group(handle: &ShardGroupHandle, task: JoinHandle<Result<(), Error>>) {
     handle.shutdown();
     join(task).await.unwrap();

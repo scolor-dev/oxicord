@@ -1,12 +1,12 @@
-//! ETF (`encoding=etf`)。
+//! ETF (`encoding=etf`).
 
 use super::*;
 
-/// 本物らしい snowflake (2^53 を超える)。
+/// A realistic snowflake (exceeding 2^53).
 #[cfg(feature = "etf")]
 const SNOWFLAKE: u64 = 1_100_000_000_000_000_001;
 
-/// ETF の READY。ID は 64 ビットの整数で送る (17 桁以上の数字の文字列は整数になる)。
+/// An ETF READY. IDs are sent as 64-bit integers (strings of 17 or more digits become integers).
 #[cfg(feature = "etf")]
 fn etf_ready(server: &FakeGateway, seq: u64) -> Value {
     json!({"op":DISPATCH,"t":"READY","s":seq,"d":{
@@ -32,13 +32,13 @@ async fn etf_identifies_dispatches_and_resumes() {
     assert_eq!(path, "/?v=10&encoding=etf");
     conn.etf = true;
 
-    // Identify も ETF で届く (FakeGatewayConn が binary を ETF として読み、text なら落ちる)
+    // Identify arrives as ETF too (FakeGatewayConn reads binary as ETF and fails on text)
     let identify = conn.expect_identify().await;
     assert_eq!(identify["op"], IDENTIFY);
     assert_eq!(identify["d"]["token"], TOKEN);
     assert_eq!(identify["d"]["intents"], 1 | (1 << 9));
     assert_eq!(identify["d"]["properties"]["browser"], "oxicord");
-    // ペイロードの圧縮は頼まない
+    // Payload compression is not requested
     assert!(identify["d"].get("compress").is_none(), "{identify}");
     assert!(identify["d"].get("shard").is_none(), "{identify}");
 
@@ -52,7 +52,7 @@ async fn etf_identifies_dispatches_and_resumes() {
         oxicord_model::ApplicationId::new(SNOWFLAKE + 2)
     );
 
-    // コマンドも ETF で送る。ID は文字列 (binary) で、null は nil
+    // Commands are sent as ETF too. IDs are strings (binaries), and null is nil
     let update = UpdateVoiceState {
         guild_id: oxicord_model::GuildId::new(SNOWFLAKE + 1),
         channel_id: None,
@@ -65,12 +65,12 @@ async fn etf_identifies_dispatches_and_resumes() {
     assert_eq!(op4["d"]["channel_id"], Value::Null);
     assert_eq!(op4["d"]["self_deaf"], true);
 
-    // Discord から求められたハートビートも ETF で、seq は整数
+    // Heartbeats requested by Discord are ETF too, and seq is an integer
     conn.send(json!({"op":HEARTBEAT,"d":null})).await;
     assert_eq!(conn.recv_op_without_ack(HEARTBEAT).await["d"], 1);
     conn.ack().await;
 
-    // Dispatch は JSON に直して渡す。snowflake は JSON と同じく文字列になり、型にもできる
+    // Dispatches are converted to JSON. Snowflakes become strings as in JSON and can be turned into types
     conn.send(json!({"op":DISPATCH,"t":"TYPING_START","s":2,"d":{
         "channel_id":(SNOWFLAKE + 3).to_string(),
         "user_id":SNOWFLAKE.to_string(),
@@ -96,7 +96,7 @@ async fn etf_identifies_dispatches_and_resumes() {
         oxicord_model::ChannelId::new(SNOWFLAKE + 3)
     );
 
-    // 繋ぎ直しても ETF のまま Resume する
+    // Even after reconnecting, Resume stays ETF
     conn.send(json!({"op":RECONNECT,"d":null})).await;
     assert_eq!(conn.expect_close().await, Some(4000));
     next_disconnected(&mut events).await;
@@ -116,8 +116,8 @@ async fn etf_identifies_dispatches_and_resumes() {
     join(task).await.unwrap();
 }
 
-/// 読めない ETF は、読めない JSON と同じく捨てて接続を保つ (繋ぎ直すと、Resume で同じものが
-/// また届いて繰り返すため)。
+/// Unreadable ETF is dropped and the connection kept, like unreadable JSON (reconnecting would make Resume
+/// deliver the same thing again, repeating forever).
 #[cfg(feature = "etf")]
 #[tokio::test]
 async fn etf_ignores_unreadable_payload() {
@@ -149,7 +149,7 @@ async fn etf_ignores_unreadable_payload() {
     stop(&handle, task).await;
 }
 
-/// Hello を読めなければ、その接続は捨てて繋ぎ直す。
+/// If Hello cannot be read, the connection is discarded and reestablished.
 #[cfg(feature = "etf")]
 #[tokio::test]
 async fn etf_reconnects_when_hello_is_unreadable() {
@@ -160,7 +160,7 @@ async fn etf_reconnects_when_hello_is_unreadable() {
         .send(WsMessage::binary(vec![131, 0xEE]))
         .await
         .unwrap();
-    // 繋ぎ直してきた接続では、ふつうに Identify まで進む
+    // The reconnected connection proceeds to Identify as usual
     let (mut conn2, _) = server.accept().await;
     conn2.etf = true;
     conn2.expect_identify().await;
@@ -193,7 +193,7 @@ async fn shards_use_etf() {
     }
     shards.sort_by_key(|(_, identify)| identify["d"]["shard"][0].as_u64());
     for (i, (_, identify)) in shards.iter().enumerate() {
-        // shard は ETF の list で届き、[番号, 数] に読める
+        // shard arrives as an ETF list and reads as [number, count]
         assert_eq!(identify["d"]["shard"], json!([i, 2]));
     }
     let [(conn0, _), (conn1, _)] = &mut shards[..] else {
@@ -211,7 +211,7 @@ async fn shards_use_etf() {
     let e = next_shard(&mut events).await;
     assert!(matches!((e.shard, e.event), (1, GatewayEvent::Dispatch(d)) if d.seq == 2));
 
-    // サーバーに向けたコマンドは、そのサーバーのシャードに ETF で届く
+    // Commands for a guild arrive as ETF on that guild's shard
     let update = UpdateVoiceState {
         guild_id: guild(1),
         channel_id: Some(oxicord_model::ChannelId::new(SNOWFLAKE)),

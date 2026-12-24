@@ -1,9 +1,9 @@
-//! 通信の圧縮 (transport compression)。
+//! Transport compression.
 
 use super::*;
 use crate::payload::opcode::{HELLO, RESUME};
 
-/// 圧縮するときの Discord の役。1 つの接続で 1 つの圧縮の状態を使い続ける。
+/// Discord's role when compressing. Keeps one compression state for the whole connection.
 enum Packer {
     #[cfg(feature = "zlib-stream")]
     Zlib(crate::compression::testing::ZlibCompressor),
@@ -12,7 +12,7 @@ enum Packer {
 }
 
 impl Packer {
-    /// 新しい接続のための、まっさらな圧縮の状態。
+    /// A fresh compression state for a new connection.
     fn new(compression: Compression) -> Self {
         match compression {
             #[cfg(feature = "zlib-stream")]
@@ -38,15 +38,15 @@ impl Packer {
 }
 
 impl FakeGatewayConn {
-    /// 圧縮して 1 つの binary メッセージで送る。
+    /// Compresses and sends in a single binary message.
     async fn send_packed(&mut self, packer: &mut Packer, v: Value) {
         let data = packer.pack(&self.encode(&v));
         self.ws.send(WsMessage::binary(data)).await.unwrap();
     }
 }
 
-/// 圧縮した接続で、Hello から Dispatch まで受け取り、繋ぎ直すと新しい状態で読む。
-/// ETF のときは、Discord の役も ETF で送り、こちらから届くものも ETF で読む。
+/// On a compressed connection, receives everything from Hello to a Dispatch, and after reconnecting reads with a fresh state.
+/// With ETF, Discord's role sends ETF too, and what we send is read as ETF.
 async fn receives_compressed_payloads(compression: Compression, query: &str, encoding: Encoding) {
     let etf = encoding != Encoding::Json;
     let server = FakeGateway::new().await;
@@ -69,7 +69,7 @@ async fn receives_compressed_payloads(compression: Compression, query: &str, enc
         json!({"op":HELLO,"d":{"heartbeat_interval":LONG_INTERVAL_MS}}),
     )
     .await;
-    // こちらから送るものは圧縮しない
+    // What we send is not compressed
     let identify = conn.recv_op(IDENTIFY).await;
     assert_eq!(identify["d"]["token"], TOKEN);
     assert!(identify["d"].get("compress").is_none());
@@ -97,7 +97,7 @@ async fn receives_compressed_payloads(compression: Compression, query: &str, enc
     assert_eq!(conn.expect_close().await, Some(4000));
     next_disconnected(&mut events).await;
 
-    // 新しい接続は、新しい圧縮の状態で始まる。読めるなら、展開の状態も作り直している
+    // A new connection starts with a fresh compression state. If it is readable, the decompression state was recreated too
     let (mut conn, path) = server.accept().await;
     conn.etf = etf;
     assert!(
@@ -166,7 +166,7 @@ async fn zlib_stream_payload_split_across_messages() {
     .await;
     conn.recv_op(IDENTIFY).await;
 
-    // 1 つのペイロードを 3 つの binary メッセージに分けて送る。末尾の印が来るまでためる
+    // Sends one payload split into 3 binary messages. Data is buffered until the end marker arrives
     let data = packer.pack(&conn.encode(&server.ready(1)));
     for part in data.chunks(data.len().div_ceil(3)) {
         conn.ws
@@ -199,7 +199,7 @@ async fn reconnects_on_corrupt_compressed_data() {
     conn.send_packed(&mut packer, server.ready(1)).await;
     assert!(matches!(next(&mut events).await, GatewayEvent::Ready(_)));
 
-    // 展開できないデータ。状態が壊れるので、接続を捨てて Resume で繋ぎ直す
+    // Data that cannot be decompressed. The state breaks, so the connection is discarded and reconnected with Resume
     conn.ws
         .send(WsMessage::binary(vec![0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF]))
         .await

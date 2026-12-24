@@ -1,4 +1,4 @@
-//! 1 つの接続の基本の流れ: Identify、イベント、コマンド、ハートビート、止まるとき。
+//! The basic flow of a single connection: Identify, events, commands, heartbeats, and stopping.
 
 use super::*;
 
@@ -13,7 +13,7 @@ async fn identifies_dispatches_and_sends_commands() {
     let (mut conn, path) = server.accept().await;
     assert_eq!(path, "/?v=10&encoding=json");
 
-    // Ready の前に頼んだコマンドは、Ready まで送られない
+    // Commands requested before Ready are not sent until Ready
     let update = UpdateVoiceState {
         guild_id: oxicord_model::GuildId::new(2),
         channel_id: Some(oxicord_model::ChannelId::new(9)),
@@ -25,7 +25,7 @@ async fn identifies_dispatches_and_sends_commands() {
     let identify = conn.expect_identify().await;
     assert_eq!(identify["d"]["token"], TOKEN);
     assert_eq!(identify["d"]["intents"], 1 | (1 << 9));
-    // シャードを指定しない接続は shard を送らない
+    // A connection without a shard does not send shard
     assert!(identify["d"].get("shard").is_none(), "{identify}");
     conn.expect_quiet(QUIET).await;
 
@@ -57,7 +57,7 @@ async fn identifies_dispatches_and_sends_commands() {
 #[tokio::test]
 async fn heartbeats_with_seq_and_measures_latency() {
     let server = FakeGateway::new().await;
-    // events を捨てると「受け取り手がいない」として Gateway が止まるので持っておく
+    // Dropping events stops the Gateway as "no receiver", so keep it
     let Gateway {
         handle,
         events: _events,
@@ -65,13 +65,13 @@ async fn heartbeats_with_seq_and_measures_latency() {
     } = Gateway::spawn(server.config());
     let (mut conn, _) = server.accept().await;
 
-    // 定期のハートビートと、求められて送るものを取り違えないよう、間隔は長めにする
+    // Use a longish interval so regular heartbeats are not confused with requested ones
     let interval = Duration::from_secs(1);
     conn.hello(interval.as_millis() as u64).await;
     conn.recv_op_without_ack(IDENTIFY).await;
     conn.send(server.ready(7)).await;
 
-    // 決まった間隔のハートビートは、最後の seq を持つ
+    // Regular heartbeats carry the last seq
     let hb = conn.recv_op_without_ack(HEARTBEAT).await;
     assert_eq!(hb["d"], 7);
     assert_eq!(handle.latency(), None);
@@ -86,8 +86,8 @@ async fn heartbeats_with_seq_and_measures_latency() {
     .expect("latency was not measured");
     assert!(handle.latency().unwrap() >= Duration::from_millis(20));
 
-    // Discord から求められたら、間隔を待たずにすぐ送る。
-    // 次の定期送信 (ほぼ 1 間隔後) より十分前に届けばよい
+    // When Discord requests one, it is sent immediately without waiting for the interval.
+    // It only needs to arrive well before the next regular send (about one interval later)
     conn.send(json!({"op":HEARTBEAT,"d":null})).await;
     let v = timeout(interval / 2, conn.recv_raw())
         .await
@@ -115,7 +115,7 @@ async fn stops_on_fatal_close() {
     assert_eq!(err.reason(), "bye");
     assert!(err.to_string().contains("authentication failed"));
     assert!(!err.to_string().contains(TOKEN));
-    // Ready の前に止まったので Disconnected は来ない
+    // It stopped before Ready, so no Disconnected comes
     assert!(events.recv().await.is_none());
 }
 
@@ -165,7 +165,7 @@ async fn ignores_unreadable_payload() {
 
     conn.ws.send(WsMessage::text("{not json")).await.unwrap();
     conn.dispatch("TYPING_START", 2, json!({})).await;
-    // 接続は切れず、次のイベントがそのまま届く
+    // The connection is not dropped, and the next event arrives as usual
     assert!(matches!(next(&mut events).await, GatewayEvent::Dispatch(d) if d.seq == 2));
     conn.expect_quiet(QUIET).await;
 
