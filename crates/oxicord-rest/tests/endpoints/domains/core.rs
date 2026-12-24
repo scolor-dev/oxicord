@@ -1,4 +1,4 @@
-//! 分野: core (ユーザー・Gateway・サーバー・チャンネル・メンバー・ロール・絵文字・スタンプ・ボイス)
+//! Area: core (users, Gateway, guilds, channels, members, roles, emojis, stickers, voice)
 
 use oxicord_rest::endpoints::*;
 
@@ -130,11 +130,11 @@ fn members(r: &mut Registry) {
     r.op("update_my_guild_member", |s| {
         UpdateMyGuildMember::new(s.path("guild_id"), s.body()).reason(s.reason())
     });
-    // 仕様になく、guild.mdx にだけある (非推奨)
+    // Not in the spec; only in guild.mdx (deprecated)
     #[expect(deprecated, reason = "the deprecated endpoint is still registered")]
     r.docs_only("PATCH /guilds/{}/members/@me/nick", DocsAuth::Bot, || {
         UpdateMyGuildMemberNick::new(oxicord_model::GuildId::new(1), Default::default())
-            .reason("理由")
+            .reason("reason")
     });
     r.op("add_guild_member_role", |s| {
         AddGuildMemberRole::new(s.path("guild_id"), s.path("user_id"), s.path("role_id"))

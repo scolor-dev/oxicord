@@ -1,29 +1,30 @@
-//! oxicord-rest のエンドポイントが、Discord の公式仕様のエンドポイントを取りこぼしていないかを
-//! 確かめる。
+//! Checks that the oxicord-rest endpoints do not miss any endpoint of Discord's official spec.
 //!
-//! 仕様 (spec/discord-openapi.json) のすべての操作 (`operationId`) は、次のどれかに
-//! 入っていなければならない。
+//! Every operation (`operationId`) in the `OpenAPI` spec (spec/discord-openapi.json) must be in
+//! exactly one of the following.
 //!
-//! - 受け持ち済み: `domains/*.rs` で、エンドポイントの構造体を作る関数を登録する。
-//!   仕様の例の値で作り、次を確かめる。
-//!   - (a) 構造体の名前が `operationId` と同じ。メソッドとパスの形が仕様と同じで、
-//!     パスの値が正しい場所に入る。
-//!   - (b) 仕様のすべてのクエリを、同じ名前で、入れた値のとおりに送る (仕様にないものは送らない)。
-//!   - (c) 本文の型が、仕様の本文の例 (選択肢ごと) をすべて読み・書ける (`not read` /
-//!     `not written` がない)。送った JSON・multipart の部分が仕様のとおり。
-//!   - (d) 応答の型が、成功したときのすべての応答の例 (選択肢ごと) を読み落としなく読める。
-//!     本文のない応答 (204) も読める。JSON でない応答は [`oxicord_rest::RawResponse`]。
-//!   - (e) 認証が仕様の `security` と合う。
-//!   - (f) 公式ドキュメント (spec/discord-docs/*.mdx) が `X-Audit-Log-Reason` に対応すると
-//!     書いているものは理由を送れ、書いていないものは送らない。
-//! - 除外: `domains/*.rs` の `exclude` に理由を書く。
-//! - 未着手: `pending/*.txt` に書く (作業中だけ。最終的には空にする)。
+//! - Covered: register a function that builds the endpoint struct in `domains/*.rs`.
+//!   It is built from the spec's example values, and the following are checked.
+//!   - (a) The struct name equals the `operationId`. The method and path shape match the spec,
+//!     and path values go in the right places.
+//!   - (b) Every query parameter in the spec is sent under the same name, exactly as given
+//!     (nothing outside the spec is sent).
+//!   - (c) The body type can read and write every body example in the spec (per choice) (no
+//!     `not read` / `not written`). The JSON and multipart parts sent match the spec.
+//!   - (d) The response type reads every success response example (per choice) without missing
+//!     anything. Responses without a body (204) can be read too. Non-JSON responses use
+//!     [`oxicord_rest::RawResponse`].
+//!   - (e) Authentication matches the spec's `security`.
+//!   - (f) Those the official docs (spec/discord-docs/*.mdx) say support `X-Audit-Log-Reason`
+//!     can send a reason; the others do not send one.
+//! - Excluded: write the reason in `exclude` in `domains/*.rs`.
+//! - Pending: list it in `pending/*.txt` (only while work is in progress; empty in the end).
 //!
-//! 仕様になく公式ドキュメントにだけあるエンドポイント ([`docs::DOCS_ONLY`]。`OAuth2` の
-//! トークンの URL など) も、受け持ち済み (`Registry::docs_only`)・除外
-//! (`Registry::docs_only_exclude`)・未着手 (`docs_only_pending.txt`) のどれかに入れる。
+//! Endpoints that are not in the `OpenAPI` spec but only in the official docs ([`docs::DOCS_ONLY`];
+//! the `OAuth2` token URL, etc.) must also be covered (`Registry::docs_only`), excluded
+//! (`Registry::docs_only_exclude`), or pending (`docs_only_pending.txt`).
 //!
-//! 仕様の例は oxicord-model の `tests/coverage/spec.rs` で作る (同じファイルを読みこむ)。
+//! The spec examples are built by `tests/coverage/spec.rs` of oxicord-model (this loads the same file).
 
 #[path = "../../../oxicord-model/tests/coverage/spec.rs"]
 #[expect(
@@ -48,7 +49,7 @@ fn registry() -> Registry {
     r
 }
 
-/// `pending/*.txt` の操作と、その分野。1 行に 1 つ書き、`#` から後ろは注釈。
+/// The operations in `pending/*.txt` and their areas. One per line; everything after `#` is a comment.
 fn pending() -> Vec<(String, String)> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/endpoints/pending");
     let mut out = Vec::new();
@@ -59,7 +60,7 @@ fn pending() -> Vec<(String, String)> {
             .expect("read pending")
             .lines()
         {
-            // `#` から後ろは注釈
+            // Everything after `#` is a comment
             let line = line.split('#').next().unwrap_or("").trim();
             if !line.is_empty() {
                 out.push((line.to_owned(), area.clone()));
@@ -75,7 +76,7 @@ fn every_spec_operation_is_accounted_for() {
     assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));
 }
 
-/// 仕様のすべての操作が、受け持ち済み・除外・未着手のちょうど 1 つに入っているか。
+/// Whether every spec operation is in exactly one of covered, excluded, or pending.
 fn accounting_problems(r: &Registry, pending: &[(String, String)]) -> Vec<String> {
     let mut seen: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for (id, _) in &r.checks {
@@ -109,7 +110,7 @@ fn accounting_problems(r: &Registry, pending: &[(String, String)]) -> Vec<String
     problems
 }
 
-/// `docs_only_pending.txt` のエンドポイント (`GET /path/{}` の形)。`#` から後ろは注釈。
+/// The endpoints in `docs_only_pending.txt` (in the `GET /path/{}` form). Everything after `#` is a comment.
 fn docs_only_pending() -> Vec<String> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -170,7 +171,7 @@ fn checked_operations_match_the_spec() {
     let mut report = Vec::new();
     for (id, check) in &r.checks {
         let Some(op) = OPS.get(id) else {
-            continue; // every_spec_operation_is_accounted_for が見つける
+            continue; // every_spec_operation_is_accounted_for finds it
         };
         for p in check(op) {
             report.push(format!("{id}: {p}"));
@@ -179,9 +180,9 @@ fn checked_operations_match_the_spec() {
     assert!(report.is_empty(), "\n{}\n", report.join("\n"));
 }
 
-/// 進み具合 (`cargo test -p oxicord-rest --test endpoints -- --ignored --nocapture`)。
+/// Progress (`cargo test -p oxicord-rest --test endpoints -- --ignored --nocapture`).
 #[test]
-#[ignore = "進み具合を表示するだけ"]
+#[ignore = "only prints progress"]
 fn progress() {
     let r = registry();
     let mut by_area: BTreeMap<String, usize> = BTreeMap::new();
@@ -207,7 +208,7 @@ fn progress() {
     );
 }
 
-/// 確かめる仕組みそのものが、取りこぼしを見つけられること。
+/// The checking machinery itself can find gaps.
 mod self_test {
     use oxicord_model::{EditGuild, Guild, GuildId};
     use oxicord_rest::{Body, Query, Request, Route};
@@ -225,7 +226,7 @@ mod self_test {
         problems.iter().any(|p| p.contains(needle))
     }
 
-    /// 仕様と同じ `get_guild` (`GET /guilds/{guild_id}?with_counts=`) を、わざと間違えて作る。
+    /// The spec's `get_guild` (`GET /guilds/{guild_id}?with_counts=`), deliberately built wrong.
     struct GetGuild {
         guild_id: GuildId,
         template: &'static str,
@@ -292,7 +293,7 @@ mod self_test {
             "{problems:?}"
         );
 
-        // 名前を間違えて送る
+        // Sends under the wrong name
         let mut r = Registry::default();
         r.op("get_guild", |s| GetGuild {
             guild_id: s.path("guild_id"),
@@ -311,7 +312,7 @@ mod self_test {
         );
     }
 
-    /// `update_guild` の本文を、項目の足りない型で読む。
+    /// Reads the `update_guild` body with a type missing fields.
     #[derive(Debug, Serialize, Deserialize)]
     struct OnlyName {
         name: Option<String>,
@@ -353,7 +354,7 @@ mod self_test {
         });
         let problems = run(&r);
         assert!(has(&problems, "not read: description"), "{problems:?}");
-        // 名前も間違っている
+        // The name is wrong too
         assert!(
             has(&problems, "type name UpdateGuildWith should be UpdateGuild"),
             "{problems:?}"
@@ -378,7 +379,7 @@ mod self_test {
         );
     }
 
-    /// 応答の型が項目を読み落とす。
+    /// The response type misses fields.
     #[derive(Debug, Deserialize)]
     struct OnlyId {
         #[expect(dead_code, reason = "the field exists only to be deserialized")]
@@ -413,8 +414,8 @@ mod self_test {
     #[test]
     fn finds_operations_listed_twice_or_missing() {
         let mut r = Registry::default();
-        r.exclude("get_guild", "理由");
-        r.exclude("no_such_operation", "理由");
+        r.exclude("get_guild", "reason");
+        r.exclude("no_such_operation", "reason");
         let pending = vec![("get_guild".to_owned(), "core".to_owned())];
         let problems = crate::accounting_problems(&r, &pending);
         assert!(
@@ -434,7 +435,7 @@ mod self_test {
         );
     }
 
-    /// `GET /guilds/{guild_id}/widget.png` (応答は PNG)。
+    /// `GET /guilds/{guild_id}/widget.png` (the response is a PNG).
     struct GetGuildWidgetPng<T> {
         guild_id: GuildId,
         style: Option<String>,
@@ -485,7 +486,7 @@ mod self_test {
         assert!(has(&problems, "response 200 is image/png"), "{problems:?}");
     }
 
-    /// `POST /channels/{channel_id}/messages` (ファイルも送れる)。
+    /// `POST /channels/{channel_id}/messages` (can send files too).
     struct CreateMessage {
         channel_id: oxicord_model::ChannelId,
         body: oxicord_model::CreateMessage,
@@ -518,7 +519,7 @@ mod self_test {
         });
         assert_eq!(run(&r), Vec::<String>::new());
 
-        // ファイルを渡せない
+        // Cannot pass files
         let mut r = Registry::default();
         r.op("create_message", |s| CreateMessage {
             channel_id: s.path("channel_id"),

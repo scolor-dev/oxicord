@@ -1,4 +1,4 @@
-//! 仕様の操作と、それを受け持つエンドポイントの構造体の対応表。
+//! The table mapping spec operations to the endpoint structs that cover them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -20,26 +20,26 @@ type DocsOnlyFn = Box<dyn Fn() -> Vec<String> + Send + Sync>;
 pub struct Registry {
     pub checks: Vec<(&'static str, CheckFn)>,
     pub excluded: Vec<(&'static str, &'static str)>,
-    /// 仕様にないエンドポイント (`POST /oauth2/token` の形, 確かめる関数)。
+    /// Endpoints not in the `OpenAPI` spec (in the `POST /oauth2/token` form, check function).
     pub docs_only: Vec<(&'static str, DocsOnlyFn)>,
-    /// 受け持たない、仕様にないエンドポイント (`PUT /path/{}` の形, 理由)。
+    /// Endpoints not in the `OpenAPI` spec that are not covered (in the `PUT /path/{}` form, reason).
     pub docs_only_excluded: Vec<(&'static str, &'static str)>,
 }
 
-/// ドキュメントが書いている、仕様にないエンドポイントの認証。
+/// The authentication the docs state for an endpoint not in the `OpenAPI` spec.
 #[derive(Debug, Clone, Copy)]
 pub enum DocsAuth {
-    /// bot のトークン。
+    /// The bot token.
     Bot,
-    /// アプリがクライアントの ID と秘密で名乗る (`OAuth2` のトークンの URL。Basic か本文)。
+    /// The app identifies itself with the client ID and secret (the `OAuth2` token URL; Basic or in the body).
     Client,
 }
 
 impl Registry {
-    /// 仕様の操作 `id` を、`build` が作るエンドポイント `R` で受け持つ。
+    /// Covers the spec operation `id` with the endpoint `R` that `build` builds.
     ///
-    /// `build` は [`Sampler`] から仕様の例の値をもらって `R` を作る。パスの値・クエリ・
-    /// 本文・監査ログの理由など、仕様 (とドキュメント) にあるものはすべて入れる。
+    /// `build` gets the spec's example values from a [`Sampler`] and builds `R`. Everything in
+    /// the spec (and the docs) goes in: path values, queries, the body, the audit log reason, etc.
     pub fn op<R>(&mut self, id: &'static str, build: fn(&mut Sampler) -> R)
     where
         R: Request + 'static,
@@ -57,7 +57,7 @@ impl Registry {
         ));
     }
 
-    /// JSON でない本文を返す操作 (`R::Response` が [`RawResponse`])。
+    /// An operation that returns a non-JSON body (`R::Response` is [`RawResponse`]).
     pub fn raw<R>(&mut self, id: &'static str, build: fn(&mut Sampler) -> R)
     where
         R: Request<Response = RawResponse> + 'static,
@@ -68,8 +68,8 @@ impl Registry {
         ));
     }
 
-    /// 仕様は JSON を返すと書いているが、実際の Discord は JSON でない本文も返す操作
-    /// (`R::Response` が [`RawResponse`])。応答の形は確かめない (どんな本文でも読めるため)。
+    /// An operation the `OpenAPI` spec says returns JSON, but for which real Discord also returns
+    /// non-JSON bodies (`R::Response` is [`RawResponse`]). The response shape is not checked (any body can be read).
     pub fn raw_any<R>(&mut self, id: &'static str, build: fn(&mut Sampler) -> R)
     where
         R: Request<Response = RawResponse> + 'static,
@@ -80,13 +80,13 @@ impl Registry {
         ));
     }
 
-    /// 仕様になくドキュメントにだけあるエンドポイント `route` (`POST /oauth2/token` の形。
-    /// パスの値は `{}`) を、`build` が作るエンドポイント `R` で受け持つ。`auth` はドキュメントが
-    /// 書いている認証。
+    /// Covers the endpoint `route` that is only in the docs, not in the `OpenAPI` spec (in the
+    /// `POST /oauth2/token` form, path values as `{}`), with the endpoint `R` that `build` builds.
+    /// `auth` is the authentication the docs state.
     ///
-    /// 仕様の例がないので、確かめるのはメソッドとパスの形・認証・監査ログの理由だけ。
-    /// `build` は、ドキュメントが `X-Audit-Log-Reason` に対応すると書いていれば理由を入れる。
-    /// 本文と応答は、エンドポイントごとのテスト (偽の HTTP サーバー) で確かめる。
+    /// There are no spec examples, so only the method and path shape, authentication, and the
+    /// audit log reason are checked. `build` adds a reason if the docs say it supports
+    /// `X-Audit-Log-Reason`. The body and response are checked by the per-endpoint tests (fake HTTP server).
     pub fn docs_only<R: Request + 'static>(
         &mut self,
         route: &'static str,
@@ -129,43 +129,43 @@ impl Registry {
         ));
     }
 
-    /// 仕様になくドキュメントにだけあるエンドポイント `route` は受け持たない (理由を書く)。
+    /// Does not cover the endpoint `route` that is only in the docs, not in the `OpenAPI` spec (with a reason).
     pub fn docs_only_exclude(&mut self, route: &'static str, reason: &'static str) {
         self.docs_only_excluded.push((route, reason));
     }
 
-    /// 仕様の操作 `id` は受け持たない (理由を書く)。
+    /// Does not cover the spec operation `id` (with a reason).
     pub fn exclude(&mut self, id: &'static str, reason: &'static str) {
         self.excluded.push((id, reason));
     }
 }
 
 enum ResponseKind {
-    /// JSON の値 (本文がなければ None) を読み、問題を返す。
+    /// Reads the JSON value (None if there is no body) and returns the problems.
     Json(fn(Option<&Value>) -> Vec<String>),
-    /// JSON でない本文 ([`RawResponse`])。仕様も JSON でない形を書いていなければならない。
+    /// A non-JSON body ([`RawResponse`]). The `OpenAPI` spec must also describe a non-JSON shape.
     Raw,
-    /// どんな本文でも受け取る ([`RawResponse`])。仕様の形は見ない ([`Registry::raw_any`])。
+    /// Accepts any body ([`RawResponse`]). The spec's shape is not checked ([`Registry::raw_any`]).
     RawAny,
 }
 
-/// 例の値を作り、使われたものを覚えておく。
+/// Makes example values and remembers which were used.
 pub struct Sampler<'a> {
     op: &'a Op,
     problems: Vec<String>,
-    /// パスの値の名前と、入れた値 (パスに出る形)。
+    /// The names of path values and the values put in (as they appear in the path).
     path: BTreeMap<String, String>,
-    /// クエリの名前と、入れた値の JSON。
+    /// The names of query parameters and the JSON of the values put in.
     query: BTreeMap<String, Value>,
-    /// 本文の例 (最初の選択肢)。
+    /// The body example (the first choice).
     body: Option<Value>,
     files: usize,
     reason: Option<String>,
 }
 
-/// 例のファイルの中身。
+/// The contents of the example file.
 const FILE_DATA: &[u8] = b"\x89PNG sample";
-/// 例の監査ログの理由 (URL エンコードが要る文字を含める)。
+/// The example audit log reason (includes characters that need URL encoding).
 const REASON: &str = "テスト: reason/1";
 
 impl<'a> Sampler<'a> {
@@ -181,7 +181,7 @@ impl<'a> Sampler<'a> {
         }
     }
 
-    /// パスの値。名前ごとに違う値にする (入れる場所を取り違えたら分かるように)。
+    /// A path value. A different value per name (so putting it in the wrong place is noticed).
     pub fn path<T: DeserializeOwned>(&mut self, name: &str) -> T {
         let Some(param) = self.op.param("path", name) else {
             panic!("no path parameter {name}");
@@ -196,7 +196,7 @@ impl<'a> Sampler<'a> {
             .as_str()
             .is_some_and(|r| r.ends_with("/SnowflakeType"))
             || param["schema"]["format"] == "snowflake";
-        // 整数 (投票の答えの番号など) は数で渡す
+        // Integers (poll answer numbers, etc.) are passed as numbers
         if param["schema"]["type"] == "integer" {
             let n = index as u64 + 1;
             self.path.insert(name.to_owned(), n.to_string());
@@ -211,7 +211,7 @@ impl<'a> Sampler<'a> {
         decode(Value::String(text), &format!("path {name}"))
     }
 
-    /// クエリの値 (仕様の例)。
+    /// A query value (the spec's example).
     pub fn query<T: DeserializeOwned>(&mut self, name: &str) -> T {
         let Some(param) = self.op.param("query", name) else {
             panic!("no query parameter {name}");
@@ -221,8 +221,8 @@ impl<'a> Sampler<'a> {
         decode(value, &format!("query {name}"))
     }
 
-    /// 本文 (仕様の例)。選択肢のある型は、すべての選択肢を `T` で読めるか確かめ、
-    /// 最初の選択肢を返す。
+    /// The body (the spec's example). For types with choices, checks that `T` reads every
+    /// choice, and returns the first one.
     pub fn body<T: DeserializeOwned + Serialize>(&mut self) -> T {
         let (schema, multipart_only) = match (
             self.op.body("application/json"),
@@ -249,30 +249,30 @@ impl<'a> Sampler<'a> {
         decode(sample, "body")
     }
 
-    /// 送るファイル (1 つ)。
+    /// A file to send (one).
     pub fn file(&mut self) -> File {
         self.files += 1;
         File::new("sample.png", FILE_DATA.to_vec()).content_type("image/png")
     }
 
-    /// 送るファイル (`files[n]` で送るもの。2 つ)。
+    /// Files to send (sent as `files[n]`; two).
     pub fn files(&mut self) -> Vec<File> {
         vec![self.file(), self.file()]
     }
 
-    /// 監査ログの理由。
+    /// The audit log reason.
     pub fn reason(&mut self) -> String {
         self.reason = Some(REASON.to_owned());
         REASON.to_owned()
     }
 
-    /// `OAuth2` のアクセストークン。
+    /// An `OAuth2` access token.
     pub fn token(&mut self) -> BearerToken {
         BearerToken::new("sample-access-token")
     }
 }
 
-/// 読めなければ panic する (`check` が問題として拾う)。
+/// Panics if it cannot be read (`check` picks it up as a problem).
 fn decode<T: DeserializeOwned>(value: Value, what: &str) -> T {
     match serde_json::from_value(value.clone()) {
         Ok(v) => v,
@@ -280,7 +280,7 @@ fn decode<T: DeserializeOwned>(value: Value, what: &str) -> T {
     }
 }
 
-/// 全項目を入れた JSON `sample` を `T` で読み、読み落とし・書き落としを探す。
+/// Reads the JSON `sample` with all fields set as `T`, and looks for fields missed when reading or writing.
 pub fn check_object<T: DeserializeOwned + Serialize>(sample: &Value) -> Vec<String> {
     let mut problems = Vec::new();
     let mut ignored = Vec::new();
@@ -302,10 +302,10 @@ pub fn check_object<T: DeserializeOwned + Serialize>(sample: &Value) -> Vec<Stri
     problems
 }
 
-/// 応答の JSON (本文がなければ None) を `T` で読み、読み落としを探す。
+/// Reads the response JSON (None if there is no body) as `T`, and looks for fields missed when reading.
 fn decode_response<T: DeserializeOwned>(sample: Option<&Value>) -> Vec<String> {
     let Some(sample) = sample else {
-        // 本文なし (204) は null として読む
+        // No body (204) is read as null
         return match serde_json::from_value::<T>(Value::Null) {
             Ok(_) => Vec::new(),
             Err(e) => vec![format!("cannot read an empty response: {e}")],
@@ -317,7 +317,7 @@ fn decode_response<T: DeserializeOwned>(sample: Option<&Value>) -> Vec<String> {
     }) {
         Ok(_) => ignored
             .into_iter()
-            // 項目のない値をまるごと捨てた (`IgnoredAny`) なら、読み落としはない
+            // If a value without fields was discarded whole (`IgnoredAny`), nothing was missed
             .filter(|p| !(p == "." && spec::paths(sample).is_empty()))
             .map(|p| format!("not read: {p}"))
             .collect(),
@@ -325,7 +325,7 @@ fn decode_response<T: DeserializeOwned>(sample: Option<&Value>) -> Vec<String> {
     }
 }
 
-/// `snake_case` の `operationId` を、構造体の名前 (`UpperCamelCase`) にする。
+/// Turns a `snake_case` `operationId` into a struct name (`UpperCamelCase`).
 pub fn type_name_of(id: &str) -> String {
     id.split('_')
         .map(|w| {
@@ -337,18 +337,18 @@ pub fn type_name_of(id: &str) -> String {
         .collect()
 }
 
-/// `R` の名前 (モジュールと型引数を除いたもの)。
+/// The name of `R` (without the module and type arguments).
 fn short_type_name<R>() -> &'static str {
     let full = std::any::type_name::<R>();
     let base = full.split('<').next().unwrap_or(full);
     base.rsplit("::").next().unwrap_or(base)
 }
 
-/// 1 つの操作を確かめる。
+/// Checks one operation.
 fn check<R: Request>(op: &Op, build: fn(&mut Sampler) -> R, response: ResponseKind) -> Vec<String> {
     let mut problems = Vec::new();
 
-    // 名前
+    // Name
     let expected = type_name_of(op.id);
     if short_type_name::<R>() != expected {
         problems.push(format!(
@@ -382,7 +382,7 @@ fn check<R: Request>(op: &Op, build: fn(&mut Sampler) -> R, response: ResponseKi
     problems
 }
 
-/// (a) メソッドとパス。
+/// (a) Method and path.
 fn check_route<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec<String>) {
     let route = request.route();
     if route.method().as_str() != op.method {
@@ -411,7 +411,7 @@ fn check_route<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec
     }
 }
 
-/// (b) クエリ。仕様のすべての項目を、仕様と同じ名前で、入れた値のとおりに送るか。
+/// (b) Query. Whether every field in the spec is sent under the spec's name, exactly as given.
 fn check_query<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec<String>) {
     let mut query = Query::default();
     request.query(&mut query);
@@ -451,7 +451,7 @@ fn check_query<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec
             .filter(|(k, _)| k == name)
             .map(|(_, v)| v)
             .collect();
-        // 時刻は書き方が違っても同じ時刻ならよい
+        // Timestamps are fine if they denote the same time, even if written differently
         let date_time = op
             .param("query", name)
             .is_some_and(|p| p["schema"]["format"] == "date-time");
@@ -463,7 +463,7 @@ fn check_query<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec
     }
 }
 
-/// 時刻の文字列の並びが、同じ時刻を表すか。
+/// Whether sequences of timestamp strings denote the same times.
 fn same_times(a: &[&String], b: &[&String]) -> bool {
     let parse = |s: &str| serde_json::from_value::<oxicord_model::Timestamp>(Value::from(s)).ok();
     a.len() == b.len()
@@ -473,7 +473,7 @@ fn same_times(a: &[&String], b: &[&String]) -> bool {
         })
 }
 
-/// (c) 本文。
+/// (c) Body.
 fn check_body<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec<String>) {
     let body = match request.body() {
         Ok(b) => b,
@@ -492,7 +492,7 @@ fn check_body<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec<
         return;
     }
     let Some(sample) = &s.body else {
-        // 項目のない本文 (`{}`) は送らなくてよい
+        // An empty body (`{}`) need not be sent
         let empty = json.is_some_and(|j| spec::sample(j, 0) == serde_json::json!({}));
         if !(empty && matches!(body, Body::Empty)) {
             problems.push("the body was not sampled (Sampler::body)".into());
@@ -514,12 +514,12 @@ fn check_body<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec<
         (Body::Multipart(_), _, None) => {
             problems.push("sends multipart, but the spec has none".into());
         }
-        // 仕様の操作には x-www-form-urlencoded のものがない (OAuth2 のトークンの URL だけが使う)
+        // No spec operation uses x-www-form-urlencoded (only the OAuth2 token URL uses it)
         (Body::UrlEncoded(_), _, _) => {
             problems.push("sends x-www-form-urlencoded, but the spec has none".into());
         }
         (Body::Multipart(form), Some(_), Some(multipart)) => {
-            // JSON は payload_json に入れ、ファイルは files[n] で送る
+            // JSON goes in payload_json, and files are sent as files[n]
             let (_, spec_files) = ops::multipart_fields(multipart);
             let mut names = Vec::new();
             for part in form.parts() {
@@ -544,7 +544,7 @@ fn check_body<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec<
             }
         }
         (Body::Multipart(form), None, Some(multipart)) => {
-            // JSON を使わない multipart は、項目ごとの部分
+            // A multipart body without JSON has one part per field
             let (fields, spec_files) = ops::multipart_fields(multipart);
             let mut expected: BTreeSet<String> = fields.into_iter().collect();
             expected.extend(spec_files.iter().cloned());
@@ -567,7 +567,7 @@ fn check_body<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec<
         _ => problems.push("sends a kind of body this check does not know".into()),
     }
 
-    // ファイルを渡せる (仕様の multipart に files[n] がある) なら、渡せるようにしておく
+    // If files can be passed (the spec's multipart has files[n]), make it possible to pass them
     if let Some(multipart) = multipart {
         let (_, spec_files) = ops::multipart_fields(multipart);
         if !spec_files.is_empty() && s.files == 0 {
@@ -579,7 +579,7 @@ fn check_body<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec<
     }
 }
 
-/// 送った JSON に、例のすべての項目が入っているか。
+/// Whether the JSON sent contains every field of the example.
 fn check_sent_json(bytes: &[u8], sample: &Value, what: &str, problems: &mut Vec<String>) {
     let sent: Value = match serde_json::from_slice(bytes) {
         Ok(v) => v,
@@ -596,7 +596,7 @@ fn check_sent_json(bytes: &[u8], sample: &Value, what: &str, problems: &mut Vec<
     }
 }
 
-/// (d) 応答。成功したときのすべての応答を読めるか。
+/// (d) Response. Whether every success response can be read.
 fn check_response(op: &Op, kind: &ResponseKind, problems: &mut Vec<String>) {
     for (code, content) in op.successes() {
         match (kind, content) {
@@ -625,23 +625,23 @@ fn check_response(op: &Op, kind: &ResponseKind, problems: &mut Vec<String>) {
     }
 }
 
-/// 仕様は bot のトークンでもよいと書いているが、公式ドキュメントは `OAuth2` の
-/// アクセストークン (Bearer) だけと書いている操作。食い違うときはドキュメントに従う
-/// (src/endpoints/mod.rs)。
+/// Operations where the `OpenAPI` spec allows a bot token, but the official docs say only an
+/// `OAuth2` access token (Bearer). When they disagree, the docs win
+/// (src/endpoints/mod.rs).
 const BEARER_ONLY_PER_DOCS: &[&str] = &[
-    // application-commands.mdx の Permissions:
+    // Permissions in application-commands.mdx:
     // "Authenticating with a bot token will result in an error."
     "set_guild_application_command_permissions",
 ];
 
-/// (e) 認証。
+/// (e) Authentication.
 fn check_auth<R: Request>(op: &Op, request: &R, problems: &mut Vec<String>) {
     let security = op.security();
     let optional = security.iter().any(Vec::is_empty);
     let bot =
         security.iter().any(|s| s.contains(&"BotToken")) && !BEARER_ONLY_PER_DOCS.contains(&op.id);
     let oauth = security.iter().any(|s| s.contains(&"OAuth2"));
-    // URL の token で認証するものは、bot のトークンを送らない (グローバルの制限も受けない)
+    // Those authenticated by the token in the URL do not send the bot token (nor are subject to the global limit)
     let token_in_path =
         op.path.contains("{webhook_token}") || op.path.contains("{interaction_token}");
     let auth = request.auth();
@@ -649,8 +649,8 @@ fn check_auth<R: Request>(op: &Op, request: &R, problems: &mut Vec<String>) {
         Auth::None => optional,
         Auth::Bot => bot && !token_in_path,
         Auth::Bearer(_) => oauth && !bot,
-        // クライアントの ID と秘密で名乗る (Basic) のは、仕様にない OAuth2 のトークンの URL だけ。
-        // 知らない認証 (あとから足されたもの) も、仕様と合うとは言えない
+        // Identifying with the client ID and secret (Basic) is only for the OAuth2 token URL, which is not in the spec.
+        // Unknown authentication (added later) cannot be said to match the spec either
         _ => false,
     };
     if !ok {
@@ -669,7 +669,7 @@ fn check_auth<R: Request>(op: &Op, request: &R, problems: &mut Vec<String>) {
     }
 }
 
-/// (f) 監査ログの理由。ドキュメントが対応すると書いているものだけが送れるか。
+/// (f) Audit log reason. Whether only those the docs say support it can send one.
 fn check_reason<R: Request>(op: &Op, s: &Sampler, request: &R, problems: &mut Vec<String>) {
     let doc = ROUTES.get(&(op.method.clone(), docs::normalize(op.path)));
     let documented = doc.is_some_and(|r| r.audit_log_reason);

@@ -1,4 +1,4 @@
-//! 分野: `guild_admin` (監査ログ・AutoMod・BAN・連携・prune・ウィジェット・ようこそ画面・オンボーディング・テンプレート・参加申請など)
+//! Area: `guild_admin` (audit log, `AutoMod`, bans, integrations, prune, widget, welcome screen, onboarding, templates, join requests, etc.)
 
 use oxicord_model::RoleId;
 use oxicord_rest::endpoints::*;
@@ -105,7 +105,7 @@ fn bans(r: &mut Registry) {
 
 fn prune(r: &mut Registry) {
     r.op("preview_prune_guild", |s| {
-        // 仕様の例はカンマ区切りの文字列
+        // The spec's example is a comma-separated string
         let roles: Vec<RoleId> = s
             .query::<String>("include_roles")
             .split(',')

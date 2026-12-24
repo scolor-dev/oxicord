@@ -1,4 +1,4 @@
-//! 仕様の操作 (エンドポイント) の一覧と、そのサンプル。
+//! The list of spec operations (endpoints) and their samples.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -7,15 +7,15 @@ use serde_json::{Map, Value, json};
 
 use crate::spec::{self, SPEC};
 
-/// 仕様の 1 つの操作。
+/// One spec operation.
 pub struct Op {
     pub id: &'static str,
-    /// 大文字 (`GET` など)。
+    /// Uppercase (`GET`, etc.).
     pub method: String,
-    /// 仕様のパス (`/guilds/{guild_id}` など)。
+    /// The spec's path (`/guilds/{guild_id}`, etc.).
     pub path: &'static str,
     pub op: &'static Value,
-    /// パスと操作のパラメータ (`in` が `path` / `query`)。
+    /// The parameters of the path and the operation (`in` is `path` / `query`).
     pub params: Vec<&'static Value>,
 }
 
@@ -35,7 +35,7 @@ impl Op {
             .collect()
     }
 
-    /// 本文の `Content-Type` ごとの型。
+    /// The body type for each `Content-Type`.
     pub fn body(&self, content_type: &str) -> Option<&'static Value> {
         self.op
             .get("requestBody")?
@@ -48,7 +48,7 @@ impl Op {
         self.op.get("requestBody").is_some()
     }
 
-    /// 成功したとき (2xx) の応答。`(状態コード, Content-Type と型)`。本文がなければ None。
+    /// Success (2xx) responses: `(status code, Content-Type and type)`. None if there is no body.
     pub fn successes(&self) -> Vec<(&'static str, Option<(&'static str, &'static Value)>)> {
         let Some(responses) = self.op["responses"].as_object() else {
             return Vec::new();
@@ -66,7 +66,7 @@ impl Op {
             .collect()
     }
 
-    /// `security` の各選択肢 (`BotToken` / `OAuth2` / 空 = 認証なし)。
+    /// Each choice of `security` (`BotToken` / `OAuth2` / empty = no authentication).
     pub fn security(&self) -> Vec<Vec<&'static str>> {
         self.op["security"]
             .as_array()
@@ -84,7 +84,7 @@ impl Op {
     }
 }
 
-/// 仕様のすべての操作 (`operationId` の順)。
+/// Every spec operation (in `operationId` order).
 pub static OPS: LazyLock<BTreeMap<&'static str, Op>> = LazyLock::new(|| {
     let mut out = BTreeMap::new();
     let paths = SPEC["paths"].as_object().expect("paths");
@@ -118,9 +118,9 @@ pub static OPS: LazyLock<BTreeMap<&'static str, Op>> = LazyLock::new(|| {
     out
 });
 
-/// 型の例。選択肢のある型 (`oneOf` / `anyOf`) は選択肢ごと、選択肢の配列も選択肢ごとに作る。
+/// Examples of a type. Types with choices (`oneOf` / `anyOf`) get one per choice, and arrays of choices one per choice too.
 ///
-/// `$ref` は先にたどる (oxicord-model の型の確かめと同じ深さまで、全項目を入れるため)。
+/// `$ref` is followed first (to fill in every field, to the same depth as the oxicord-model type checks).
 pub fn samples(schema: &'static Value) -> Vec<Value> {
     let schema = resolve(schema);
     if let Some(choices) = choices(schema) {
@@ -143,7 +143,7 @@ pub fn samples(schema: &'static Value) -> Vec<Value> {
     vec![spec::sample(schema, 0)]
 }
 
-/// `{"$ref": "#/components/schemas/X"}` なら X の型。
+/// The type X for `{"$ref": "#/components/schemas/X"}`.
 fn resolve(schema: &'static Value) -> &'static Value {
     match schema
         .get("$ref")
@@ -155,7 +155,7 @@ fn resolve(schema: &'static Value) -> &'static Value {
     }
 }
 
-/// null でない選択肢。選択肢のない型なら None。
+/// The non-null choices. None for a type without choices.
 fn choices(schema: &'static Value) -> Option<Vec<&'static Value>> {
     let list = schema
         .get("oneOf")
@@ -168,7 +168,7 @@ fn choices(schema: &'static Value) -> Option<Vec<&'static Value>> {
     )
 }
 
-/// multipart の型の、項目の名前 (`allOf` の中も見る)。`(ファイルでない項目, ファイルの項目)`。
+/// The field names of a multipart type (also looking inside `allOf`): `(non-file fields, file fields)`.
 pub fn multipart_fields(schema: &'static Value) -> (Vec<String>, Vec<String>) {
     let mut fields = Vec::new();
     let mut files = Vec::new();
@@ -197,7 +197,7 @@ pub fn is_binary(schema: &Value) -> bool {
     schema.get("contentEncoding").and_then(Value::as_str) == Some("binary")
 }
 
-/// multipart だけの本文の例から、ファイルの項目を除く (ファイルは別に渡すため)。
+/// Removes the file fields from an example of a multipart-only body (files are passed separately).
 pub fn without_files(sample: Value, schema: &'static Value) -> Value {
     let (_, files) = multipart_fields(schema);
     match sample {

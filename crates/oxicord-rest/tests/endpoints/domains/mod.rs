@@ -1,4 +1,4 @@
-//! 分野ごとの登録。分野は `pending/<分野>.txt` と同じ。
+//! Registration per area. The areas are the same as `pending/<area>.txt`.
 
 mod application;
 mod core;

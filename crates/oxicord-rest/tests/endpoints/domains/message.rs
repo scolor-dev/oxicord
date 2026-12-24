@@ -1,4 +1,4 @@
-//! 分野: message (メッセージ・リアクション・ピン留め・スレッド・投票・検索)
+//! Area: message (messages, reactions, pins, threads, polls, search)
 
 use oxicord_rest::endpoints::*;
 
@@ -140,7 +140,7 @@ fn threads(r: &mut Registry) {
         CreateThreadFromMessage::new(s.path("channel_id"), s.path("message_id"), s.body())
             .reason(s.reason())
     });
-    // 仕様の multipart には files[n] がないが、フォーラムの投稿の最初のメッセージにファイルを付けられる
+    // The spec's multipart has no files[n], but files can be attached to the first message of a forum post
     r.op("create_thread", |s| {
         CreateThread::new(s.path("channel_id"), s.body())
             .files(s.files())

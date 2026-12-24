@@ -1,4 +1,4 @@
-//! 分野: `guild_event` (イベント・サウンドボード・ステージ・招待)
+//! Area: `guild_event` (events, soundboard, stages, invites)
 
 use oxicord_rest::endpoints::*;
 
@@ -37,7 +37,7 @@ fn invites(r: &mut Registry) {
         GetInviteTargetUsers::new(s.path::<String>("code"))
     });
     r.op("update_invite_target_users", |s| {
-        // ファイルだけの multipart (ファイルを除いた本文は `{}`)
+        // A file-only multipart (the body without files is `{}`)
         s.body::<serde_json::Map<String, serde_json::Value>>();
         UpdateInviteTargetUsers::new(s.path::<String>("code"), s.file())
     });

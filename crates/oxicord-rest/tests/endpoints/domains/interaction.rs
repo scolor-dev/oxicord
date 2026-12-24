@@ -1,4 +1,4 @@
-//! 分野: interaction (アプリケーションコマンド・interaction への応答・Webhook)
+//! Area: interaction (application commands, interaction responses, Webhooks)
 
 use oxicord_rest::endpoints::*;
 
@@ -128,7 +128,7 @@ fn webhooks(r: &mut Registry) {
             .thread_id(s.query("thread_id"))
             .with_components(s.query("with_components"))
     });
-    // 仕様は JSON の文字列と書いているが、JSON でない形で返ることもあると言われている (未確認)
+    // The OpenAPI spec says it is a JSON string, but it reportedly may come back as non-JSON (unconfirmed)
     r.raw_any("execute_slack_compatible_webhook", |s| {
         ExecuteSlackCompatibleWebhook::new(s.path("webhook_id"), s.path("webhook_token"), s.body())
             .wait(s.query("wait"))

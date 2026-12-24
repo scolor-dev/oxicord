@@ -1,5 +1,5 @@
-//! 分野: application (アプリケーション・OAuth2・エンタイトルメント・SKU・サブスクリプション・
-//! ロビー・ロール連携・Social SDK)
+//! Area: application (applications, `OAuth2`, entitlements, SKUs, subscriptions,
+//! lobbies, role connections, Social SDK)
 
 use oxicord_model::{ApplicationId, SkuId, UserId};
 use oxicord_rest::endpoints::*;
@@ -19,7 +19,7 @@ pub fn register(r: &mut Registry) {
     subscriptions(r);
 }
 
-/// `sku_ids` は `,` で繋いだ文字列か配列。仕様の例 (文字列) を ID の配列にする。
+/// `sku_ids` is a `,`-joined string or an array. Turns the spec's example (a string) into an array of IDs.
 fn sku_ids(s: &mut Sampler) -> Vec<SkuId> {
     let joined: String = s.query("sku_ids");
     joined
@@ -46,7 +46,7 @@ fn applications(r: &mut Registry) {
         )
     });
     r.op("upload_application_attachment", |s| {
-        // 本文はファイル (`file`) だけ。ファイルを除いた本文は空 (`{}`) なので、型は要らない
+        // The body is only a file (`file`). The body without files is empty (`{}`), so no type is needed
         let _: serde_json::Value = s.body();
         UploadApplicationAttachment::new(s.path("application_id"), s.file())
     });
@@ -164,7 +164,7 @@ fn oauth2(r: &mut Registry) {
     r.op("get_public_keys", |_| GetPublicKeys);
     r.op("get_openid_connect_userinfo", |_| GetOpenidConnectUserinfo);
 
-    // 仕様になく、oauth2.mdx の OAuth2 URLs の表にだけある
+    // Not in the spec; only in the OAuth2 URLs table of oauth2.mdx
     r.docs_only("POST /oauth2/token", DocsAuth::Client, || {
         CreateOauth2Token::refresh_token(
             OAuth2Client::new(ApplicationId::new(1), "secret"),
@@ -200,7 +200,7 @@ fn partner_sdk(r: &mut Registry) {
     });
 }
 
-/// Social SDK のアプリの身元 (仕様になく、application-identity-profile.mdx にだけある)。
+/// Social SDK application identities (not in the spec; only in application-identity-profile.mdx).
 fn identities(r: &mut Registry) {
     const APP: ApplicationId = ApplicationId::new(1);
     const USER: UserId = UserId::new(2);
@@ -232,15 +232,15 @@ fn identities(r: &mut Registry) {
 }
 
 fn subscriptions(r: &mut Registry) {
-    // 仕様になく、sku.mdx にだけある
+    // Not in the spec; only in sku.mdx
     r.docs_only("GET /applications/{}/skus", DocsAuth::Bot, || {
         ListSkus::new(ApplicationId::new(1))
     });
-    // 仕様になく、application-commands.mdx にだけある
+    // Not in the spec; only in application-commands.mdx
     r.docs_only_exclude(
         "PUT /applications/{}/guilds/{}/commands/permissions",
-        "Batch Edit Application Command Permissions。公式ドキュメントが、Permissions v2 で \
-         無効になったと書いている (代わりにコマンドごとの Edit Application Command Permissions を使う)",
+        "Batch Edit Application Command Permissions. The official docs say it was disabled \
+         with Permissions v2 (use the per-command Edit Application Command Permissions instead)",
     );
 
     r.op("get_sku_subscriptions", |s| {

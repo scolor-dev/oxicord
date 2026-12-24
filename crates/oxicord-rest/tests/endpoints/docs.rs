@@ -1,28 +1,28 @@
-//! 公式ドキュメント (spec/discord-docs/*.mdx) の、エンドポイントの節を読む。
+//! Reads the endpoint sections of the official docs (spec/discord-docs/*.mdx).
 //!
-//! 仕様 (`OpenAPI`) は `X-Audit-Log-Reason` に対応するかを書いていないので、
-//! ドキュメントの「This endpoint supports the `X-Audit-Log-Reason` header.」で決める。
+//! The `OpenAPI` spec does not say whether an endpoint supports `X-Audit-Log-Reason`, so it is
+//! decided by the docs' "This endpoint supports the `X-Audit-Log-Reason` header."
 //!
-//! 仕様にないエンドポイント ([`DOCS_ONLY`]) も、ここで読んだものから探す。
+//! Endpoints not in the `OpenAPI` spec ([`DOCS_ONLY`]) are also found from what is read here.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-/// ドキュメントのエンドポイント。鍵は `(メソッド, パラメータを {} にしたパス)`。
+/// The endpoints in the docs. The key is `(method, path with parameters as {})`.
 pub static ROUTES: LazyLock<BTreeMap<(String, String), DocRoute>> = LazyLock::new(load);
 
 pub struct DocRoute {
-    /// 節の見出し (`Modify Guild` など)。
+    /// The section heading (`Modify Guild`, etc.).
     pub title: String,
     pub file: String,
     pub audit_log_reason: bool,
 }
 
-/// ドキュメントにあって仕様 (`OpenAPI`) にないエンドポイント (`POST /oauth2/token` の形)。
+/// Endpoints in the docs but not in the `OpenAPI` spec (in the `POST /oauth2/token` form).
 ///
-/// 節の `<Route>` のほか、oauth2.mdx の `OAuth2 URLs` の表の API の URL
-/// (`https://discord.com/api/...`) も入れる。表にはメソッドがないが、本文がどちらも
-/// 「`POST` request to the token (revocation) URL」と書いているので `POST` にする。
+/// Besides the sections' `<Route>`s, the API URLs (`https://discord.com/api/...`) in the
+/// `OAuth2 URLs` table of oauth2.mdx are included. The table has no methods, but the text says
+/// "`POST` request to the token (revocation) URL" for both, so they are `POST`.
 pub static DOCS_ONLY: LazyLock<std::collections::BTreeSet<String>> = LazyLock::new(|| {
     let spec: std::collections::BTreeSet<(String, String)> = crate::ops::OPS
         .values()
@@ -37,7 +37,7 @@ pub static DOCS_ONLY: LazyLock<std::collections::BTreeSet<String>> = LazyLock::n
     out
 });
 
-/// oauth2.mdx の `OAuth2 URLs` の表の、API の URL のパス (`/oauth2/token` など)。
+/// The paths of the API URLs in the `OAuth2 URLs` table of oauth2.mdx (`/oauth2/token`, etc.).
 fn oauth2_urls() -> Vec<String> {
     const API: &str = "https://discord.com/api";
     let path = concat!(
@@ -59,7 +59,7 @@ fn oauth2_urls() -> Vec<String> {
         .collect()
 }
 
-/// 仕様のパスを、ドキュメントと比べる形にする (`/guilds/{guild_id}` → `/guilds/{}`)。
+/// Turns a spec path into the form compared with the docs (`/guilds/{guild_id}` -> `/guilds/{}`).
 pub fn normalize(path: &str) -> String {
     let mut out = String::new();
     let mut in_param = false;
@@ -114,7 +114,7 @@ fn load() -> BTreeMap<(String, String), DocRoute> {
     out
 }
 
-/// `## ` / `### ` の見出しで区切った節。
+/// Sections delimited by `## ` / `### ` headings.
 fn sections(text: &str) -> Vec<&str> {
     let mut starts = vec![0];
     let mut offset = 0;
@@ -128,8 +128,8 @@ fn sections(text: &str) -> Vec<&str> {
     starts.windows(2).map(|w| &text[w[0]..w[1]]).collect()
 }
 
-/// 節の `<Route method="GET">/guilds/[\{guild.id\}](...)</Route>` を、
-/// `(GET, /guilds/{guild.id})` にする。
+/// Turns a section's `<Route method="GET">/guilds/[\{guild.id\}](...)</Route>` into
+/// `(GET, /guilds/{guild.id})`.
 fn routes(section: &str) -> Vec<(String, String)> {
     const OPEN: &str = "<Route method=\"";
     let mut out = Vec::new();
@@ -148,7 +148,7 @@ fn routes(section: &str) -> Vec<(String, String)> {
     out
 }
 
-/// Markdown のリンク `[文字](URL)` を文字だけにする。
+/// Turns a Markdown link `[text](URL)` into just the text.
 fn unlink(s: &str) -> String {
     let mut out = String::new();
     let mut rest = s;
@@ -175,7 +175,7 @@ fn unlink(s: &str) -> String {
 fn finds_routes_that_only_the_docs_have() {
     assert!(DOCS_ONLY.contains("POST /oauth2/token"), "{:?}", *DOCS_ONLY);
     assert!(DOCS_ONLY.contains("POST /oauth2/token/revoke"));
-    // 仕様にあるものは入らない
+    // Those in the spec are not included
     assert!(!DOCS_ONLY.contains("GET /oauth2/@me"));
     assert!(!DOCS_ONLY.contains("PATCH /guilds/{}"));
 }
