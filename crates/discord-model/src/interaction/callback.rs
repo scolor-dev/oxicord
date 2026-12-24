@@ -45,6 +45,9 @@ pub enum InteractionResponse {
 
 impl InteractionResponse {
     /// 種類。
+    ///
+    /// [`Unknown`](Self::Unknown) のときは JSON の `type` を
+    /// [`InteractionCallbackType::Unknown`] にして返す。`type` がないか u8 に収まらないときは `None`。
     #[must_use]
     pub fn kind(&self) -> Option<InteractionCallbackType> {
         match self.known_kind() {

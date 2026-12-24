@@ -208,6 +208,9 @@ macro_rules! each_component {
 
 impl Component {
     /// 種類。
+    ///
+    /// [`Unknown`](Self::Unknown) のときは JSON の `type` を [`ComponentType::Unknown`] にして
+    /// 返す。`type` がないか u8 に収まらないときは `None`。
     #[must_use]
     pub fn kind(&self) -> Option<ComponentType> {
         each_component!(self, kind, _inner => Some(kind), value => {

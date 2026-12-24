@@ -220,7 +220,7 @@ pub struct GameDirectMessage {
     /// 送ったアプリ。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application_id: Option<ApplicationId>,
-    /// ロビーにつないだチャンネルのメッセージのとき、そのロビー。
+    /// ロビーに繋いだチャンネルのメッセージのとき、そのロビー。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lobby_id: Option<LobbyId>,
     /// 相手 (公式ドキュメントの例にだけある。何の ID かは書かれていない)。

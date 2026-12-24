@@ -4,10 +4,10 @@
 //! developers/topics/opcodes-and-status-codes.mdx) と、DAVE (E2EE) のバイナリのメッセージは whitepaper
 //! (rikka/spec/dave-protocol/protocol.md) から。
 //!
-//! - opcode: op コード・close code・暗号化モード・Speaking のフラグ・バージョン。
-//! - payload: JSON の中身 (`d`)。送るもの ([`VoiceCommand`]) と受け取るもの。
-//! - message: 受け取った JSON を op コードで振り分ける [`VoiceServerMessage`]。
-//! - binary: DAVE のバイナリのメッセージ (op 25-30) の読み書き。
+//! - `opcode`: op コード・close code・暗号化モード・Speaking のフラグ・バージョン。
+//! - `payload`: JSON の中身 (`d`)。送るもの ([`VoiceCommand`]) と受け取るもの。
+//! - `message`: 受け取った JSON を op コードで振り分ける [`VoiceServerMessage`]。
+//! - `binary`: DAVE のバイナリのメッセージ (op 25-30) の読み書き。
 //!
 //! 通信 (接続・ハートビート・再接続)、`{ op, d, seq }` の封筒、UDP の音声 (RTP・暗号化・
 //! IP Discovery)、MLS と音声のフレームの E2EE は discord-voice が持つ。

@@ -112,7 +112,7 @@ pub struct Guild {
     pub safety_alerts_channel_id: Option<ChannelId>,
     /// 招待や DM を止めている状態。
     pub incidents_data: Option<IncidentsData>,
-    /// サーバーのホームのヘッダーの画像のハッシュ。
+    /// サーバーのホームのヘッダの画像のハッシュ。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_header: Option<String>,
     /// ようこそ画面 (コミュニティサーバーのとき。公式ドキュメントでは招待のサーバーに入る)。
@@ -429,7 +429,7 @@ pub struct UpdateGuild {
     /// サーバー発見の背景 (data URI)。
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub discovery_splash: Nullable<String>,
-    /// ホームのヘッダー (data URI)。
+    /// ホームのヘッダ (data URI)。
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub home_header: Nullable<String>,
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]

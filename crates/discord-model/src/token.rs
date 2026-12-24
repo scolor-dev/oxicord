@@ -1,3 +1,5 @@
+//! bot のトークン (整え方と伏せ字)。
+
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -14,6 +16,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 pub struct Token(String);
 
 impl Token {
+    /// 前後の空白と先頭の `Bot ` を取り除いて作る。
     #[must_use]
     pub fn new(raw: &str) -> Self {
         let raw = raw.trim();

@@ -21,7 +21,7 @@ pub struct Lobby {
     /// 自由に使える文字列の組 (合わせて 1000 文字まで)。
     pub metadata: Option<BTreeMap<String, String>>,
     pub members: Vec<LobbyMember>,
-    /// つないだサーバーのチャンネル。
+    /// 繋いだサーバーのチャンネル。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub linked_channel: Option<Box<Channel>>,
     /// フラグ (仕様にだけあり、ビットの意味は書かれていない)。
@@ -50,7 +50,7 @@ pub struct LobbyMember {
 flags! {
     /// ロビーのメンバーのフラグ。
     pub struct LobbyMemberFlags: u32 {
-        /// テキストチャンネルをロビーにつなげる (`CanLinkLobby`)。
+        /// テキストチャンネルをロビーに繋げる (`CanLinkLobby`)。
         const CAN_LINK_LOBBY = 1 << 0;
     }
 }
@@ -122,9 +122,9 @@ pub struct CreateOrJoinLobby {
     pub name: Option<String>,
 }
 
-/// ロビーにチャンネルをつなぐ・外す (`PATCH /lobbies/{id}/channel-linking`)。
+/// ロビーにチャンネルを繋ぐ・外す (`PATCH /lobbies/{id}/channel-linking`)。
 ///
-/// `channel_id` がなければ (空の本文)、つないでいるチャンネルを外す。
+/// `channel_id` がなければ (空の本文)、繋いでいるチャンネルを外す。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct LinkLobbyChannel {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -141,7 +141,7 @@ pub struct CreateLobbyMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
     /// メッセージと一緒に Social SDK に届く文字列の組 (公式ドキュメントにだけある。
-    /// つないだチャンネルのメッセージには残らない)。
+    /// 繋いだチャンネルのメッセージには残らない)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<BTreeMap<String, String>>,
     /// フラグ (Social SDK で付けられるものだけ)。
@@ -205,7 +205,7 @@ pub struct LobbyMessage {
     pub edited_timestamp: Option<Timestamp>,
 }
 
-/// ロビーにつないだチャンネルへの招待 (1 回だけ使え、1 時間で切れる)。
+/// ロビーに繋いだチャンネルへの招待 (1 回だけ使え、1 時間で切れる)。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LobbyInvite {
     /// 招待のコード。

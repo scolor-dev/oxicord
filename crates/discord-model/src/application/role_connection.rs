@@ -60,10 +60,10 @@ int_enum! {
 /// 送るとき (`PUT` の本文) も同じ型。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ApplicationRoleConnection {
-    /// つないだ先のサービスの名前 (50 文字まで)。
+    /// 繋いだ先のサービスの名前 (50 文字まで)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform_name: Option<String>,
-    /// つないだ先でのユーザー名 (100 文字まで)。
+    /// 繋いだ先でのユーザー名 (100 文字まで)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform_username: Option<String>,
     /// 定義の鍵ごとの値 (文字列にしたもの。100 文字まで)。

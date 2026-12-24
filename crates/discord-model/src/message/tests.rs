@@ -1,3 +1,5 @@
+//! メッセージとその部品を読めること・送る形に書けること。
+
 use serde_json::json;
 
 use super::*;

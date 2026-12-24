@@ -19,7 +19,7 @@ pub struct EmbeddedActivityInstance {
     pub launch_id: String,
     /// 動いている場所。
     pub location: ActivityLocation,
-    /// つながっているユーザー。
+    /// 繋がっているユーザー。
     pub users: Vec<UserId>,
 }
 

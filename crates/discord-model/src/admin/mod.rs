@@ -1,4 +1,21 @@
-//! サーバーの管理まわり (監査ログ・自動モデレーション・イベント・連携・招待・Webhook・BAN・ウィジェット・ようこそ画面・オンボーディング・テンプレート・サウンドボード・ステージなど)。
+//! サーバーの管理まわりの型。
+//!
+//! - `audit_log`: 監査ログ。
+//! - `auto_moderation`: 自動モデレーション。
+//! - `ban`: BAN・メンバーの一括削除・招待や DM を止める操作。
+//! - `integration`: サーバーの連携。
+//! - `invite`: 招待とバニティ URL。
+//! - `join_request`: サーバーへの参加申請と、参加の前に答える質問。
+//! - `onboarding`: オンボーディング。
+//! - `scheduled_event`: サーバーのイベント。
+//! - `soundboard`: サウンドボード。
+//! - `stage`: ステージのインスタンス。
+//! - `template`: サーバーのテンプレート。
+//! - `voice_region`: ボイスのリージョン。
+//! - `webhook`: Webhook。
+//! - `webhook_compat`: Slack・GitHub と同じ形で Webhook に送る本文。
+//! - `welcome`: ようこそ画面と、新しいメンバー向けのホームの設定。
+//! - `widget`: サーバーのウィジェット。
 
 mod audit_log;
 mod auto_moderation;

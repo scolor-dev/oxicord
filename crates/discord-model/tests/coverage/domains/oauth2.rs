@@ -5,7 +5,6 @@
 //! 前に付ける (docs.rs の `PREFIXES`)。
 
 use discord_model::{AccessToken, CurrentAuthorization, Known, OAuth2Scope};
-
 use serde_json::Value;
 
 use crate::docs::{Sampler, Table};

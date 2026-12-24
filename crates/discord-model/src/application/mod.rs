@@ -1,4 +1,17 @@
-//! アプリケーションまわり (アプリ情報・OAuth2・チーム・エンタイトルメント・SKU・アクティビティ・ロビーなど)。
+//! アプリケーションまわりの型。
+//!
+//! アプリ情報そのもの ([`Application`]) はこのファイルにある。
+//!
+//! - `activity`: 埋め込みのアクティビティの実行中のインスタンス。
+//! - `connection`: ユーザーが連携している外部のアカウント。
+//! - `entitlement`: エンタイトルメント。
+//! - `identity`: Social SDK のアプリの身元と、そのプロフィール。
+//! - `lobby`: ロビー (Social SDK)。
+//! - `oauth2`: `OAuth2` と `OpenID` Connect、Social SDK の仮アカウントのトークン。
+//! - `role_connection`: ロールの連携。
+//! - `sku`: SKU (アプリが売る有料の商品)。
+//! - `subscription`: サブスクリプション。
+//! - `team`: 開発者のチーム。
 
 mod activity;
 mod connection;
@@ -487,7 +500,7 @@ str_enum! {
         RpcVoiceRead = "rpc.voice.read",
         /// ローカルの RPC でボイスの設定を変える。
         RpcVoiceWrite = "rpc.voice.write",
-        /// ユーザーの代わりにボイスにつなぐ。
+        /// ユーザーの代わりにボイスに繋ぐ。
         Voice = "voice",
         /// Webhook を作る (トークンの応答で返る)。
         WebhookIncoming = "webhook.incoming",

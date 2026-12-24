@@ -1,4 +1,11 @@
-//! アプリケーションコマンドと interaction (受け取り・応答)。
+//! アプリケーションコマンドと interaction の型。
+//!
+//! 3 つにまたがる型 ([`InteractionType`], [`InteractionContextType`],
+//! [`AuthorizingIntegrationOwners`]) はこのファイルにある。
+//!
+//! - `command`: アプリケーションコマンド (作る・変える本文と、権限)。
+//! - `payload`: 受け取る interaction。
+//! - `callback`: interaction への応答と、その結果。
 
 mod callback;
 mod command;

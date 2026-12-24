@@ -1,3 +1,5 @@
+//! Voice Gateway の中身 (JSON とバイナリ) を読めること・送る形に書けること。
+
 use serde_json::json;
 
 use super::*;

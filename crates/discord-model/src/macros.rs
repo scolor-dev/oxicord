@@ -89,6 +89,17 @@ macro_rules! int_enum {
 }
 
 /// JSON では文字列で表す列挙。知らない値は `Unknown(文字列)` になる。
+///
+/// ```
+/// discord_model::str_enum! {
+///     /// 例の種類。
+///     pub enum Example {
+///         /// 1 つ目。
+///         First = "first",
+///         Second = "second",
+///     }
+/// }
+/// ```
 #[macro_export]
 macro_rules! str_enum {
     (
@@ -192,6 +203,7 @@ macro_rules! flags {
 
             const NAMES: &'static [(&'static str, $repr)] = &[ $( (stringify!($flag), $value), )* ];
 
+            /// どのビットも立っていない。
             #[must_use]
             pub const fn empty() -> Self {
                 Self(0)
@@ -203,21 +215,25 @@ macro_rules! flags {
                 Self(bits)
             }
 
+            /// 生のビット列 (知らないビットも含む)。
             #[must_use]
             pub const fn bits(self) -> $repr {
                 self.0
             }
 
+            /// `other` のビットがすべて立っているか。
             #[must_use]
             pub const fn contains(self, other: Self) -> bool {
                 self.0 & other.0 == other.0
             }
 
+            /// `other` のビットのどれかが立っているか。
             #[must_use]
             pub const fn intersects(self, other: Self) -> bool {
                 self.0 & other.0 != 0
             }
 
+            /// どのビットも立っていないか。
             #[must_use]
             pub const fn is_empty(self) -> bool {
                 self.0 == 0
@@ -235,10 +251,12 @@ macro_rules! flags {
                 self.0 & !known
             }
 
+            /// `other` のビットを立てる。
             pub fn insert(&mut self, other: Self) {
                 self.0 |= other.0;
             }
 
+            /// `other` のビットを下ろす。
             pub fn remove(&mut self, other: Self) {
                 self.0 &= !other.0;
             }

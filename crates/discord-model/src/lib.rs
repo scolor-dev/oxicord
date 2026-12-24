@@ -18,8 +18,14 @@
 //! - HTTP で届くものの署名の確かめ (discord-webhook-server の役目)。
 //!
 //! # 省かれうる項目の書き方
+//! 公式の表の「省かれうる (`?`)」と「null になりうる (`?` が型の側)」を区別して書く。
+//!
+//! 受け取る型 (Discord から届くもの):
 //! - `Option` には `#[serde(default)]` を付けない。serde は項目がないときも
-//!   null のときも None にする。
+//!   null のときも `None` にする。
+//! - 省かれうる項目 (`?`) の `Option` には `skip_serializing_if = "Option::is_none"` を付ける。
+//!   必ずあって null になりうるだけの項目には付けない (`None` を null として書き出す)。
+//!   読んだものを公式の形どおりに書き戻せるようにするため (tests/coverage で確かめる)。
 //! - bool や数値で Discord が項目ごと省くことがあるものには `#[serde(default)]` を
 //!   付ける (`false` / 0 になる)。付けないと、省かれたときにデコードが失敗する。
 //!   省かれたら `true` とみなすもの (絵文字の `available` など) は
