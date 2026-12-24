@@ -1,4 +1,5 @@
-# 公式ドキュメント (voice-connections.mdx、opcodes-and-status-codes.mdx の Voice の表) と
-# DAVE の whitepaper (spec/dave-protocol/protocol.md) のうち、まだ Rust の型で受け持っていないもの。
-# 表は `table: 名前`、例は `example: 見出し` と書く。
-# 受け持ったら、ここから消して domains/voice.rs に登録する。
+# Items in the official docs (voice-connections.mdx and the Voice tables of
+# opcodes-and-status-codes.mdx) and the DAVE whitepaper (spec/dave-protocol/protocol.md)
+# that no Rust type covers yet.
+# Write a table as `table: <name>` and an example as `example: <heading>`.
+# Once covered, remove them from here and register them in domains/voice.rs.

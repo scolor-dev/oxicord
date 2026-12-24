@@ -1,5 +1,5 @@
-//! 分野ごとの対応表。分野の分け方は pending/*.txt (公式ドキュメントのものは
-//! pending/docs/*.txt) と同じ。
+//! The mappings, per domain. The domains are the same as in pending/*.txt (for the official
+//! docs, pending/docs/*.txt).
 
 mod application;
 mod core;
@@ -23,7 +23,7 @@ pub fn register(r: &mut Registry) {
     guild_admin::register(r);
 }
 
-/// 公式ドキュメント (spec/discord-docs) の表・イベント・例の対応表。
+/// The mappings for the tables, events and examples of the official docs (spec/discord-docs).
 pub fn register_docs(r: &mut DocsRegistry) {
     gateway::register(r);
     voice::register(r);

@@ -15,7 +15,7 @@ workspace = true
 
 [dependencies]
 serde.workspace = true
-# 種類 (`type`) で形が変わる部品を、いったん JSON の値として読んでから振り分ける
+# Parts whose shape depends on their kind (`type`) are first read as a JSON value, then dispatched
 serde_json.workspace = true
 time.workspace = true
 

@@ -1,4 +1,4 @@
-//! 仕様の型と、それを受け持つ Rust の型の対応表。
+//! The mapping from spec types to the Rust types that cover them.
 
 use oxicord_model::Known;
 use serde::Serialize;
@@ -7,11 +7,12 @@ use serde_json::Value;
 
 use crate::spec;
 
-/// 1 つの仕様の型の確かめ方。
+/// How to check one spec type.
 pub enum Check {
-    /// 項目を持つ型。全項目を入れた JSON を読み、読み落としと書き落としを探す。
+    /// A type with fields. Decodes a JSON value with every field filled in and looks for fields
+    /// that are not read or not written.
     Object(fn(&Value) -> Vec<String>),
-    /// 列挙。仕様にあるすべての値を、知っている値として読めるか。
+    /// An enum. Checks that every value in the spec decodes as a known value.
     Enum(fn(&Value) -> Vec<String>),
 }
 
@@ -22,23 +23,24 @@ pub struct Registry {
 }
 
 impl Registry {
-    /// 仕様の型 `schema` を、Rust の型 `T` で受け持つ。
+    /// Covers the spec type `schema` with the Rust type `T`.
     pub fn object<T: DeserializeOwned + Serialize>(&mut self, schema: &'static str) {
         self.checks.push((schema, Check::Object(check_object::<T>)));
     }
 
-    /// 仕様の列挙 `schema` を、Rust の列挙 `T` で受け持つ。
+    /// Covers the spec enum `schema` with the Rust enum `T`.
     pub fn enumeration<T: DeserializeOwned + Known>(&mut self, schema: &'static str) {
         self.checks.push((schema, Check::Enum(check_enum::<T>)));
     }
 
-    /// 仕様の型 `schema` は対応しない (理由を書く)。
+    /// Does not cover the spec type `schema` (with a reason).
     pub fn exclude(&mut self, schema: &'static str, reason: &'static str) {
         self.excluded.push((schema, reason));
     }
 }
 
-/// 全項目を入れた JSON `sample` を `T` で読み、読み落とし・書き落としを探す。
+/// Decodes `sample`, a JSON value with every field filled in, as `T` and looks for fields that
+/// are not read or not written.
 pub fn check_object<T: DeserializeOwned + Serialize>(sample: &Value) -> Vec<String> {
     let mut problems = Vec::new();
     let mut ignored = Vec::new();
@@ -51,7 +53,7 @@ pub fn check_object<T: DeserializeOwned + Serialize>(sample: &Value) -> Vec<Stri
     for path in ignored {
         problems.push(format!("not read: {path}"));
     }
-    // 読んだ項目を、書き出すときにも落としていないか (送信に使うとき困る)
+    // Fields that were read must not be dropped when writing (that would break sending)
     let written = serde_json::to_value(&value).expect("serialize");
     let written_paths = spec::paths(&written);
     for path in spec::paths(sample) {
@@ -69,7 +71,7 @@ fn check_enum<T: DeserializeOwned + Known>(schema: &Value) -> Vec<String> {
     check_enum_values::<T>(&values)
 }
 
-/// 値をすべて、`T` の知っている値として読めるか。
+/// Checks that every value decodes as a known value of `T`.
 pub fn check_enum_values<T: DeserializeOwned + Known>(values: &[Value]) -> Vec<String> {
     let mut problems = Vec::new();
     for v in values {

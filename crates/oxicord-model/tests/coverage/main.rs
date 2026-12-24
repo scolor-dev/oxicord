@@ -1,28 +1,29 @@
-//! oxicord-model の型が、Discord の公式仕様の型を取りこぼしていないかを確かめる。
+//! Checks that the oxicord-model types have no gaps against the types of Discord's official spec.
 //!
-//! 仕様 (spec/discord-openapi.json) のすべての型は、次のどれかに入っていなければならない。
+//! Every type in the `OpenAPI` spec (spec/discord-openapi.json) must be in exactly one of these:
 //!
-//! - 受け持ち済み: `domains/*.rs` で Rust の型に対応づける。全項目を入れた JSON を読み、
-//!   読み落とし・書き落とし・知らない列挙の値がないことを確かめる。
-//! - 除外: `domains/*.rs` の `exclude` に理由を書く。
-//! - 未着手: `pending/*.txt` に書く (作業中だけ。最終的には空にする)。
+//! - Checked: mapped to a Rust type in `domains/*.rs`. A JSON value with every field filled in
+//!   is decoded to make sure no field is left unread or unwritten and no enum value is unknown.
+//! - Excluded: listed with a reason in `exclude` in `domains/*.rs`.
+//! - Pending: listed in `pending/*.txt` (only while work is in progress; eventually empty).
 //!
-//! どれにも入っていない型があると、このテストは失敗する (仕様が更新されたときも同じ)。
+//! If any type is in none of them, this test fails (including when the spec is updated).
 //!
-//! 仕様にない Gateway の型は、公式ドキュメント (spec/discord-docs/*.mdx) の表と
-//! イベントで同じことをする (`docs.rs`, `docs_registry.rs`, `domains/gateway.rs`,
-//! `pending/docs/*.txt`)。表はすべて、イベントは `Send Events` / `Receive Events` の表に
-//! あるものすべてを、受け持ち済み・除外・未着手のどれかに入れる。項目の表は、全項目を
-//! 入れたサンプルに加えて、null になりうる項目を null にしたもの・省かれうる項目を
-//! 省いたものも読めることを確かめる。
+//! Gateway types that are not in the `OpenAPI` spec get the same treatment from the tables and
+//! events of the official docs (spec/discord-docs/*.mdx) (`docs.rs`, `docs_registry.rs`,
+//! `domains/gateway.rs`, `pending/docs/*.txt`). Every table, and every event in the
+//! `Send Events` / `Receive Events` tables, is put into checked, excluded or pending. For field
+//! tables, besides the sample with every field filled in, the test also makes sure that samples
+//! with nullable fields set to null and with optional fields omitted can be decoded.
 //!
-//! Voice Gateway には `Send Events` / `Receive Events` の表がないので、voice-connections.mdx と
-//! DAVE の whitepaper (spec/dave-protocol/protocol.md) の `json` の例をすべて、
-//! 同じように受け持ち済み・除外・未着手 (`example: 見出し`) のどれかに入れる。
+//! The Voice Gateway has no `Send Events` / `Receive Events` tables, so every `json` example in
+//! voice-connections.mdx and the DAVE whitepaper (spec/dave-protocol/protocol.md) is likewise put
+//! into checked, excluded or pending (`example: <heading>`).
 //!
-//! Webhook Events (webhook-events.mdx) も同じで、表をすべてと `json` の例をすべて入れる
-//! (`domains/webhook.rs`, `pending/docs/webhook.txt`)。名前には `Webhook Events: ` を前に付ける。
-//! 例は封筒 (`version`, `application_id`, `type`, `event`) ごと読み、中身を型で確かめる。
+//! Webhook Events (webhook-events.mdx) work the same way: every table and every `json` example
+//! is included (`domains/webhook.rs`, `pending/docs/webhook.txt`), with names prefixed by
+//! `Webhook Events: `. Examples are decoded together with their envelope (`version`,
+//! `application_id`, `type`, `event`), and the payload is checked against its type.
 
 mod docs;
 mod docs_registry;
@@ -48,7 +49,7 @@ fn docs_registry() -> DocsRegistry {
     r
 }
 
-/// `pending/*.txt` の型と、その分野。
+/// The types in `pending/*.txt`, with their domain.
 fn pending() -> Vec<(String, String)> {
     read_pending(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -56,7 +57,7 @@ fn pending() -> Vec<(String, String)> {
     ))
 }
 
-/// `pending/docs/*.txt` の表 (`table: 名前`) とイベント (`event: 名前`) と、その分野。
+/// The tables (`table: <name>`) and events (`event: <name>`) in `pending/docs/*.txt`, with their domain.
 fn docs_pending() -> Vec<(String, String)> {
     read_pending(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -68,7 +69,7 @@ fn read_pending(dir: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(dir).expect("pending dir") {
         let path = entry.expect("entry").path();
-        // pending/docs は公式ドキュメントの分 (docs_pending で読む)
+        // pending/docs is for the official docs (read by docs_pending)
         if path.is_dir() {
             continue;
         }
@@ -140,9 +141,9 @@ fn matches_checked_types_to_the_spec() {
     assert!(report.is_empty(), "\n{}\n", report.join("\n"));
 }
 
-/// 進み具合 (`cargo test -p oxicord-model --test coverage -- --ignored --nocapture`)。
+/// Shows progress (`cargo test -p oxicord-model --test coverage -- --ignored --nocapture`).
 #[test]
-#[ignore = "進み具合を表示するだけ"]
+#[ignore = "only shows progress"]
 fn progress() {
     let r = registry();
     let mut by_domain: BTreeMap<String, usize> = BTreeMap::new();
@@ -252,7 +253,7 @@ fn accounts_for_every_docs_item() {
             problems.push(format!("{name}: not in the docs (removed or misspelled?)"));
         }
     }
-    // 項目のサンプルの指定が、ある表の、ある項目を指しているか
+    // Each field sample override must point at an existing field of an existing table
     for (table, field, _) in &r.overrides {
         let found = DOCS.tables.get(*table).is_some_and(|t| {
             t.rows
@@ -296,13 +297,13 @@ fn matches_checked_docs_items_to_the_docs() {
     assert!(report.is_empty(), "\n{}\n", report.join("\n"));
 }
 
-/// 確かめる仕組みそのものが、取りこぼしを見つけられること。
+/// The checking machinery itself must be able to find gaps.
 mod self_test {
     use crate::registry::{Check, Registry};
     use crate::spec;
 
     oxicord_model::int_enum! {
-        /// わざと一部の値だけを持つ列挙。
+        /// An enum that deliberately has only some of the values.
         enum HalfChannelType: u8 {
             GuildText = 0,
         }
@@ -348,7 +349,7 @@ mod self_test {
 
     #[test]
     fn finds_docs_fields_that_must_be_optional() {
-        // ドキュメントで省かれうる項目 (query?) を必須にした型
+        // A type that makes a field the docs mark as optional (query?) required
         #[derive(serde::Serialize, serde::Deserialize)]
         struct StrictQuery {
             guild_id: oxicord_model::GuildId,

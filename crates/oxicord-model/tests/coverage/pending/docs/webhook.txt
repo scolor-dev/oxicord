@@ -1,3 +1,4 @@
-# 公式ドキュメント (webhook-events.mdx) の表と例のうち、まだ Rust の型で受け持っていないもの。
-# 表は `table: Webhook Events: 名前`、例は `example: Webhook Events: 見出し` と書く。
-# 受け持ったら、ここから消して domains/webhook.rs に登録する。
+# Tables and examples in the official docs (webhook-events.mdx) that no Rust type covers yet.
+# Write a table as `table: Webhook Events: <name>` and an example as
+# `example: Webhook Events: <heading>`.
+# Once covered, remove them from here and register them in domains/webhook.rs.

@@ -1,2 +1,2 @@
-# この分野で、まだ Rust の型で受け持っていない仕様の型。
-# 受け持ったら、ここから消して domains/interaction.rs に登録する。
+# OpenAPI spec types in this domain that no Rust type covers yet.
+# Once covered, remove them from here and register them in domains/interaction.rs.
