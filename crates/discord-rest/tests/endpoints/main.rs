@@ -206,7 +206,7 @@ fn progress() {
 
 /// 確かめる仕組みそのものが、取りこぼしを見つけられること。
 mod self_test {
-    use discord_model::{Guild, GuildId, UpdateGuild};
+    use discord_model::{EditGuild, Guild, GuildId};
     use discord_rest::{Body, Query, Request, Route};
     use serde::{Deserialize, Serialize};
 
@@ -360,7 +360,7 @@ mod self_test {
     #[test]
     fn finds_a_missing_audit_log_reason() {
         let mut r = Registry::default();
-        r.op("update_guild", |s| UpdateGuildWith::<UpdateGuild> {
+        r.op("update_guild", |s| UpdateGuildWith::<EditGuild> {
             guild_id: s.path("guild_id"),
             body: s.body(),
             reason: None,

@@ -35,13 +35,13 @@ impl Request for GetChannel {
 #[derive(Debug, Clone)]
 pub struct UpdateChannel {
     pub channel_id: ChannelId,
-    pub body: model::UpdateChannel,
+    pub body: model::EditChannel,
     pub reason: Option<String>,
 }
 
 impl UpdateChannel {
     #[must_use]
-    pub fn new(channel_id: ChannelId, body: model::UpdateChannel) -> Self {
+    pub fn new(channel_id: ChannelId, body: model::EditChannel) -> Self {
         Self {
             channel_id,
             body,

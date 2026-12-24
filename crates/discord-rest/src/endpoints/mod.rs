@@ -35,7 +35,7 @@
 //! ```
 //!
 //! discord-model に同じ名前の型 (本文の型など) があるときは、`use discord_model::{self as model}`
-//! と書いて `model::UpdateGuild` のように区別する。
+//! と書いて `model::EditGuild` のように区別する。
 //!
 //! # 足し方
 //! 1. API のまとまりごとのファイル (`channels.rs` など) に構造体を書き、

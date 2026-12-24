@@ -389,7 +389,7 @@ str_enum! {
 ///
 /// 入れなかった項目はそのまま。[`Nullable`] の項目は null を送ると消える (既定に戻る)。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub struct UpdateGuild {
+pub struct EditGuild {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]

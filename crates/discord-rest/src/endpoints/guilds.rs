@@ -43,13 +43,13 @@ impl Request for GetGuild {
 #[derive(Debug, Clone)]
 pub struct UpdateGuild {
     pub guild_id: GuildId,
-    pub body: model::UpdateGuild,
+    pub body: model::EditGuild,
     pub reason: Option<String>,
 }
 
 impl UpdateGuild {
     #[must_use]
-    pub fn new(guild_id: GuildId, body: model::UpdateGuild) -> Self {
+    pub fn new(guild_id: GuildId, body: model::EditGuild) -> Self {
         Self {
             guild_id,
             body,

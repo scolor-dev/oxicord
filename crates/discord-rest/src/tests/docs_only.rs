@@ -75,7 +75,7 @@ async fn updates_and_reads_identity_profiles() {
     ])
     .await;
     let rest = rest(&server.base);
-    let body = model::UpdateApplicationIdentityProfile {
+    let body = model::EditApplicationIdentityProfile {
         username: Some("johndoe123".into()),
         data: Some(ProfileData {
             primary: Some(PrimaryProfileData {

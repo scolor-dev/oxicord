@@ -26,7 +26,7 @@ pub struct UpdateApplicationIdentityProfile {
     pub application_id: ApplicationId,
     pub user_id: UserId,
     pub provider_issued_user_id: String,
-    pub body: model::UpdateApplicationIdentityProfile,
+    pub body: model::EditApplicationIdentityProfile,
 }
 
 impl UpdateApplicationIdentityProfile {
@@ -35,7 +35,7 @@ impl UpdateApplicationIdentityProfile {
         application_id: ApplicationId,
         user_id: UserId,
         provider_issued_user_id: impl Into<String>,
-        body: model::UpdateApplicationIdentityProfile,
+        body: model::EditApplicationIdentityProfile,
     ) -> Self {
         Self {
             application_id,

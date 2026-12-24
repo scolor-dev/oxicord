@@ -395,7 +395,7 @@ pub struct CreateGuildChannel {
 /// サーバーのチャンネル・スレッド・グループ DM のどれにも使う (種類によって使える項目が違う)。
 /// 入れなかった項目はそのまま。[`Nullable`] の項目は null を送ると消える (既定に戻る)。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub struct UpdateChannel {
+pub struct EditChannel {
     /// 名前 (1-100 文字)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -648,10 +648,10 @@ mod tests {
 
     #[test]
     fn tells_clear_from_untouched_in_update_channel() {
-        let update = UpdateChannel {
+        let update = EditChannel {
             name: Some("雑談".into()),
             parent_id: Nullable::Null,
-            ..UpdateChannel::default()
+            ..EditChannel::default()
         };
         assert_eq!(
             serde_json::to_string(&update).unwrap(),

@@ -176,7 +176,7 @@ pub struct PrimaryGuild {
 ///
 /// 送った項目だけが変わる。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub struct UpdateCurrentUser {
+pub struct EditCurrentUser {
     /// ユーザー名 (2-32 文字)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,

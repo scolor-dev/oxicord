@@ -40,7 +40,7 @@ pub use entitlement::{
 pub use identity::{
     ApplicationIdentities, ApplicationIdentity, ApplicationIdentityProfile,
     DeleteApplicationIdentity, DynamicField, DynamicFieldType, DynamicFieldValue,
-    PrimaryProfileData, ProfileData, ProfileMedia, UpdateApplicationIdentityProfile,
+    EditApplicationIdentityProfile, PrimaryProfileData, ProfileData, ProfileMedia,
 };
 pub use lobby::{
     CreateLobbyMessage, CreateOrJoinLobby, EditLobby, EditLobbyMember, LinkLobbyChannel, Lobby,

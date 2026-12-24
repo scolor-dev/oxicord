@@ -167,7 +167,7 @@ str_enum! {
 
 /// op 4: VC への参加・移動・退出。結果は `VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE` で届く。
 ///
-/// REST のステージの状態を変える [`UpdateVoiceState`](crate::UpdateVoiceState) とは別物。
+/// REST のステージの状態を変える [`EditVoiceState`](crate::EditVoiceState) とは別物。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GatewayVoiceStateUpdate {
     pub guild_id: GuildId,

@@ -79,17 +79,17 @@ pub use admin::*;
 pub use application::*;
 pub use channel::{
     AddGroupDmRecipient, AutoArchiveDuration, Channel, ChannelFlags, ChannelPosition, ChannelType,
-    CreateGuildChannel, CreatePrivateChannel, CreateThread, DefaultReaction,
+    CreateGuildChannel, CreatePrivateChannel, CreateThread, DefaultReaction, EditChannel,
     EditChannelPermissions, EditVoiceChannelStatus, ForumLayout, ForumSortOrder, ForumTag,
     PermissionOverwrite, PermissionOverwriteType, ThreadMember, ThreadMetadata,
-    ThreadSearchTagSetting, UpdateChannel, VideoQualityMode,
+    ThreadSearchTagSetting, VideoQualityMode,
 };
 pub use emoji::{ApplicationEmojis, CreateEmoji, EditEmoji, Emoji, PartialEmoji};
 pub use gateway::*;
 pub use guild::{
-    AfkTimeout, CurrentUserGuild, DefaultMessageNotificationLevel, ExplicitContentFilterLevel,
-    Guild, GuildFeature, GuildPreview, IncidentsData, MfaLevel, NsfwLevel, PremiumTier,
-    SystemChannelFlags, UpdateGuild, VerificationLevel,
+    AfkTimeout, CurrentUserGuild, DefaultMessageNotificationLevel, EditGuild,
+    ExplicitContentFilterLevel, Guild, GuildFeature, GuildPreview, IncidentsData, MfaLevel,
+    NsfwLevel, PremiumTier, SystemChannelFlags, VerificationLevel,
 };
 pub use id::*;
 pub use interaction::*;
@@ -110,10 +110,10 @@ pub use sticker::{
 pub use timestamp::Timestamp;
 pub use token::Token;
 pub use user::{
-    AvatarDecorationData, Collectibles, Nameplate, NameplatePalette, PremiumType, PrimaryGuild,
-    UpdateCurrentUser, User, UserFlags,
+    AvatarDecorationData, Collectibles, EditCurrentUser, Nameplate, NameplatePalette, PremiumType,
+    PrimaryGuild, User, UserFlags,
 };
-pub use voice::{UpdateVoiceState, VoiceState};
+pub use voice::{EditVoiceState, VoiceState};
 pub use voice_gateway::*;
 pub use webhook_event::{
     ApplicationAuthorized, ApplicationDeauthorized, GameDirectMessage, LobbyMessageDelete,

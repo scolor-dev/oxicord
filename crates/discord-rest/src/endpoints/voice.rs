@@ -64,12 +64,12 @@ impl Request for GetSelfVoiceState {
 #[derive(Debug, Clone)]
 pub struct UpdateSelfVoiceState {
     pub guild_id: GuildId,
-    pub body: model::UpdateVoiceState,
+    pub body: model::EditVoiceState,
 }
 
 impl UpdateSelfVoiceState {
     #[must_use]
-    pub fn new(guild_id: GuildId, body: model::UpdateVoiceState) -> Self {
+    pub fn new(guild_id: GuildId, body: model::EditVoiceState) -> Self {
         Self { guild_id, body }
     }
 }
@@ -118,12 +118,12 @@ impl Request for GetVoiceState {
 pub struct UpdateVoiceState {
     pub guild_id: GuildId,
     pub user_id: UserId,
-    pub body: model::UpdateVoiceState,
+    pub body: model::EditVoiceState,
 }
 
 impl UpdateVoiceState {
     #[must_use]
-    pub fn new(guild_id: GuildId, user_id: UserId, body: model::UpdateVoiceState) -> Self {
+    pub fn new(guild_id: GuildId, user_id: UserId, body: model::EditVoiceState) -> Self {
         Self {
             guild_id,
             user_id,

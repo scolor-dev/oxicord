@@ -45,7 +45,7 @@ pub struct VoiceState {
 ///
 /// ほかの人の状態を変えるときは `request_to_speak_timestamp` を使わない。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub struct UpdateVoiceState {
+pub struct EditVoiceState {
     /// ステージチャンネル (いま入っているもの)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<ChannelId>,

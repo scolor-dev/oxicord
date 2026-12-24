@@ -1,8 +1,8 @@
 //! ユーザーと、自分 (`/users/@me`) の情報・DM・サーバー。
 
 use discord_model::{
-    Channel, Connection, CreatePrivateChannel, CurrentUserGuild, GuildId, Member,
-    UpdateCurrentUser, User, UserId,
+    Channel, Connection, CreatePrivateChannel, CurrentUserGuild, EditCurrentUser, GuildId, Member,
+    User, UserId,
 };
 
 use crate::route::route;
@@ -24,12 +24,12 @@ impl Request for GetMyUser {
 /// `PATCH /users/@me`: 自分のユーザー名・アバター・バナーを変える。
 #[derive(Debug, Clone)]
 pub struct UpdateMyUser {
-    pub body: UpdateCurrentUser,
+    pub body: EditCurrentUser,
 }
 
 impl UpdateMyUser {
     #[must_use]
-    pub fn new(body: UpdateCurrentUser) -> Self {
+    pub fn new(body: EditCurrentUser) -> Self {
         Self { body }
     }
 }

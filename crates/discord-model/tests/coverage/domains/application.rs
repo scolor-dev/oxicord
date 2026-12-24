@@ -37,7 +37,7 @@ pub fn register(r: &mut Registry) {
     // 型はメンバーと同じ member.rs に置いた
     r.object::<AddGuildMember>("BotAddGuildMemberRequest");
     // PATCH /users/@me。型はユーザーと同じ user.rs に置いた
-    r.object::<UpdateCurrentUser>("BotAccountPatchRequest");
+    r.object::<EditCurrentUser>("BotAccountPatchRequest");
 
     // Social SDK の仮アカウント (トークンの応答は OAuth2 のトークンの応答と同じ型)
     r.object::<AccessToken>("ProvisionalTokenResponse");

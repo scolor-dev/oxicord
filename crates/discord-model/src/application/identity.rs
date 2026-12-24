@@ -173,7 +173,7 @@ pub enum DynamicFieldValue {
 /// `data` を入れると、前の `data` はまるごと置き換わる (省いた項目は消える)。
 /// `data` を省けば前のものが残る。
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct UpdateApplicationIdentityProfile {
+pub struct EditApplicationIdentityProfile {
     /// 外部のシステムでのユーザー名 (1024 文字まで)。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
@@ -229,7 +229,7 @@ mod tests {
 
     #[test]
     fn encodes_only_given_fields() {
-        let body = UpdateApplicationIdentityProfile {
+        let body = EditApplicationIdentityProfile {
             username: Some("a".into()),
             data: None,
         };

@@ -7,8 +7,8 @@
 
 use discord_model::{
     ApplicationIdentities, ApplicationIdentity, ApplicationIdentityProfile,
-    DeleteApplicationIdentity, DynamicField, DynamicFieldType, PrimaryProfileData, ProfileData,
-    ProfileMedia, Sku, SkuFlags, SkuType, UpdateApplicationIdentityProfile,
+    DeleteApplicationIdentity, DynamicField, DynamicFieldType, EditApplicationIdentityProfile,
+    PrimaryProfileData, ProfileData, ProfileMedia, Sku, SkuFlags, SkuType,
 };
 use serde_json::{Value, json};
 
@@ -73,7 +73,7 @@ fn identity(r: &mut DocsRegistry) {
         |_| Ok(json!(123.45)),
     );
     r.object::<DynamicField>("Application Identity: Dynamic Media Field Structure");
-    r.object::<UpdateApplicationIdentityProfile>(
+    r.object::<EditApplicationIdentityProfile>(
         "Application Identity: Update Application Identity Profile: JSON Params",
     );
     r.object::<DeleteApplicationIdentity>(

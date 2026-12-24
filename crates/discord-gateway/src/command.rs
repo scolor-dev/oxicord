@@ -12,7 +12,7 @@ use tokio::sync::{mpsc, watch};
 
 /// op 4 の内容 (discord-model の [`GatewayVoiceStateUpdate`])。
 ///
-/// REST のステージの状態を変える `discord_model::UpdateVoiceState` とは別物。
+/// REST のステージの状態を変える `discord_model::EditVoiceState` とは別物。
 pub type UpdateVoiceState = GatewayVoiceStateUpdate;
 
 /// Gateway に送るコマンド。中身の型は discord-model にある。

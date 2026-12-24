@@ -47,7 +47,7 @@ pub fn register(r: &mut Registry) {
     r.object::<GuildPreview>("GuildPreviewResponse");
     r.object::<CurrentUserGuild>("MyGuildResponse");
     r.object::<IncidentsData>("GuildIncidentsDataResponse");
-    r.object::<UpdateGuild>("GuildPatchRequestPartial");
+    r.object::<EditGuild>("GuildPatchRequestPartial");
     r.enumeration::<AfkTimeout>("AfkTimeouts");
     r.enumeration::<VerificationLevel>("VerificationLevels");
     r.enumeration::<DefaultMessageNotificationLevel>("UserNotificationSettings");
@@ -85,10 +85,10 @@ pub fn register(r: &mut Registry) {
     r.object::<ForumTag>("UpdateThreadTagRequest");
     r.object::<CreateGuildChannel>("CreateGuildChannelRequest");
     // PATCH /channels/{id} の本文は、チャンネルの種類ごとの形を 1 つの型で
-    r.object::<UpdateChannel>("UpdateGuildChannelRequestPartial");
-    r.object::<UpdateChannel>("UpdateThreadRequestPartial");
-    r.object::<UpdateChannel>("UpdateDMRequestPartial");
-    r.object::<UpdateChannel>("UpdateGroupDMRequestPartial");
+    r.object::<EditChannel>("UpdateGuildChannelRequestPartial");
+    r.object::<EditChannel>("UpdateThreadRequestPartial");
+    r.object::<EditChannel>("UpdateDMRequestPartial");
+    r.object::<EditChannel>("UpdateGroupDMRequestPartial");
     r.object::<CreateThread>("CreateTextThreadWithMessageRequest");
     r.object::<CreateThread>("CreateTextThreadWithoutMessageRequest");
     r.object::<CreatePrivateChannel>("CreatePrivateChannelRequest");
@@ -120,8 +120,8 @@ pub fn register(r: &mut Registry) {
 
     // ボイス
     r.object::<VoiceState>("VoiceStateResponse");
-    r.object::<UpdateVoiceState>("UpdateSelfVoiceStateRequestPartial");
-    r.object::<UpdateVoiceState>("UpdateVoiceStateRequestPartial");
+    r.object::<EditVoiceState>("UpdateSelfVoiceStateRequestPartial");
+    r.object::<EditVoiceState>("UpdateVoiceStateRequestPartial");
 
     // REST のエラー本文は discord-rest が持つ (Error が code / message / errors を読む)
     r.exclude("Error", "REST のエラー本文。discord-rest の Error が持つ");
