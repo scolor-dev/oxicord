@@ -1,3 +1,5 @@
+//! Social SDK のパートナー向けのエンドポイント (仮アカウント・外部のモデレーション)。
+
 use std::collections::BTreeMap;
 
 use discord_model::{

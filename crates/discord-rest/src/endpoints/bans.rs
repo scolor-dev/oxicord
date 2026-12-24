@@ -1,3 +1,5 @@
+//! サーバーの BAN。
+
 use discord_model::{
     Ban, BulkBan, BulkBanResult, CreateBan, GuildId, IncidentsData, UpdateIncidentActions, UserId,
 };

@@ -1,3 +1,5 @@
+//! `OAuth2` (認可の情報・トークンの URL・`OpenID` Connect)。
+
 use discord_model::{
     AccessToken, Application, CurrentAuthorization, OAuth2Keys, OAuth2Scope, OpenIdUserInfo,
 };
@@ -63,7 +65,7 @@ impl Request for GetOpenidConnectUserinfo {
 /// `POST /oauth2/token`: アクセストークンを得る (認可コードの交換・リフレッシュ・
 /// client credentials grant)。
 ///
-/// 仕様 (`OpenAPI`) にはなく、公式ドキュメント (oauth2.mdx) の `OAuth2` URLs の表と例から作る。
+/// 仕様 (`OpenAPI`) になく、公式ドキュメント (oauth2.mdx) の `OAuth2` URLs の表と例から作る。
 /// 本文は `application/x-www-form-urlencoded` (JSON は受け付けられない)。bot のトークンは送らず、
 /// アプリはクライアントの ID と秘密で名乗る ([`OAuth2Client`])。
 ///
@@ -111,6 +113,7 @@ pub enum TokenGrant {
 }
 
 impl TokenGrant {
+    /// `grant_type` に入れる値。
     #[must_use]
     pub fn grant_type(&self) -> &'static str {
         match self {
@@ -229,11 +232,14 @@ impl Request for CreateOauth2Token {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TokenTypeHint {
+    /// `access_token`。
     AccessToken,
+    /// `refresh_token`。
     RefreshToken,
 }
 
 impl TokenTypeHint {
+    /// `token_type_hint` に入れる値。
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -246,12 +252,14 @@ impl TokenTypeHint {
 /// `POST /oauth2/token/revoke`: アクセストークンかリフレッシュトークンを無効にする (RFC 7009)。
 ///
 /// その認可のトークンは、渡したものの種類によらず、すべて無効になる。
-/// 仕様 (`OpenAPI`) にはなく、公式ドキュメント (oauth2.mdx) から作る。
-/// 成功したときの本文は使わない (読み捨てる)。
+/// 仕様 (`OpenAPI`) になく、公式ドキュメント (oauth2.mdx) から作る。
+/// 成功したときの本文は読み捨てる。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RevokeOauth2Token {
     pub client: OAuth2Client,
+    /// 無効にするトークン (アクセストークンかリフレッシュトークン)。
     pub token: Secret,
+    /// 渡したトークンの種類 (本文の `token_type_hint`。None なら送らない)。
     pub token_type_hint: Option<TokenTypeHint>,
 }
 

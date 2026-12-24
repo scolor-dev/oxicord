@@ -1,3 +1,5 @@
+//! Social SDK のロビー。
+
 use std::collections::BTreeMap;
 
 use discord_model::{
@@ -127,7 +129,7 @@ impl Request for DeleteLobby {
     }
 }
 
-/// `PATCH /lobbies/{lobby_id}/channel-linking`: ロビーにチャンネルをつなぐ・外す
+/// `PATCH /lobbies/{lobby_id}/channel-linking`: ロビーにチャンネルを繋ぐ・外す
 /// (ふつうは [`crate::Bearer`] で包んでユーザーとして呼ぶ。`CanLinkLobby` が要る)。
 #[derive(Debug, Clone)]
 pub struct EditLobbyChannelLink {

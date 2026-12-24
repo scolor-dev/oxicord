@@ -1,3 +1,5 @@
+//! アプリ (`/applications`) と、アプリの絵文字・アクティビティのインスタンス。
+
 use discord_model::{
     ActivitiesAttachment, Application, ApplicationEmojis, ApplicationId, CreateEmoji,
     EditApplication, EditEmoji, EmbeddedActivityInstance, Emoji, EmojiId,
@@ -44,7 +46,7 @@ impl Request for UpdateMyApplication {
     }
 }
 
-/// `GET /applications/{application_id}`: アプリの情報 (公式ドキュメントにない。自分のアプリだけ)。
+/// `GET /applications/{application_id}`: アプリの情報 (仕様にだけある。自分のアプリだけ)。
 #[derive(Debug, Clone, Copy)]
 pub struct GetApplication {
     pub application_id: ApplicationId,
@@ -65,7 +67,7 @@ impl Request for GetApplication {
     }
 }
 
-/// `PATCH /applications/{application_id}`: アプリの設定を変える (公式ドキュメントにない)。
+/// `PATCH /applications/{application_id}`: アプリの設定を変える (仕様にだけある)。
 #[derive(Debug, Clone)]
 pub struct UpdateApplication {
     pub application_id: ApplicationId,
@@ -125,7 +127,7 @@ impl Request for ApplicationsGetActivityInstance {
 }
 
 /// `POST /applications/{application_id}/attachment`: アクティビティで使うファイルを上げる
-/// (公式ドキュメントにない)。
+/// (仕様にだけある)。
 #[derive(Debug, Clone)]
 pub struct UploadApplicationAttachment {
     pub application_id: ApplicationId,

@@ -1,3 +1,5 @@
+//! サーバーのメンバー。
+
 use discord_model::{
     self as model, EditCurrentMember, EditCurrentUserNick, EditMember, GuildId, Member, RoleId,
     UserId,
@@ -269,6 +271,7 @@ impl Request for UpdateMyGuildMember {
 ///
 /// 仕様 (`OpenAPI`) になく、公式ドキュメント (guild.mdx の Modify Current User Nick) から作る。
 /// 公式ドキュメントは [`UpdateMyGuildMember`] (`PATCH /guilds/{guild_id}/members/@me`) を使うよう書いている。
+/// 変えたあとのニックネーム (`{"nick": ...}`) を返す。
 #[deprecated(note = "use UpdateMyGuildMember (PATCH /guilds/{guild_id}/members/@me) instead")]
 #[derive(Debug, Clone)]
 pub struct UpdateMyGuildMemberNick {
@@ -298,7 +301,6 @@ impl UpdateMyGuildMemberNick {
 
 #[expect(deprecated, reason = "the deprecated endpoint is still implemented")]
 impl Request for UpdateMyGuildMemberNick {
-    /// 変えたあとのニックネーム (`{"nick": ...}`)。
     type Response = EditCurrentUserNick;
 
     fn route(&self) -> Route {

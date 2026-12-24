@@ -1,3 +1,5 @@
+//! サーバーのオンボーディング。
+
 use discord_model::{EditOnboarding, GuildId, Onboarding};
 
 use crate::route::route;

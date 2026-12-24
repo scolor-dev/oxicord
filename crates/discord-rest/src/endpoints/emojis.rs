@@ -1,3 +1,5 @@
+//! サーバーの絵文字。
+
 use discord_model::{CreateEmoji, EditEmoji, Emoji, EmojiId, GuildId};
 
 use crate::route::route;

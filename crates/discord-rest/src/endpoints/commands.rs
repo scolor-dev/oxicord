@@ -1,3 +1,5 @@
+//! アプリケーションコマンドと、その権限。
+
 use discord_model::{
     ApplicationCommand, ApplicationId, CommandId, EditCommand, EditCommandPermissions,
     GuildCommandPermissions, GuildId,

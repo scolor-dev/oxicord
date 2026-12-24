@@ -1,3 +1,5 @@
+//! サーバー (`/guilds/{guild_id}`) そのものの情報と設定。
+
 use discord_model::{
     self as model, ComputedPermissions, Guild, GuildId, GuildPreview, RoleId, UserId,
 };

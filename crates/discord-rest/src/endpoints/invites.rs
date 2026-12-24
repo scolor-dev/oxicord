@@ -1,3 +1,5 @@
+//! 招待と、招待の対象のユーザー。
+
 use discord_model::{
     ChannelId, CreateInvite, GuildId, Invite, InviteTargetUsers, LobbyId, LobbyInvite, MessageId,
     ScheduledEventId, TargetUsersJobStatus, UserId,
@@ -37,6 +39,7 @@ impl Request for ListChannelInvites {
 pub struct CreateChannelInvite {
     pub channel_id: ChannelId,
     pub body: CreateInvite,
+    /// 招待を受けられる人の CSV (ユーザー ID の 1 列)。
     pub target_users_file: Option<File>,
     pub reason: Option<String>,
 }
@@ -114,7 +117,9 @@ pub struct InviteResolve {
     pub with_counts: Option<bool>,
     /// 招待にイベントの情報を入れる。
     pub guild_scheduled_event_id: Option<ScheduledEventId>,
+    /// 招待の対象のチャンネル。
     pub target_channel_id: Option<ChannelId>,
+    /// 招待の対象のメッセージ。
     pub target_message_id: Option<MessageId>,
 }
 
@@ -383,7 +388,7 @@ impl Request for RemoveInviteTargetUser {
     }
 }
 
-/// `POST /lobbies/{lobby_id}/members/@me/invites`: ロビーにつないだチャンネルへの、
+/// `POST /lobbies/{lobby_id}/members/@me/invites`: ロビーに繋いだチャンネルへの、
 /// 自分用の招待を作る。
 #[derive(Debug, Clone, Copy)]
 pub struct CreateLinkedLobbyGuildInviteForSelf {
@@ -405,7 +410,7 @@ impl Request for CreateLinkedLobbyGuildInviteForSelf {
     }
 }
 
-/// `POST /lobbies/{lobby_id}/members/{user_id}/invites`: ロビーにつないだチャンネルへの、
+/// `POST /lobbies/{lobby_id}/members/{user_id}/invites`: ロビーに繋いだチャンネルへの、
 /// メンバー用の招待を作る。
 #[derive(Debug, Clone, Copy)]
 pub struct CreateLinkedLobbyGuildInviteForUser {

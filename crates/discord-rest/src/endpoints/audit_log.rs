@@ -1,3 +1,5 @@
+//! サーバーの監査ログ。
+
 use discord_model::{AuditLog, AuditLogEntryId, AuditLogEvent, GenericId, GuildId, UserId};
 
 use crate::route::route;

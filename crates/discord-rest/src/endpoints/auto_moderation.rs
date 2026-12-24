@@ -1,3 +1,5 @@
+//! 自動モデレーションのルール。
+
 use discord_model::{
     self as model, AutoModerationRule, AutoModerationRuleId, EditAutoModerationRule, GuildId,
 };

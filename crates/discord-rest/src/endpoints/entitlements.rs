@@ -1,3 +1,5 @@
+//! エンタイトルメント (アプリの購入・利用の権利)。
+
 use discord_model::{
     ApplicationId, CreateTestEntitlement, Entitlement, EntitlementId, GuildId, SkuId, UserId,
 };
@@ -12,7 +14,7 @@ pub struct GetEntitlements {
     pub application_id: ApplicationId,
     /// このユーザーのものだけ。
     pub user_id: Option<UserId>,
-    /// この SKU のものだけ (`,` でつないで送る)。
+    /// この SKU のものだけ (`,` で繋いで送る)。
     pub sku_ids: Option<Vec<SkuId>>,
     /// このサーバーのものだけ。
     pub guild_id: Option<GuildId>,
@@ -205,11 +207,11 @@ impl Request for ConsumeEntitlement {
 }
 
 /// `GET /users/@me/applications/{application_id}/entitlements`: ユーザーのアプリでの
-/// エンタイトルメント (公式ドキュメントにない。`OAuth2` だけ)。
+/// エンタイトルメント (仕様にだけある。`OAuth2` だけ)。
 #[derive(Debug, Clone)]
 pub struct GetCurrentUserApplicationEntitlements {
     pub application_id: ApplicationId,
-    /// この SKU のものだけ (`,` でつないで送る)。
+    /// この SKU のものだけ (`,` で繋いで送る)。
     pub sku_ids: Option<Vec<SkuId>>,
     /// 消費済みのものを除くか。
     pub exclude_consumed: Option<bool>,

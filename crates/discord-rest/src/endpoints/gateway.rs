@@ -1,3 +1,5 @@
+//! Gateway の接続先。
+
 use discord_model::{Gateway, GatewayBot};
 
 use crate::route::route;

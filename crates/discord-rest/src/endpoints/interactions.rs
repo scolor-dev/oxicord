@@ -1,3 +1,5 @@
+//! interaction への応答。
+
 use discord_model::{
     InteractionCallbackResponse, InteractionId, InteractionResponse, InteractionToken,
 };
@@ -9,7 +11,7 @@ use crate::{Auth, Body, File, Query, Request, Route};
 ///
 /// URL の token で認証する (bot のトークンは送らず、グローバルのレート制限も受けない)。
 /// 応答のあとのメッセージの取得・編集・削除と followup は、Webhook のエンドポイント
-/// ([`super::GetOriginalWebhookMessage`], [`super::ExecuteWebhook`] など) に、
+/// ([`crate::endpoints::GetOriginalWebhookMessage`], [`crate::endpoints::ExecuteWebhook`] など) に、
 /// アプリケーションの ID と interaction のトークンを渡して使う。
 ///
 /// 返ってくるのは `with_response=true` のときだけ (ほかは 204 で None)。

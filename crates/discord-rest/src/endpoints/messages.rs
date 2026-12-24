@@ -1,3 +1,5 @@
+//! メッセージとピン留め。
+
 use discord_model::{
     self as model, AuthorType, BulkDeleteMessageIds, ChannelId, EditMessage, GuildId, Message,
     MessageId, MessageSearchResults, PinnedMessages, RoleId, SearchEmbedType, SearchHas,
@@ -10,6 +12,7 @@ use crate::{Body, File, Query, Request, Route};
 /// `GET /channels/{channel_id}/messages`: チャンネルのメッセージ (新しい順)。
 ///
 /// `around` / `before` / `after` はどれか 1 つだけ使える。
+/// 仕様では応答が null のこともあるので、`Option` で返す。
 #[derive(Debug, Clone, Copy)]
 pub struct ListMessages {
     pub channel_id: ChannelId,
@@ -44,7 +47,6 @@ optional_setters!(ListMessages {
 });
 
 impl Request for ListMessages {
-    // 仕様では null もありうる
     type Response = Option<Vec<Message>>;
 
     fn route(&self) -> Route {
@@ -390,6 +392,8 @@ impl Request for DeletePin {
 }
 
 /// `GET /channels/{channel_id}/pins`: ピン留めされたメッセージ (古い形。[`ListPins`] を使う)。
+///
+/// 仕様では応答が null のこともあるので、`Option` で返す。
 #[derive(Debug, Clone, Copy)]
 pub struct DeprecatedListPins {
     pub channel_id: ChannelId,
@@ -403,7 +407,6 @@ impl DeprecatedListPins {
 }
 
 impl Request for DeprecatedListPins {
-    // 仕様では null もありうる
     type Response = Option<Vec<Message>>;
 
     fn route(&self) -> Route {
@@ -481,6 +484,7 @@ pub struct GuildSearch {
     pub guild_id: GuildId,
     /// 並べ方 (既定は新しい順)。
     pub sort_by: Option<SortingMode>,
+    /// 昇順か降順か。
     pub sort_order: Option<SortingOrder>,
     /// 本文に含む語 (1024 文字まで)。
     pub content: Option<String>,

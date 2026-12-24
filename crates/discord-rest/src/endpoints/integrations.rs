@@ -1,3 +1,5 @@
+//! サーバーの連携。
+
 use discord_model::{GuildId, Integration, IntegrationId};
 
 use crate::route::route;

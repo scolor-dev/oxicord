@@ -1,3 +1,5 @@
+//! サーバーへの参加申請。
+
 use discord_model::{
     ActionJoinRequest, GuildId, JoinRequest, JoinRequestId, JoinRequestStatus, JoinRequests,
 };

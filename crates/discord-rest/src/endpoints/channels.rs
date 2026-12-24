@@ -1,3 +1,5 @@
+//! チャンネル (作る・変える・消す、権限の上書き、グループ DM など)。
+
 use discord_model::{
     self as model, AddGroupDmRecipient, Channel, ChannelId, ChannelPosition, ComputedPermissions,
     EditChannelPermissions, EditVoiceChannelStatus, FollowedChannel, GenericId, GuildId, RoleId,
@@ -395,7 +397,7 @@ impl Request for FollowChannel {
 /// `POST /channels/{channel_id}/typing`: 入力中の表示を出す (10 秒ほど、またはメッセージを
 /// 送るまで)。
 ///
-/// 返ってくる本文は空 (204 か、項目のない JSON) なので、読まずに捨てる。
+/// 返ってくる本文は空 (204 か、項目のない JSON) なので、読み捨てる。
 #[derive(Debug, Clone, Copy)]
 pub struct TriggerTypingIndicator {
     pub channel_id: ChannelId,
