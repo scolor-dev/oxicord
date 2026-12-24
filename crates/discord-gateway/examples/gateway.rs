@@ -8,9 +8,9 @@
 //!
 //! 環境変数:
 //! - `DISCORD_TOKEN` (必須): bot のトークン。
-//! - `GATEWAY_COMPRESS` (任意、既定は圧縮しない): 通信の圧縮。`zlib-stream` か `zstd-stream`。
-//! - `GATEWAY_ENCODING` (任意、既定は `json`): ペイロードの形。`json` か `etf`。
-//! - `RUST_LOG` (任意、既定は `info`): ログの細かさ。
+//! - `GATEWAY_COMPRESS` (任意。既定は圧縮しない): 通信の圧縮。`zlib-stream` か `zstd-stream`。
+//! - `GATEWAY_ENCODING` (任意。既定は `json`): ペイロードの形。`json` か `etf`。
+//! - `RUST_LOG` (任意。既定は `info`): ログの細かさ。
 //!
 //! 圧縮と ETF は一緒に使える。
 //!
@@ -40,14 +40,21 @@ fn encoding_from_env() -> Result<Encoding, Box<dyn std::error::Error>> {
     })
 }
 
+/// `RUST_LOG` を読む。なければ `default`。値がおかしければ、その名前を出して止める。
+fn log_filter(default: &str) -> Result<tracing_subscriber::EnvFilter, Box<dyn std::error::Error>> {
+    match std::env::var("RUST_LOG").as_deref() {
+        Err(_) | Ok("") => Ok(default.into()),
+        Ok(value) => tracing_subscriber::EnvFilter::try_new(value)
+            .map_err(|e| format!("invalid RUST_LOG: {e}").into()),
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
+        .with_env_filter(log_filter("info")?)
         .init();
-    let token = std::env::var("DISCORD_TOKEN").map_err(|_| "DISCORD_TOKEN is not set")?;
+    let token = std::env::var("DISCORD_TOKEN").map_err(|_| "set DISCORD_TOKEN")?;
     let compression = compression_from_env()?;
     let encoding = encoding_from_env()?;
     println!("compression: {compression:?}, encoding: {encoding:?}");

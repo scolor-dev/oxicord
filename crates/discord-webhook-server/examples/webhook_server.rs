@@ -26,13 +26,19 @@ fn env(name: &str) -> Result<String> {
     std::env::var(name).map_err(|_| format!("set {name}").into())
 }
 
+/// `RUST_LOG` を読む。なければ `default`。値がおかしければ、その名前を出して止める。
+fn log_filter(default: &str) -> Result<tracing_subscriber::EnvFilter> {
+    match std::env::var("RUST_LOG").as_deref() {
+        Err(_) | Ok("") => Ok(default.into()),
+        Ok(value) => tracing_subscriber::EnvFilter::try_new(value)
+            .map_err(|e| format!("invalid RUST_LOG: {e}").into()),
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info,discord_webhook_server=debug".into()),
-        )
+        .with_env_filter(log_filter("info,discord_webhook_server=debug")?)
         .init();
 
     let public_key = env("DISCORD_PUBLIC_KEY")?;

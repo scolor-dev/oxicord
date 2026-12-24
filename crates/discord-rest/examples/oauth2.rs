@@ -63,12 +63,19 @@ fn client() -> Result<OAuth2Client> {
     Ok(OAuth2Client::new(client_id()?, env("CLIENT_SECRET")?))
 }
 
+/// `RUST_LOG` を読む。なければ `default`。値がおかしければ、その名前を出して止める。
+fn log_filter(default: &str) -> Result<tracing_subscriber::EnvFilter> {
+    match std::env::var("RUST_LOG").as_deref() {
+        Err(_) | Ok("") => Ok(default.into()),
+        Ok(value) => tracing_subscriber::EnvFilter::try_new(value)
+            .map_err(|e| format!("invalid RUST_LOG: {e}").into()),
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
+        .with_env_filter(log_filter("info")?)
         .init();
 
     match std::env::var("MODE").as_deref() {
