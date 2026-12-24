@@ -188,8 +188,7 @@ async fn answers_webhook_ping_with_204() {
 
 #[tokio::test]
 async fn times_out_with_500_by_default() {
-    let mut config = config();
-    config.response_timeout = Duration::from_millis(200);
+    let config = config().response_timeout(Duration::from_millis(200));
     let WebhookServer {
         handle, mut events, ..
     } = start(config).await;
@@ -211,9 +210,10 @@ async fn times_out_with_500_by_default() {
 }
 
 #[tokio::test]
-async fn can_defer_on_timeout() {
-    let mut config = config().on_timeout(TimeoutAction::Defer);
-    config.response_timeout = Duration::from_millis(200);
+async fn defers_on_timeout_when_configured() {
+    let config = config()
+        .on_timeout(TimeoutAction::Defer)
+        .response_timeout(Duration::from_millis(200));
     let WebhookServer {
         handle, mut events, ..
     } = start(config).await;
@@ -278,8 +278,7 @@ async fn answers_503_when_no_one_receives() {
 
 #[tokio::test]
 async fn limits_the_body_size() {
-    let mut config = config();
-    config.body_limit = 64;
+    let config = config().body_limit(64);
     let WebhookServer {
         handle, mut events, ..
     } = start(config).await;
@@ -321,8 +320,7 @@ async fn early_413_survives_a_client_still_sending() {
 
 #[tokio::test]
 async fn limits_chunked_bodies_too() {
-    let mut config = config();
-    config.body_limit = 64;
+    let config = config().body_limit(64);
     let WebhookServer {
         handle, mut events, ..
     } = start(config).await;

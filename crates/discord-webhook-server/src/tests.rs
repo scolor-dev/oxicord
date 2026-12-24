@@ -215,6 +215,16 @@ fn ping_needs_a_signature_too() {
     assert_eq!(err.response().status, 401);
 }
 
+/// 表示には自分の層の説明だけを書き、原因 (`source`) の説明は繰り返さない。
+#[test]
+fn does_not_repeat_the_cause_in_the_rejection_message() {
+    let err = Rejection::from(VerifyError::BadSignature);
+    let cause = VerifyError::BadSignature.to_string();
+    assert!(!err.to_string().contains(&cause), "{err}");
+    let source = std::error::Error::source(&err).unwrap();
+    assert_eq!(source.to_string(), cause);
+}
+
 #[test]
 fn reads_interactions() {
     let body = command_body();

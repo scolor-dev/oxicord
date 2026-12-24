@@ -11,6 +11,7 @@ use crate::verify::{SignatureHeaders, Verifier, VerifyError};
 
 /// Interactions Endpoint URL に届いたもの。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum InteractionRequest {
     /// Discord が受け口を確かめる (`PING`)。[`InteractionRequest::ping_response`] を返す。
     Ping,
@@ -56,9 +57,10 @@ impl ReceivedEvent {
 
 /// 受け付けなかった理由。[`Rejection::response`] を返す。
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Rejection {
     /// 署名を確かめられなかった (401)。
-    #[error("rejected: {0}")]
+    #[error("invalid request signature")]
     Unauthorized(#[from] VerifyError),
     /// 署名は正しいが、本文を読めなかった (400)。
     #[error("unreadable body")]

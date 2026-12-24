@@ -70,6 +70,8 @@
 //!             // 3 秒以内に Response::interaction(&...) を返す
 //!             Response::internal_error()
 //!         }
+//!         // この crate があとから種類を足したとき
+//!         Ok(_) => Response::internal_error(),
 //!         Err(rejection) => rejection.response(), // 401 か 400
 //!     }
 //! }

@@ -6,6 +6,7 @@ use crate::verify::Verifier;
 
 /// app が interaction に答えないまま時間が来たときに、サーバーが代わりに返すもの。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TimeoutAction {
     /// 500 を返す (既定)。使った人には「アプリが応答しませんでした」と出る。
     ///
@@ -23,25 +24,33 @@ pub enum TimeoutAction {
     Defer,
 }
 
+/// interaction の受け口の既定のパス。
+const DEFAULT_INTERACTIONS_PATH: &str = "/interactions";
+/// Webhook Events の受け口の既定のパス。
+const DEFAULT_EVENTS_PATH: &str = "/events";
+/// 本文の大きさの既定の上限 (1 MiB)。
+const DEFAULT_BODY_LIMIT: usize = 1024 * 1024;
+/// app の答えを待つ既定の時間。Discord が見切る 3 秒より、通信の時間のぶん短くする。
+const DEFAULT_RESPONSE_TIMEOUT: Duration = Duration::from_millis(2500);
+/// リクエストの見出し (ヘッダ) を読み終えるまでの既定の時間。
+const DEFAULT_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
+/// 本文を読み終えるまでの既定の時間。
+const DEFAULT_BODY_READ_TIMEOUT: Duration = Duration::from_secs(10);
+/// 止めるとき、処理中のリクエストが終わるのを待つ既定の時間。
+const DEFAULT_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// 組みこみのサーバーの設定。
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
     pub(crate) verifier: Verifier,
     pub(crate) interactions_path: Option<String>,
     pub(crate) events_path: Option<String>,
-    /// 本文の大きさの上限 (バイト)。超えたら 413。
-    pub body_limit: usize,
-    /// interaction が届いてから、app の答えを待つ時間。Discord は 3 秒で見切るので、
-    /// それより短くする (届くまでと返すまでの通信の時間を残す)。
-    pub response_timeout: Duration,
-    /// app が答えないまま `response_timeout` が来たときに返すもの。
-    pub on_timeout: TimeoutAction,
-    /// リクエストの見出し (ヘッダ) を読み終えるまでの時間。超えたら接続を切る。
-    pub header_read_timeout: Duration,
-    /// 本文を読み終えるまでの時間。超えたら 408。
-    pub body_read_timeout: Duration,
-    /// 止めるとき、処理中のリクエストが終わるのを待つ時間。
-    pub shutdown_timeout: Duration,
+    pub(crate) body_limit: usize,
+    pub(crate) response_timeout: Duration,
+    pub(crate) on_timeout: TimeoutAction,
+    pub(crate) header_read_timeout: Duration,
+    pub(crate) body_read_timeout: Duration,
+    pub(crate) shutdown_timeout: Duration,
 }
 
 impl ServerConfig {
@@ -51,14 +60,14 @@ impl ServerConfig {
     pub fn new(verifier: Verifier) -> Self {
         Self {
             verifier,
-            interactions_path: Some("/interactions".into()),
-            events_path: Some("/events".into()),
-            body_limit: 1024 * 1024,
-            response_timeout: Duration::from_millis(2500),
+            interactions_path: Some(DEFAULT_INTERACTIONS_PATH.into()),
+            events_path: Some(DEFAULT_EVENTS_PATH.into()),
+            body_limit: DEFAULT_BODY_LIMIT,
+            response_timeout: DEFAULT_RESPONSE_TIMEOUT,
             on_timeout: TimeoutAction::Fail,
-            header_read_timeout: Duration::from_secs(10),
-            body_read_timeout: Duration::from_secs(10),
-            shutdown_timeout: Duration::from_secs(5),
+            header_read_timeout: DEFAULT_HEADER_READ_TIMEOUT,
+            body_read_timeout: DEFAULT_BODY_READ_TIMEOUT,
+            shutdown_timeout: DEFAULT_SHUTDOWN_TIMEOUT,
         }
     }
 
@@ -76,10 +85,48 @@ impl ServerConfig {
         self
     }
 
-    /// app が答えないまま時間が来たときに返すもの。
+    /// 本文の大きさの上限 (バイト。既定は 1 MiB)。超えたら 413。
+    #[must_use]
+    pub fn body_limit(mut self, limit: usize) -> Self {
+        self.body_limit = limit;
+        self
+    }
+
+    /// interaction が届いてから、app の答えを待つ時間 (既定は 2.5 秒)。
+    ///
+    /// Discord は 3 秒で見切るので、それより短くする (届くまでと返すまでの通信の時間を残す)。
+    #[must_use]
+    pub fn response_timeout(mut self, timeout: Duration) -> Self {
+        self.response_timeout = timeout;
+        self
+    }
+
+    /// app が答えないまま [`response_timeout`](Self::response_timeout) が来たときに返すもの
+    /// (既定は [`TimeoutAction::Fail`])。
     #[must_use]
     pub fn on_timeout(mut self, action: TimeoutAction) -> Self {
         self.on_timeout = action;
+        self
+    }
+
+    /// リクエストの見出し (ヘッダ) を読み終えるまでの時間 (既定は 10 秒)。超えたら接続を切る。
+    #[must_use]
+    pub fn header_read_timeout(mut self, timeout: Duration) -> Self {
+        self.header_read_timeout = timeout;
+        self
+    }
+
+    /// 本文を読み終えるまでの時間 (既定は 10 秒)。超えたら 408。
+    #[must_use]
+    pub fn body_read_timeout(mut self, timeout: Duration) -> Self {
+        self.body_read_timeout = timeout;
+        self
+    }
+
+    /// 止めるとき、処理中のリクエストが終わるのを待つ時間 (既定は 5 秒)。
+    #[must_use]
+    pub fn shutdown_timeout(mut self, timeout: Duration) -> Self {
+        self.shutdown_timeout = timeout;
         self
     }
 }
