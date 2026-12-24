@@ -1,28 +1,28 @@
-//! Gateway のペイロードの形 (`encoding`) と、WebSocket のメッセージとの変換。
+//! The Gateway payload format (`encoding`) and conversion to and from WebSocket messages.
 //!
-//! # 責務
-//! - 受け取った binary メッセージを、展開 ([`Inflater`]) してから JSON の文字列にする
-//!   ([`Decoder`])。ETF なら JSON に直す。
-//! - 送るペイロードを、選んだ形の WebSocket のメッセージにする ([`message`])。
+//! # Responsibilities
+//! - Decompresses ([`Inflater`]) received binary messages and turns them into JSON strings
+//!   ([`Decoder`]). ETF is converted to JSON.
+//! - Turns outgoing payloads into WebSocket messages of the chosen format ([`message`]).
 //!
-//! 中ではいつも JSON の文字列で扱う。ETF で受け取っても、そのあとは JSON と同じ道
-//! (`serde_json` と oxicord-model の型) を通るので、イベントの読み方は形によらない。
+//! Internally everything is handled as JSON strings. Even when received as ETF, payloads then take the same path as JSON
+//! (`serde_json` and the oxicord-model types), so how events are read does not depend on the format.
 //!
-//! # 動き
-//! | `encoding` | 圧縮 | 届くメッセージ | 扱い |
+//! # Behavior
+//! | `encoding` | Compression | Message received | Handling |
 //! |---|---|---|---|
-//! | json | なし | text | そのまま JSON |
-//! | json | あり | binary | 展開して UTF-8 の JSON |
-//! | etf | なし | binary | ETF を JSON に直す |
-//! | etf | あり | binary | 展開して ETF を JSON に直す |
+//! | json | none | text | JSON as is |
+//! | json | yes | binary | decompressed into UTF-8 JSON |
+//! | etf | none | binary | ETF converted to JSON |
+//! | etf | yes | binary | decompressed, then ETF converted to JSON |
 //!
-//! - text メッセージは、どの組み合わせでも JSON として読む。
-//! - json で圧縮しないのに binary が届いたら、読まずに捨てる (接続は保つ)。
-//! - 展開に失敗したら ([`DecodeError::Decompress`]) 状態が壊れているので繋ぎ直す。
-//!   展開はできたが中身を読めないとき ([`DecodeError::Payload`]) は、読めない JSON と
-//!   同じくそのペイロードだけを捨てる (繋ぎ直すと、Resume で同じものがまた届いて繰り返す)。
-//! - 送るときは、json なら text、etf なら binary のメッセージにする。圧縮はしない
-//!   (Discord は受け付けない)。
+//! - Text messages are read as JSON in every combination.
+//! - If a binary message arrives with json and no compression, it is dropped unread (the connection is kept).
+//! - If decompression fails ([`DecodeError::Decompress`]), the state is broken, so the connection is reestablished.
+//!   If decompression succeeds but the contents cannot be read ([`DecodeError::Payload`]), only that payload is
+//!   dropped, like unreadable JSON (reconnecting would make Resume deliver the same thing again, repeating forever).
+//! - When sending, json produces text messages and etf produces binary messages. Nothing is compressed
+//!   (Discord does not accept it).
 
 use serde::Serialize;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
@@ -30,27 +30,27 @@ use tokio_tungstenite::tungstenite::Message as WsMessage;
 use crate::compression::{Compression, DecompressError, Inflater};
 use crate::payload;
 
-/// Gateway のペイロードの形 (接続 URL の `encoding`)。既定は JSON。
+/// The Gateway payload format (`encoding` in the connection URL). The default is JSON.
 ///
-/// どちらを選んでも、受け取ったイベントの読み方 ([`Dispatch`](crate::Dispatch) など) は
-/// 変わらない。ETF は JSON より小さく、読むのも速いことが多い。Discord は、迷うなら
-/// JSON を勧めている。
+/// Either way, how received events are read ([`Dispatch`](crate::Dispatch), etc.) does not
+/// change. ETF is often smaller than JSON and faster to read. Discord recommends JSON
+/// if in doubt.
 ///
-/// ETF で受け取ったものは、中で JSON に直してから読む。そのとき 2^53 - 1 より大きい整数
-/// (snowflake の ID など) は文字列にする (JSON で受け取ったときと同じ形)。
+/// Payloads received as ETF are converted to JSON internally before reading. Integers larger than 2^53 - 1
+/// (snowflake IDs, etc.) become strings (the same shape as when received as JSON).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Encoding {
-    /// JSON (`encoding=json`)。
+    /// JSON (`encoding=json`).
     #[default]
     Json,
-    /// Erlang の External Term Format (`encoding=etf`)。feature `etf` で使える。
+    /// Erlang's External Term Format (`encoding=etf`). Available with the `etf` feature.
     #[cfg(feature = "etf")]
     Etf,
 }
 
 impl Encoding {
-    /// 接続 URL の `encoding` に付ける値。
+    /// Returns the value for `encoding` in the connection URL.
     pub(crate) fn query(self) -> &'static str {
         match self {
             Self::Json => "json",
@@ -60,18 +60,18 @@ impl Encoding {
     }
 }
 
-/// 受け取ったものを読めなかった。
+/// What was received could not be read.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum DecodeError {
-    /// 展開できなかった。その接続の展開の状態はもう使えないので、繋ぎ直す。
+    /// Decompression failed. The connection's decompression state is no longer usable, so reconnect.
     #[error(transparent)]
     Decompress(#[from] DecompressError),
-    /// 展開はできたが、中身を読めなかった。そのペイロードだけを捨てられる。
+    /// Decompression succeeded, but the contents could not be read. Only that payload can be dropped.
     #[error(transparent)]
     Payload(#[from] PayloadError),
 }
 
-/// 1 つのペイロードの中身を読めなかった。
+/// The contents of a single payload could not be read.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum PayloadError {
     #[error("payload is not UTF-8")]
@@ -82,9 +82,9 @@ pub(crate) enum PayloadError {
     Etf(#[from] crate::etf::EtfError),
 }
 
-/// 送るペイロードを、選んだ形にできなかった。
+/// An outgoing payload could not be encoded in the chosen format.
 ///
-/// 受け取ったものを読めなかったとき ([`DecodeError`]、`ConnectionError::Json`) とは分ける。
+/// Kept separate from failing to read what was received ([`DecodeError`], `ConnectionError::Json`).
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum EncodeError {
     #[error("failed to serialize payload")]
@@ -95,15 +95,15 @@ pub(crate) enum EncodeError {
     Etf(#[from] crate::etf::EtfError),
 }
 
-/// 1 つの接続の受け取りの状態。接続ごとに作り直す (展開の状態を持つため)。
+/// The receive state of a single connection. Recreated per connection (it holds the decompression state).
 pub(crate) struct Decoder {
     inflater: Inflater,
     encoding: Encoding,
 }
 
 impl Decoder {
-    /// 新しい接続のための、まっさらな状態を作る。展開の状態を作れなければ
-    /// [`DecodeError::Decompress`] (受信中の展開の失敗と同じ道で返す)。
+    /// Creates a fresh state for a new connection. If the decompression state cannot be created, returns
+    /// [`DecodeError::Decompress`] (through the same path as a decompression failure while receiving).
     pub fn new(compression: Compression, encoding: Encoding) -> Result<Self, DecodeError> {
         Ok(Self {
             inflater: Inflater::new(compression)?,
@@ -111,10 +111,10 @@ impl Decoder {
         })
     }
 
-    /// binary メッセージを 1 つ渡す。ペイロードがそろったら、その JSON を返す。
-    /// まだ途中なら `None`。読まずに捨てたときも `None`。
+    /// Feeds one binary message. Once a payload is complete, returns its JSON.
+    /// Returns `None` while still incomplete, and also when the message was dropped unread.
     pub fn binary(&mut self, data: &[u8]) -> Result<Option<String>, DecodeError> {
-        // JSON で圧縮しないなら binary は届かないはず。頼んでいないものは読まずに捨てる
+        // With JSON and no compression, binary messages should not arrive. Unrequested ones are dropped unread
         if self.encoding == Encoding::Json && !self.inflater.is_compressed() {
             tracing::warn!("unexpected binary frame (JSON without compression)");
             return Ok(None);
@@ -133,7 +133,7 @@ impl Decoder {
     }
 }
 
-/// 送るペイロード (`{ op, d }`) を、選んだ形の WebSocket のメッセージにする。
+/// Turns an outgoing payload (`{ op, d }`) into a WebSocket message of the chosen format.
 pub(crate) fn message<T: Serialize>(
     encoding: Encoding,
     op: u8,
@@ -143,7 +143,7 @@ pub(crate) fn message<T: Serialize>(
         Encoding::Json => Ok(WsMessage::text(payload::encode(op, d)?)),
         #[cfg(feature = "etf")]
         Encoding::Etf => {
-            // 送るのはこちらで作った小さなペイロードだけなので、一度 JSON の値にしてから直す
+            // Only small payloads we build ourselves are sent, so convert them to a JSON value first and then to ETF
             let value = payload::to_value(op, d)?;
             let data = crate::etf::from_json(&value)?;
             Ok(WsMessage::binary(data))
@@ -175,14 +175,14 @@ mod tests {
         assert_eq!(m, WsMessage::text(r#"{"op":1,"d":null}"#));
     }
 
-    /// 展開の失敗は、展開の状態を作るときも受信中も、同じ道 (`ConnectionError::Decode`) で
-    /// 届く (以前は作るときだけ `ConnectionError::Decompress` という別の道だった)。
+    /// Decompression failures arrive through the same path (`ConnectionError::Decode`) both when creating the
+    /// decompression state and while receiving (previously, creation alone took a separate path, `ConnectionError::Decompress`).
     #[cfg(feature = "zstd-stream")]
     #[test]
     fn decompress_failures_take_one_path() {
         use crate::error::ConnectionError;
 
-        // 作るときの失敗も DecodeError で返る (型で決まる)
+        // Failures on creation are also returned as DecodeError (enforced by the type)
         let new: fn(Compression, Encoding) -> Result<Decoder, DecodeError> = Decoder::new;
         let mut decoder = new(Compression::ZstdStream, Encoding::Json).unwrap();
         let err = ConnectionError::from(decoder.binary(&[0xFF; 16]).unwrap_err());
@@ -215,7 +215,7 @@ mod tests {
                 decoder.binary(&[131, 255]),
                 Err(DecodeError::Payload(_))
             ));
-            // 次のものは読める (状態は壊れていない)
+            // The next one can be read (the state is not broken)
             assert!(decoder.binary(&discord_etf(&json!({"op": 11}))).is_ok());
         }
 
@@ -245,8 +245,8 @@ mod tests {
             ));
         }
 
-        /// ETF にできなかったという送りの失敗は、受け取ったものを読めなかったとき
-        /// (`invalid payload`) とは別のエラーになる (以前は同じ `ConnectionError::Json` だった)。
+        /// A send failure from being unable to encode as ETF is a different error from being unable to read
+        /// what was received (`invalid payload`) (previously both were `ConnectionError::Json`).
         #[test]
         fn etf_encode_failure_is_not_reported_as_invalid_payload() {
             let mut deep = Value::Null;

@@ -1,53 +1,53 @@
-//! Gateway の通信の圧縮 (transport compression) の展開。
+//! Decompression of Gateway transport compression.
 //!
-//! 接続 URL に `compress=zlib-stream` か `compress=zstd-stream` を付けると、Discord は
-//! すべてのペイロードを圧縮し、WebSocket の binary メッセージで送ってくる。
+//! When `compress=zlib-stream` or `compress=zstd-stream` is added to the connection URL, Discord
+//! compresses every payload and sends it in WebSocket binary messages.
 //!
-//! - zlib-stream: 1 つの接続で 1 つの zlib の展開の状態を使い続ける。メッセージの末尾が
-//!   `Z_SYNC_FLUSH` の印 (`00 00 FF FF`) になるまでためてから展開する
-//!   (1 つのペイロードが複数のメッセージに分かれて届くことがある)。
-//! - zstd-stream: 1 つの接続で 1 つの zstd の展開の状態を使い続ける。1 つのメッセージが
-//!   ちょうど 1 つのペイロードになる。
+//! - zlib-stream: one zlib decompression state is kept for the whole connection. Data is buffered until a message
+//!   ends with the `Z_SYNC_FLUSH` marker (`00 00 FF FF`) and then decompressed
+//!   (one payload may arrive split across multiple messages).
+//! - zstd-stream: one zstd decompression state is kept for the whole connection. One message is
+//!   exactly one payload.
 //!
-//! どちらも、接続ごとに新しい状態で始める ([`Inflater::new`] を接続ごとに呼ぶ)。
-//! 展開に失敗したら、その接続の状態はもう使えないので、接続を捨てて繋ぎ直す。
+//! Both start with a fresh state per connection ([`Inflater::new`] is called per connection).
+//! If decompression fails, the connection's state is no longer usable, so the connection is discarded and reestablished.
 //!
-//! 展開して出てくるのはバイト列。それが JSON か ETF かは [`codec`](crate::codec) が決める。
+//! Decompression yields bytes. Whether they are JSON or ETF is decided by [`codec`](crate::codec).
 //!
-//! ペイロードの圧縮 (Identify の `compress: true`) には対応しない (使わないと決めている)。
-//! transport compression と同時には使えず、圧縮されるのも一部のペイロードだけで、
-//! ETF とも一緒に使えないので。
+//! Payload compression (`compress: true` in Identify) is not supported (a deliberate decision),
+//! because it cannot be used together with transport compression, only compresses some payloads,
+//! and does not work with ETF.
 
 use std::borrow::Cow;
 
 #[cfg(feature = "zlib-stream")]
 use flate2::{Decompress, FlushDecompress, Status};
 
-/// 1 つのペイロードの大きさの上限 (展開前にためる分と、展開後の分のそれぞれ)。
-/// WebSocket の 1 メッセージの上限 (tungstenite の既定) と同じ。壊れたデータや
-/// 圧縮爆弾でメモリを使い切らないため。ETF から作る JSON の大きさの上限にも使う。
+/// The size limit of a single payload (both the amount buffered before decompression and the decompressed amount).
+/// The same as the limit of a single WebSocket message (tungstenite's default). This keeps broken data and
+/// compression bombs from exhausting memory. Also used as the size limit of JSON built from ETF.
 pub(crate) const MAX_PAYLOAD: usize = 64 << 20;
 
-/// Gateway の通信の圧縮のしかた。既定は圧縮しない。
+/// How the Gateway transport is compressed. The default is no compression.
 ///
-/// 圧縮すると受信の通信量が大きく減る (Discord から届くものだけが圧縮される。
-/// こちらから送るものは圧縮しない)。そのぶん展開に CPU を使う。
+/// Compression greatly reduces incoming traffic (only what Discord sends is compressed;
+/// what we send is not). Decompression costs CPU in return.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Compression {
-    /// 圧縮しない。
+    /// No compression.
     #[default]
     None,
-    /// zlib-stream (`compress=zlib-stream`)。feature `zlib-stream` で使える。
+    /// zlib-stream (`compress=zlib-stream`). Available with the `zlib-stream` feature.
     #[cfg(feature = "zlib-stream")]
     ZlibStream,
-    /// zstd-stream (`compress=zstd-stream`)。feature `zstd-stream` で使える。
+    /// zstd-stream (`compress=zstd-stream`). Available with the `zstd-stream` feature.
     #[cfg(feature = "zstd-stream")]
     ZstdStream,
 }
 
 impl Compression {
-    /// 接続 URL の `compress` に付ける値。圧縮しないなら `None`。
+    /// Returns the value for `compress` in the connection URL, or `None` without compression.
     pub(crate) fn query(self) -> Option<&'static str> {
         match self {
             Self::None => None,
@@ -59,7 +59,7 @@ impl Compression {
     }
 }
 
-/// 展開に失敗した。その接続の展開の状態はもう使えない。
+/// Decompression failed. The connection's decompression state is no longer usable.
 #[derive(Debug, thiserror::Error)]
 #[cfg_attr(
     not(any(feature = "zlib-stream", feature = "zstd-stream")),
@@ -77,12 +77,12 @@ pub(crate) enum DecompressError {
     #[error("zstd-stream data is corrupt")]
     Zstd(#[source] std::io::Error),
 
-    /// zstd の展開の状態を作れなかった (データとは関係ない)。
+    /// The zstd decompression state could not be created (unrelated to the data).
     #[cfg(feature = "zstd-stream")]
     #[error("failed to create the zstd-stream decompressor")]
     ZstdInit(#[source] std::io::Error),
 
-    /// 出力に空きがあるのに展開が進まない (データが足りないか壊れている)。
+    /// Decompression made no progress despite free output space (the data is incomplete or broken).
     #[error("decompression made no progress")]
     Stalled,
 
@@ -90,7 +90,7 @@ pub(crate) enum DecompressError {
     TooLarge,
 }
 
-/// 1 つの接続の展開の状態。接続ごとに作り直す。
+/// The decompression state of a single connection. Recreated per connection.
 pub(crate) enum Inflater {
     None,
     #[cfg(feature = "zlib-stream")]
@@ -100,7 +100,7 @@ pub(crate) enum Inflater {
 }
 
 impl Inflater {
-    /// 新しい接続のための、まっさらな状態を作る。
+    /// Creates a fresh state for a new connection.
     pub fn new(compression: Compression) -> Result<Self, DecompressError> {
         Ok(match compression {
             Compression::None => Self::None,
@@ -111,13 +111,13 @@ impl Inflater {
         })
     }
 
-    /// 圧縮するか。
+    /// Returns whether compression is used.
     pub fn is_compressed(&self) -> bool {
         !matches!(self, Self::None)
     }
 
-    /// binary メッセージを 1 つ渡す。ペイロードがそろったら、展開したバイト列を返す。
-    /// まだ途中なら `None`。圧縮しないなら、受け取ったものをそのまま返す。
+    /// Feeds one binary message. Once a payload is complete, returns the decompressed bytes.
+    /// Returns `None` while still incomplete. Without compression, returns the input as is.
     pub fn push<'a>(&mut self, data: &'a [u8]) -> Result<Option<Cow<'a, [u8]>>, DecompressError> {
         match self {
             Self::None => Ok(Some(Cow::Borrowed(data))),
@@ -129,22 +129,22 @@ impl Inflater {
     }
 }
 
-/// zlib-stream の展開。
+/// zlib-stream decompression.
 #[cfg(feature = "zlib-stream")]
 pub(crate) struct ZlibStream {
     inflate: Decompress,
-    /// `Z_SYNC_FLUSH` の印が来るまでためておく分。
+    /// Data buffered until the `Z_SYNC_FLUSH` marker arrives.
     buffer: Vec<u8>,
 }
 
 #[cfg(feature = "zlib-stream")]
 impl ZlibStream {
-    /// メッセージの終わりの印 (`Z_SYNC_FLUSH`)。
+    /// The end-of-message marker (`Z_SYNC_FLUSH`).
     const SUFFIX: [u8; 4] = [0x00, 0x00, 0xFF, 0xFF];
 
     fn new() -> Self {
         Self {
-            // Discord のデータは zlib のヘッダで始まる
+            // Discord's data starts with a zlib header
             inflate: Decompress::new(true),
             buffer: Vec::new(),
         }
@@ -176,17 +176,17 @@ impl ZlibStream {
             let status =
                 self.inflate
                     .decompress_vec(&input[pos..], &mut out, FlushDecompress::Sync)?;
-            // 1 回で読む量は input の長さを超えないので、usize に収まる
+            // A single read never exceeds the input length, so it fits in a usize
             let consumed = usize::try_from(self.inflate.total_in() - before_in)
                 .expect("consumed bytes fit in usize");
             let produced = self.inflate.total_out() != before_out;
             pos += consumed;
-            // 入力を読み切り、出力の空きも残っていれば、出せるものは出し切っている
+            // If the input is fully read and output space remains, everything available has been produced
             let drained = pos == input.len() && out.len() < out.capacity();
             if drained || status == Status::StreamEnd {
                 return Ok(out);
             }
-            // 空きがあるのに何も進まないなら、データが足りないか壊れている
+            // No progress despite free space means the data is incomplete or broken
             if consumed == 0 && !produced && out.len() < out.capacity() {
                 return Err(DecompressError::Stalled);
             }
@@ -194,7 +194,7 @@ impl ZlibStream {
     }
 }
 
-/// zstd-stream の展開。
+/// zstd-stream decompression.
 #[cfg(feature = "zstd-stream")]
 pub(crate) struct ZstdStream {
     decoder: zstd::stream::raw::Decoder<'static>,
@@ -202,7 +202,7 @@ pub(crate) struct ZstdStream {
 
 #[cfg(feature = "zstd-stream")]
 impl ZstdStream {
-    /// 1 回の展開で使う出力の大きさ。
+    /// The output size used per decompression step.
     const CHUNK: usize = 32 * 1024;
 
     fn new() -> Result<Self, DecompressError> {
@@ -210,8 +210,8 @@ impl ZstdStream {
         Ok(Self { decoder })
     }
 
-    /// 1 つのメッセージを展開する。メッセージはフレームを終えないので、入力を読み切り、
-    /// 出力が出なくなるまで繰り返す (`ZSTD_decompressStream` は 0 を返すとは限らない)。
+    /// Decompresses one message. Messages do not end the frame, so this repeats until the input is fully read
+    /// and no more output comes (`ZSTD_decompressStream` does not necessarily return 0).
     fn push(&mut self, data: &[u8]) -> Result<Vec<u8>, DecompressError> {
         use zstd::stream::raw::{InBuffer, Operation, OutBuffer};
 
@@ -229,7 +229,7 @@ impl ZstdStream {
                 return Err(DecompressError::TooLarge);
             }
             out.extend_from_slice(&chunk[..written]);
-            // 出力に空きが残れば、いま出せるものは出し切っている
+            // If output space remains, everything available now has been produced
             if input.pos() == data.len() && written < Self::CHUNK {
                 return Ok(out);
             }
@@ -242,9 +242,9 @@ impl ZstdStream {
 
 #[cfg(test)]
 pub(crate) mod testing {
-    //! テストで Discord の役をして、ペイロードを圧縮する。
+    //! Plays Discord's role in tests and compresses payloads.
 
-    /// zlib-stream の圧縮。1 つの接続で使い続ける。
+    /// zlib-stream compression. Kept for the whole connection.
     #[cfg(feature = "zlib-stream")]
     pub struct ZlibCompressor(flate2::Compress);
 
@@ -254,7 +254,7 @@ pub(crate) mod testing {
             Self(flate2::Compress::new(flate2::Compression::default(), true))
         }
 
-        /// 1 つのペイロードを圧縮する。末尾は `00 00 FF FF` になる。
+        /// Compresses one payload. It ends with `00 00 FF FF`.
         pub fn compress(&mut self, payload: &[u8]) -> Vec<u8> {
             let mut out = Vec::with_capacity(payload.len() + 64);
             let mut pos = 0;
@@ -274,7 +274,7 @@ pub(crate) mod testing {
         }
     }
 
-    /// zstd-stream の圧縮。1 つの接続で 1 つのフレームを使い続け、ペイロードごとに flush する。
+    /// zstd-stream compression. Keeps one frame for the whole connection and flushes per payload.
     #[cfg(feature = "zstd-stream")]
     pub struct ZstdCompressor(zstd::stream::raw::Encoder<'static>);
 
@@ -330,8 +330,8 @@ mod tests {
         assert_eq!(inflater.push(b"abc").unwrap().as_deref(), Some(&b"abc"[..]));
     }
 
-    /// 前のペイロードと同じ内容を含む、展開に前の状態が要るペイロード。
-    /// 中身はそれ自体では縮みにくい (でたらめな) 文字列にする。
+    /// Payloads containing the same content as the previous one, which need the previous state to decompress.
+    /// The content is a string that barely compresses on its own (random).
     #[cfg(any(feature = "zlib-stream", feature = "zstd-stream"))]
     fn payloads() -> Vec<String> {
         let mut x: u32 = 1;
@@ -369,7 +369,7 @@ mod tests {
                     Some(payload.as_bytes())
                 );
             }
-            // 2 つ目からは前の内容を参照するので、ずっと小さい (状態を共有している証拠)
+            // From the second one on, they refer to earlier content, so they are much smaller (proof the state is shared)
             assert!(sizes[1] * 4 < sizes[0], "{sizes:?}");
         }
 
@@ -411,7 +411,7 @@ mod tests {
                 old.push(&first.compress(payload.as_bytes())).unwrap();
             }
 
-            // 新しい接続の最初のデータは zlib のヘッダから始まる。新しい状態なら読める
+            // The first data of a new connection starts with a zlib header. A fresh state can read it
             let mut second = ZlibCompressor::new();
             let data = second.compress(payloads[2].as_bytes());
             let mut fresh = Inflater::new(Compression::ZlibStream).unwrap();
@@ -419,7 +419,7 @@ mod tests {
                 fresh.push(&data).unwrap().as_deref(),
                 Some(payloads[2].as_bytes())
             );
-            // 前の接続の状態のままでは読めない
+            // It cannot be read with the previous connection's state
             assert!(old.push(&data).is_err());
         }
 
@@ -453,7 +453,7 @@ mod tests {
             assert!(sizes[1] * 4 < sizes[0], "{sizes:?}");
         }
 
-        /// 展開の状態を作れなかったことを、データが壊れていたとは書かない。
+        /// Failing to create the decompression state is not reported as broken data.
         #[test]
         fn init_failure_is_not_reported_as_corrupt_data() {
             let err = DecompressError::ZstdInit(std::io::Error::other("no memory"));
@@ -465,7 +465,7 @@ mod tests {
 
         #[test]
         fn decompresses_a_large_payload() {
-            // 出力の 1 回分 (CHUNK) より大きいものも、1 つのメッセージで出し切る
+            // Even something larger than one output step (CHUNK) is fully produced from one message
             let mut compressor = ZstdCompressor::new();
             let mut inflater = Inflater::new(Compression::ZstdStream).unwrap();
             let payload: String = (0..20_000).map(|i| format!("{i},")).collect();
@@ -504,7 +504,7 @@ mod tests {
                 fresh.push(&data).unwrap().as_deref(),
                 Some(payloads[2].as_bytes())
             );
-            // 前の接続の状態のままでは、フレームの途中に新しいフレームの頭が来て読めない
+            // With the previous connection's state, a new frame header arrives mid-frame and cannot be read
             assert!(old.push(&data).is_err());
         }
     }

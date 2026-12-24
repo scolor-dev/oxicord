@@ -1,21 +1,21 @@
-//! 接続の確立、受信ループ、再接続。
+//! Establishing connections, the receive loop, and reconnection.
 //!
 //! ```text
-//! Connect ─▶ Hello(op10) ─▶ ハートビート開始 ─▶ Identify(op2) / Resume(op6)
-//!                                               │
-//!                                     Ready / Resumed ─▶ Dispatch(op0) 受信ループ
+//! Connect ─▶ Hello(op10) ─▶ start heartbeats ─▶ Identify(op2) / Resume(op6)
+//!                                                 │
+//!                                          Ready / Resumed ─▶ Dispatch(op0) receive loop
 //! ```
 //!
-//! 切れたら (Discord から閉じられた、通信が途切れた、ACK が来ない、op 7 / op 9)、
-//! close code に応じて Resume か Identify からやり直す。回復できない close code
-//! (トークン不正など) だけはタスクを終える。
+//! When disconnected (closed by Discord, the transport cut, no ACK, op 7 / op 9),
+//! it starts over with Resume or Identify depending on the close code. Only unrecoverable close codes
+//! (an invalid token, etc.) end the task.
 //!
-//! 受け取りの状態 ([`Decoder`]) は接続ごとに作り、Hello から切れるまでの binary メッセージを
-//! すべてそれに通す (圧縮を展開し、ETF なら JSON に直す)。送るものは [`codec::message`] で
-//! 選んだ形 (JSON なら text、ETF なら binary) にする。
+//! The receive state ([`Decoder`]) is created per connection, and every binary message from Hello until
+//! the disconnect goes through it (decompressing, and converting ETF to JSON). Outgoing payloads are put into
+//! the chosen format with [`codec::message`] (text for JSON, binary for ETF).
 //!
-//! Identify は [`IdentifyLimiter`] で時刻を予約してから送る (同じ鍵のシャードどうしで
-//! 5 秒あける)。待つのは Hello のあとで、待つ間もハートビートは送る。Resume は待たない。
+//! Identify is sent after reserving a time with the [`IdentifyLimiter`] (shards with the same key are
+//! spaced 5 seconds apart). The wait happens after Hello, and heartbeats are still sent while waiting. Resume does not wait.
 
 use std::time::Duration;
 
@@ -48,43 +48,43 @@ type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 type Sink = SplitSink<Ws, WsMessage>;
 type Stream = SplitStream<Ws>;
 
-/// 1000 / 1001 で閉じるとセッションが無効になるので、Resume したいときはこれで閉じる。
+/// Closing with 1000 / 1001 invalidates the session, so this code is used when we want to Resume.
 const CLOSE_RESUMABLE: u16 = 4000;
-/// 正常に閉じるとき (終了するとき) の close code。
+/// The close code for a normal close (when shutting down).
 const CLOSE_NORMAL: u16 = 1000;
 
-/// 接続 URL の `v` (Gateway の API の版)。
+/// `v` in the connection URL (the Gateway API version).
 const API_VERSION: u8 = 10;
 
-/// 再接続の待ち時間を倍にしていく回数の上限 (単位 × 2^16)。上限 (`backoff_max`) に
-/// 届いたあとも試行の回数は増え続けるので、シフトで桁あふれしないよう止める。
+/// The cap on how many times the reconnection delay is doubled (unit × 2^16). The attempt count keeps growing
+/// even after reaching the cap (`backoff_max`), so the shift is capped to avoid overflow.
 const MAX_BACKOFF_SHIFT: u32 = 16;
 
-/// 1 回の接続がどう終わったか。
+/// How a single connection ended.
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {
-    /// 終了指示を受けた、ハンドルがすべて drop された、またはイベントの受け取り手がいない。
-    /// こちらから 1000 で閉じる。
+    /// Shutdown was requested, all handles were dropped, or there is no event receiver.
+    /// We close with 1000.
     Shutdown,
-    /// 繋ぎ直す。Resume するかどうかは `Session` で決まる。
+    /// Reconnect. Whether to Resume is decided by the `Session`.
     Reconnect {
         closer: Closer,
-        /// 少なくともこれだけ待ってから繋ぎ直す (op 9 Invalid Session のとき)。
+        /// Wait at least this long before reconnecting (on op 9 Invalid Session).
         min_delay: Duration,
     },
 }
 
-/// 繋ぎ直すとき、接続を閉じるのはどちらか。
+/// Which side closes the connection when reconnecting.
 #[derive(Debug, PartialEq, Eq)]
 enum Closer {
-    /// こちらから閉じる (op 7 / op 9、ACK が来ない)。Resume できるよう 4000 で閉じる。
+    /// We close it (op 7 / op 9, no ACK). Closed with 4000 so that Resume is possible.
     Us,
-    /// 相手から閉じられた、または通信が途切れた。こちらからは何も送らない。
+    /// The peer closed it, or the transport was cut. We send nothing.
     Peer { code: Option<u16> },
 }
 
 impl Outcome {
-    /// こちらから閉じて繋ぎ直す。
+    /// We close and reconnect.
     fn reconnect() -> Self {
         Self::Reconnect {
             closer: Closer::Us,
@@ -92,7 +92,7 @@ impl Outcome {
         }
     }
 
-    /// 相手から閉じられたので繋ぎ直す。
+    /// The peer closed, so reconnect.
     fn closed_by_peer(code: Option<u16>) -> Self {
         Self::Reconnect {
             closer: Closer::Peer { code },
@@ -101,23 +101,23 @@ impl Outcome {
     }
 }
 
-/// 1 回の接続の結果。
+/// The result of a single connection.
 struct Attempt {
     result: Result<Outcome, ConnectionError>,
-    /// Ready / Resumed を受け取った時刻。受け取る前に終わったら `None`。
+    /// When Ready / Resumed was received. `None` if it ended before that.
     authenticated_at: Option<Instant>,
 }
 
-/// Hello を受け取ってから、接続が終わるまでの状態。
+/// The state from receiving Hello until the connection ends.
 struct Connected {
     heartbeat: Heartbeat,
-    /// Ready / Resumed を受け取った時刻。
+    /// When Ready / Resumed was received.
     authenticated_at: Option<Instant>,
-    /// 予約した Identify の時刻。まだ送っていなければ `Some`。
+    /// The reserved Identify time. `Some` while not sent yet.
     identify_at: Option<Instant>,
 }
 
-/// 受信ループで待っていたもののうち、先に来たもの。
+/// Whichever of the things awaited in the receive loop came first.
 enum Wake {
     Message(Option<Result<WsMessage, tungstenite::Error>>),
     HeartbeatDue,
@@ -126,20 +126,20 @@ enum Wake {
     IdentifyDue,
 }
 
-/// 終了指示の受け口。
+/// The receiver of shutdown requests.
 ///
-/// [`GatewayHandle::shutdown`](crate::GatewayHandle::shutdown) で `true` になる。
-/// ハンドルがすべて drop されると送り手がいなくなるので、それも終了とみなす。
-/// 「ハンドルがすべて drop された」はここでだけ検知する。
+/// Becomes `true` via [`GatewayHandle::shutdown`](crate::GatewayHandle::shutdown).
+/// When all handles are dropped, the sender goes away, which is also treated as shutdown.
+/// "All handles were dropped" is detected only here.
 struct Shutdown(watch::Receiver<bool>);
 
 impl Shutdown {
-    /// `f` を終了指示と競わせる。終了指示が先なら `None` (`f` は途中で drop される)。
+    /// Races `f` against a shutdown request. Returns `None` if shutdown comes first (`f` is dropped midway).
     async fn or_shutdown<F: Future>(&self, f: F) -> Option<F::Output> {
         let mut rx = self.0.clone();
         tokio::select! {
             output = f => Some(output),
-            // Err は送り手 (ハンドル) がすべて drop されたとき
+            // Err means all senders (handles) were dropped
             _ = rx.wait_for(|&requested| requested) => None,
         }
     }
@@ -167,7 +167,7 @@ impl Runner {
         latency: watch::Sender<Option<Duration>>,
     ) -> Self {
         let backoff = Backoff::new(config.timings.backoff_unit, config.timings.backoff_max);
-        // 渡されなければ、この接続だけで使う (5 秒に 1 回)
+        // If none is given, use one for this connection alone (once per 5 seconds)
         let identify = config.identify_limiter.clone().unwrap_or_else(|| {
             IdentifyLimiter::with_interval(1, config.timings.identify_interval)
                 .expect("max_concurrency is not zero")
@@ -197,12 +197,12 @@ impl Runner {
         result
     }
 
-    /// 終了するか、回復できない切断があるまで繋ぎ直し続ける。
+    /// Keeps reconnecting until shutdown or an unrecoverable disconnect.
     async fn reconnect_loop(&mut self) -> Result<(), Error> {
         let mut min_delay = Duration::ZERO;
         loop {
-            // 再接続の待ち時間と min_delay (op 9 の待ち時間) の長い方 (二重には待たない)。
-            // Identify の間隔は、Hello のあとに IdentifyLimiter で空ける
+            // The longer of the reconnection delay and min_delay (the op 9 delay); never both.
+            // The Identify interval is enforced after Hello by the IdentifyLimiter
             let delay = self.backoff.next_delay().max(min_delay);
             if !delay.is_zero() {
                 tracing::debug!(?delay, "waiting before connecting");
@@ -217,8 +217,8 @@ impl Runner {
                 authenticated_at,
             } = self.connect_once().await;
             self.latency.send_replace(None);
-            // しばらく続いた接続のあとだけ待ち時間を戻す。Ready / Resumed の直後に
-            // 切られるのを繰り返すとき (4008 など) に、間を空けずに繋ぎ続けないため
+            // Reset the delay only after a connection that lasted a while. When connections keep getting
+            // closed right after Ready / Resumed (4008, etc.), this avoids reconnecting without a pause
             if authenticated_at.is_some_and(|at| at.elapsed() >= self.config.timings.stable_after) {
                 self.backoff.reset();
             }
@@ -254,11 +254,11 @@ impl Runner {
         }
     }
 
-    /// 1 回接続し、切れるまで受信する。閉じるのはここだけ。
+    /// Connects once and receives until disconnected. Closing happens only here.
     async fn connect_once(&mut self) -> Attempt {
         let ws = match self.connect().await {
             Ok(Some(ws)) => ws,
-            // 終了指示 (`Ok(None)`) か接続の失敗。閉じるものはまだない
+            // A shutdown request (`Ok(None)`) or a connection failure. Nothing to close yet
             other => {
                 return Attempt {
                     result: other.map(|_| Outcome::Shutdown),
@@ -267,7 +267,7 @@ impl Runner {
             }
         };
         let (mut sink, mut stream) = ws.split();
-        // 展開の状態は接続ごとに作り直す (前の接続の続きとしては読めない)
+        // The decompression state is recreated per connection (it cannot continue from the previous one)
         let mut decoder = match Decoder::new(self.config.compression, self.config.encoding) {
             Ok(decoder) => decoder,
             Err(e) => {
@@ -294,7 +294,7 @@ impl Runner {
             Ok(Outcome::Reconnect {
                 closer: Closer::Us, ..
             }) => Some(CLOSE_RESUMABLE),
-            // 相手から閉じられた・切れた・エラーのときは送らない
+            // Nothing is sent when the peer closed, the connection dropped, or on errors
             _ => None,
         };
         if let Some(code) = close_code {
@@ -307,7 +307,7 @@ impl Runner {
         }
     }
 
-    /// WebSocket で接続する。終了指示を受けたら `None`。
+    /// Connects over WebSocket. Returns `None` on a shutdown request.
     async fn connect(&self) -> Result<Option<Ws>, ConnectionError> {
         let base = match (&self.session.resume_url, self.session.can_resume()) {
             (Some(url), true) => url.as_str(),
@@ -324,8 +324,8 @@ impl Runner {
         }
         tracing::debug!(%url, "connecting");
 
-        // 応答のない相手だと OS の既定では数分待たされるので、自分で区切る。
-        // 接続中も終了指示を受け付ける
+        // With an unresponsive peer, the OS default makes us wait minutes, so we set our own limit.
+        // Shutdown requests are accepted while connecting too
         let connecting = timeout(self.config.timings.connect_timeout, connect_async(&url));
         let Some(result) = self.shutdown.or_shutdown(connecting).await else {
             return Ok(None);
@@ -334,8 +334,8 @@ impl Runner {
         Ok(Some(ws))
     }
 
-    /// Hello を待ってハートビートを始め、Identify / Resume を送る (Identify は時刻を
-    /// 予約し、まだなら受信ループで待ってから送る)。終了指示を受けたら `None`。
+    /// Waits for Hello, starts heartbeats, and sends Identify / Resume (Identify reserves a time
+    /// and, if it has not come yet, is sent after waiting in the receive loop). Returns `None` on a shutdown request.
     async fn handshake(
         &mut self,
         sink: &mut Sink,
@@ -364,7 +364,7 @@ impl Runner {
         }))
     }
 
-    /// 接続が終わるまで受信する。閉じるのは呼び出し側。
+    /// Receives until the connection ends. Closing is up to the caller.
     async fn receive(
         &mut self,
         sink: &mut Sink,
@@ -372,11 +372,11 @@ impl Runner {
         decoder: &mut Decoder,
         connected: &mut Connected,
     ) -> Result<Outcome, ConnectionError> {
-        // ハンドルがすべて drop されると `None` が返り続けるので、それ以降は待たない。
-        // 終了そのものは Shutdown の側で検知する (送り手は同じハンドルが持っている)
+        // Once all handles are dropped, `None` keeps being returned, so stop waiting after that.
+        // Shutdown itself is detected on the Shutdown side (the same handles hold its sender)
         let mut commands_open = true;
         loop {
-            // Ready / Resumed を受け取るまではコマンドを送らない
+            // Do not send commands until Ready / Resumed is received
             let authenticated = connected.authenticated_at.is_some();
             let has_capacity = self.limiter.has_command_capacity();
             let command_ready = commands_open && authenticated && has_capacity;
@@ -386,8 +386,8 @@ impl Runner {
             let identify_pending = connected.identify_at.is_some();
             let identify_due = connected.identify_at.unwrap_or(heartbeat_due);
 
-            // 待つところだけを終了指示と競わせる。受け取ったものの処理 (送信を含む) は
-            // 途中で止めない
+            // Only the waiting is raced against shutdown requests. Handling what was received (including sends)
+            // is never interrupted
             let commands = &mut self.commands;
             let waiting = async {
                 tokio::select! {
@@ -414,8 +414,8 @@ impl Runner {
                         }
                     }
                     WsMessage::Close(frame) => return self.on_close(frame),
-                    // 圧縮したペイロードと ETF は binary で届く。展開できなければ繋ぎ直す。
-                    // 展開はできたが中身を読めないものは、読めない JSON と同じく捨てる
+                    // Compressed payloads and ETF arrive as binary. If decompression fails, reconnect.
+                    // Payloads that decompress but cannot be read are dropped, like unreadable JSON
                     WsMessage::Binary(data) => match decoder.binary(&data) {
                         Ok(Some(text)) => {
                             if let Some(outcome) =
@@ -457,8 +457,8 @@ impl Runner {
         }
     }
 
-    /// Resume できるなら Resume を送る。できなければ Identify の時刻を予約し、
-    /// 来ていればすぐ送る。まだならその時刻を返す (受信ループで待ってから送る)。
+    /// Sends Resume if possible. Otherwise reserves an Identify time and
+    /// sends it immediately if it has come. If not yet, returns that time (sent after waiting in the receive loop).
     async fn authenticate(&mut self, sink: &mut Sink) -> Result<Option<Instant>, ConnectionError> {
         if let (Some(session_id), Some(seq)) = (&self.session.id, self.session.seq) {
             tracing::info!("resuming session");
@@ -492,15 +492,15 @@ impl Runner {
         self.send(sink, opcode::IDENTIFY, &identify).await
     }
 
-    /// 受信したペイロードを処理する。接続を終えるべきときは `Some` を返す。
+    /// Handles a received payload. Returns `Some` when the connection should end.
     async fn handle_payload(
         &mut self,
         text: &str,
         sink: &mut Sink,
         connected: &mut Connected,
     ) -> Result<Option<Outcome>, ConnectionError> {
-        // 1 つ読めないだけで切ると、Resume で同じものがまた届いて繰り返しになりうる。
-        // 読めないものは捨てて接続は保つ (中身は大きく、個人の発言も含むのでログに出さない)
+        // Disconnecting over one unreadable payload could repeat forever, as Resume delivers it again.
+        // Unreadable payloads are dropped and the connection is kept (contents are large and include personal messages, so they are not logged)
         let mut payload: Incoming = match serde_json::from_str(text) {
             Ok(payload) => payload,
             Err(e) => {
@@ -530,7 +530,7 @@ impl Runner {
                 }
             }
             opcode::HEARTBEAT => {
-                // Discord から求められたら、すぐに送る
+                // Send immediately when Discord requests it
                 self.send_heartbeat(sink, &mut connected.heartbeat).await?;
             }
             opcode::HEARTBEAT_ACK => {
@@ -548,7 +548,7 @@ impl Runner {
                 if !resumable {
                     self.session.clear();
                 }
-                // Discord の推奨どおり少し待ってからやり直す (待つのは run 側)
+                // Wait a little before starting over, as Discord recommends (the waiting happens in run)
                 let (min, max) = self.config.timings.invalid_session_delay;
                 let min_delay = min + (max.saturating_sub(min)).mul_f64(jitter());
                 return Ok(Some(Outcome::Reconnect {
@@ -638,10 +638,10 @@ impl Runner {
         self.send_raw(sink, message).await
     }
 
-    /// トークンを含みうるので、送信内容はログに出さない。
+    /// Sent contents may include the token, so they are never logged.
     ///
-    /// 相手が受け取らず送信が詰まると、その間はハートビートの見張りも止まるので、
-    /// 時間を区切って失敗にする (接続を捨てて繋ぎ直す)。
+    /// If the peer stops receiving and a send stalls, heartbeat monitoring stops too during that time,
+    /// so the send is time-limited and treated as a failure (the connection is discarded and reestablished).
     async fn send_raw(
         &mut self,
         sink: &mut Sink,
@@ -654,8 +654,8 @@ impl Runner {
         Ok(())
     }
 
-    /// close frame を送る。すでに切れていたり詰まっていたりすることもあるので、
-    /// 失敗は無視し、待つのも送信と同じ時間まで。
+    /// Sends a close frame. The connection may already be cut or stalled, so
+    /// failures are ignored, and the wait is limited to the same time as a send.
     async fn close(&self, sink: &mut Sink, code: u16) {
         let frame = CloseFrame {
             code: CloseCode::from(code),
@@ -675,10 +675,10 @@ async fn read_hello(stream: &mut Stream, decoder: &mut Decoder) -> Result<Hello,
     while let Some(message) = stream.next().await {
         let text = match message? {
             WsMessage::Text(text) => Some(String::from(text.as_str())),
-            // 圧縮するときや ETF のときは Hello も binary で届く。Hello を読めなければ繋ぎ直す
+            // With compression or ETF, Hello also arrives as binary. If Hello cannot be read, reconnect
             WsMessage::Binary(data) => decoder.binary(&data)?,
             WsMessage::Close(frame) => {
-                // Hello の前に閉じられても、close code が致命的なら止める
+                // Even if closed before Hello, stop if the close code is fatal
                 if let Some(frame) = frame {
                     let code = u16::from(frame.code);
                     if classify(code) == CloseAction::Fatal {
@@ -699,8 +699,8 @@ async fn read_hello(stream: &mut Stream, decoder: &mut Decoder) -> Result<Hello,
     Err(ConnectionError::Protocol("stream ended before Hello"))
 }
 
-/// 再接続の待ち時間。0 → 1 → 2 → 4 … 単位 × 2^n、上限あり。
-/// Ready / Resumed のあとしばらく続いた接続が切れたときにリセット。
+/// The reconnection delay: 0 → 1 → 2 → 4 … unit × 2^n, with a cap.
+/// Reset when a connection that lasted a while after Ready / Resumed drops.
 #[derive(Debug)]
 struct Backoff {
     unit: Duration,
@@ -738,8 +738,8 @@ impl Backoff {
 mod tests {
     use super::*;
 
-    /// ほかの crate (reqwest など) に頼らず、TLS の暗号の実装が選ばれている。
-    /// 選ばれていないと、接続しようとした時点で panic する。
+    /// A TLS crypto implementation is selected without relying on other crates (reqwest, etc.).
+    /// Without one, connecting panics.
     #[test]
     #[expect(
         deprecated,

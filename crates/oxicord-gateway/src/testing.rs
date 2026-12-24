@@ -1,7 +1,7 @@
-//! テスト用の偽の Gateway (WebSocket) と、Discord の役をして ETF を作る補助。
+//! A fake Gateway (WebSocket) for tests, and helpers that play Discord's role and build ETF.
 //!
-//! この crate のテストと、oxicord crate のテスト (起動・VC 参加・シャードの段取り) で使う。
-//! `testing` の feature を付けたときだけ使える。
+//! Used by this crate's tests and the oxicord crate's tests (startup, joining voice, the shard sequence).
+//! Available only with the `testing` feature.
 
 use std::time::Duration;
 
@@ -18,32 +18,32 @@ use tokio_tungstenite::{WebSocketStream, accept_hdr_async};
 pub use crate::etf::testing::discord_etf;
 use crate::payload::opcode::{DISPATCH, HEARTBEAT, HEARTBEAT_ACK, HELLO, IDENTIFY, RESUME};
 
-/// 待つ時間の上限。
+/// The upper bound on waiting.
 pub const WAIT: Duration = Duration::from_secs(5);
-/// テストの間に定期のハートビートが来ないくらい長い間隔 (ミリ秒)。
+/// An interval (in milliseconds) long enough that no regular heartbeat arrives during a test.
 pub const LONG_INTERVAL_MS: u64 = 45_000;
 
-/// 偽の Gateway。
+/// A fake Gateway.
 pub struct FakeGateway {
     listener: TcpListener,
-    /// 繋ぎ先の URL (`ws://127.0.0.1:port`)。
+    /// The URL to connect to (`ws://127.0.0.1:port`).
     pub url: String,
 }
 
 impl FakeGateway {
-    /// 手元のポートで待ち受ける。
+    /// Listens on a local port.
     pub async fn new() -> Self {
         Self::from_listener(TcpListener::bind("127.0.0.1:0").await.unwrap())
     }
 
-    /// 待ち受けを済ませた `listener` から作る。
+    /// Creates one from an already listening `listener`.
     #[must_use]
     pub fn from_listener(listener: TcpListener) -> Self {
         let url = format!("ws://{}", listener.local_addr().unwrap());
         Self { listener, url }
     }
 
-    /// 次の TCP 接続を受け付ける (WebSocket のハンドシェイクはしない)。
+    /// Accepts the next TCP connection (without the WebSocket handshake).
     pub async fn accept_tcp(&self) -> TcpStream {
         let (tcp, _) = timeout(WAIT, self.listener.accept())
             .await
@@ -52,7 +52,7 @@ impl FakeGateway {
         tcp
     }
 
-    /// 次の接続を受け付ける。2 つ目は接続したときの URL のパスとクエリ。
+    /// Accepts the next connection. The second value is the path and query of the URL it connected with.
     pub async fn accept(&self) -> (FakeGatewayConn, String) {
         let tcp = self.accept_tcp().await;
         let mut path = String::new();
@@ -65,7 +65,7 @@ impl FakeGateway {
         (FakeGatewayConn { ws, etf: false }, path)
     }
 
-    /// `duration` の間、繋ぎに来ないことを確かめる。
+    /// Checks that nothing connects for `duration`.
     pub async fn expect_no_connection(&self, duration: Duration) {
         assert!(
             timeout(duration, self.listener.accept()).await.is_err(),
@@ -73,7 +73,7 @@ impl FakeGateway {
         );
     }
 
-    /// READY のペイロード (シーケンス番号は `seq`)。
+    /// Returns a READY payload (with sequence number `seq`).
     #[must_use]
     pub fn ready(&self, seq: u64) -> Value {
         json!({"op":DISPATCH,"t":"READY","s":seq,"d":{
@@ -87,16 +87,16 @@ impl FakeGateway {
     }
 }
 
-/// 偽の Gateway の 1 つの接続。
+/// A single connection of the fake Gateway.
 pub struct FakeGatewayConn {
-    /// WebSocket の接続そのもの (形の崩れたものを送るときなどに使う)。
+    /// The WebSocket connection itself (used for sending malformed things, etc.).
     pub ws: WebSocketStream<TcpStream>,
-    /// ETF でやり取りする (`encoding=etf`)。`false` なら JSON。
+    /// Communicates in ETF (`encoding=etf`). JSON if `false`.
     pub etf: bool,
 }
 
 impl FakeGatewayConn {
-    /// ペイロードを、この接続の形のバイト列にする (圧縮する前)。
+    /// Turns a payload into bytes in this connection's format (before compression).
     #[must_use]
     pub fn encode(&self, v: &Value) -> Vec<u8> {
         if self.etf {
@@ -106,7 +106,7 @@ impl FakeGatewayConn {
         v.to_string().into_bytes()
     }
 
-    /// 受け取ったメッセージを JSON の値にする。ペイロードでなければ `None`。
+    /// Turns a received message into a JSON value. Returns `None` if it is not a payload.
     #[must_use]
     pub fn decode(&self, message: &WsMessage) -> Option<Value> {
         match message {
@@ -125,7 +125,7 @@ impl FakeGatewayConn {
         }
     }
 
-    /// ペイロードを送る (ETF の接続なら ETF にする)。
+    /// Sends a payload (as ETF on an ETF connection).
     pub async fn send(&mut self, v: Value) {
         let message = if self.etf {
             WsMessage::binary(self.encode(&v))
@@ -135,24 +135,24 @@ impl FakeGatewayConn {
         self.ws.send(message).await.unwrap();
     }
 
-    /// Hello を送る。
+    /// Sends Hello.
     pub async fn hello(&mut self, interval_ms: u64) {
         self.send(json!({"op":HELLO,"d":{"heartbeat_interval":interval_ms}}))
             .await;
     }
 
-    /// ハートビートの ACK を送る。
+    /// Sends a heartbeat ACK.
     pub async fn ack(&mut self) {
         self.send(json!({"op":HEARTBEAT_ACK})).await;
     }
 
-    /// Dispatch (op 0) を送る。
+    /// Sends a Dispatch (op 0).
     pub async fn dispatch(&mut self, name: &str, seq: u64, d: Value) {
         self.send(json!({"op":DISPATCH,"t":name,"s":seq,"d":d}))
             .await;
     }
 
-    /// 次のペイロード。閉じられたら `Err` (中身は close code)。
+    /// Returns the next payload, or `Err` (holding the close code) if closed.
     pub async fn recv_raw(&mut self) -> Result<Value, Option<u16>> {
         loop {
             let message = timeout(WAIT, self.ws.next())
@@ -169,7 +169,7 @@ impl FakeGatewayConn {
         }
     }
 
-    /// 指定した op のペイロードを待つ。途中のハートビートには ACK を返す。
+    /// Waits for a payload with the given op. ACKs heartbeats in between.
     pub async fn recv_op(&mut self, op: u8) -> Value {
         loop {
             let v = self.recv_raw().await.expect("closed unexpectedly");
@@ -181,7 +181,7 @@ impl FakeGatewayConn {
         }
     }
 
-    /// 指定した op のペイロードを待つ。途中のハートビートには ACK を返さない。
+    /// Waits for a payload with the given op. Does not ACK heartbeats in between.
     pub async fn recv_op_without_ack(&mut self, op: u8) -> Value {
         loop {
             let v = self.recv_raw().await.expect("closed unexpectedly");
@@ -192,19 +192,19 @@ impl FakeGatewayConn {
         }
     }
 
-    /// Hello を送り、Identify を待つ。
+    /// Sends Hello and waits for Identify.
     pub async fn expect_identify(&mut self) -> Value {
         self.hello(LONG_INTERVAL_MS).await;
         self.recv_op(IDENTIFY).await
     }
 
-    /// Hello を送り、Resume を待つ。
+    /// Sends Hello and waits for Resume.
     pub async fn expect_resume(&mut self) -> Value {
         self.hello(LONG_INTERVAL_MS).await;
         self.recv_op(RESUME).await
     }
 
-    /// 指定した時間、ハートビート以外が届かないことを確かめる。
+    /// Checks that nothing but heartbeats arrives for the given time.
     pub async fn expect_quiet(&mut self, duration: Duration) {
         let deadline = Instant::now() + duration;
         loop {
@@ -220,7 +220,7 @@ impl FakeGatewayConn {
         }
     }
 
-    /// クライアントが閉じるのを待ち、close code を返す。途中のハートビートには ACK を返さない。
+    /// Waits for the client to close and returns the close code. Does not ACK heartbeats in between.
     pub async fn expect_close(&mut self) -> Option<u16> {
         loop {
             match self.recv_raw().await {
@@ -230,7 +230,7 @@ impl FakeGatewayConn {
         }
     }
 
-    /// こちらから `code` で閉じる。
+    /// Closes from our side with `code`.
     pub async fn close(&mut self, code: u16) {
         let frame = CloseFrame {
             code: code.into(),
@@ -239,7 +239,7 @@ impl FakeGatewayConn {
         let _ = self.ws.send(WsMessage::Close(Some(frame))).await;
     }
 
-    /// Hello → Identify → READY まで進める。届いた Identify を返す。
+    /// Proceeds through Hello → Identify → READY. Returns the received Identify.
     pub async fn login(&mut self, server: &FakeGateway, seq: u64) -> Value {
         let identify = self.expect_identify().await;
         self.send(server.ready(seq)).await;
