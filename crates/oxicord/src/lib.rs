@@ -1,62 +1,65 @@
-//! app が Discord bot を扱うための窓口。
+//! The facade through which an app works with a Discord bot.
 //!
-//! app は Discord に関することをこの crate 越しにだけ扱い、下位の crate
-//! (oxicord-gateway / oxicord-rest / oxicord-voice) を直接は触らない。
+//! The app deals with everything Discord-related only through this crate and does not
+//! touch the lower crates (oxicord-gateway / oxicord-rest / oxicord-voice) directly.
 //!
-//! # 責務
-//! - bot を起動する: トークンと intents を受け取り、下位 crate を組み立てて繋ぐ。
-//! - app に見せる口を用意する: イベントの受信、REST の操作、VC への参加。
-//!   イベントは、受け取ったときに oxicord-model の型 ([`DispatchEvent`]) にしてから渡す。
-//! - 複数の下位 crate をまたがないとできない段取りをまとめる。
-//!   例: VC 参加 = Gateway に Voice State Update を送る →
-//!   `VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE` がそろうのを待つ →
-//!   oxicord-voice に渡して接続する。
-//! - シャードの数を決める: [`Shards`] の指定と `GET /gateway/bot` の推奨の数・
-//!   `max_concurrency` から決めて、oxicord-gateway のシャードをまとめて起動する。
-//!   サーバーに向けたコマンド (VC の参加・退出など) は、そのサーバーのシャードに送る。
+//! # Responsibilities
+//! - Starting the bot: takes the token and intents, then builds and connects the lower crates.
+//! - Providing the interface the app sees: receiving events, REST operations, joining voice
+//!   channels. Events are turned into oxicord-model types ([`DispatchEvent`]) when received,
+//!   then handed over.
+//! - Bundling the steps that cannot be done without spanning several lower crates.
+//!   Example: joining a voice channel = send Voice State Update to the Gateway →
+//!   wait until both `VOICE_STATE_UPDATE` and `VOICE_SERVER_UPDATE` have arrived →
+//!   hand them to oxicord-voice and connect.
+//! - Deciding the number of shards: from the [`Shards`] setting, the recommended number from
+//!   `GET /gateway/bot` and `max_concurrency`, then starting the oxicord-gateway shards together.
+//!   Commands aimed at a guild (joining or leaving a voice channel, etc.) are sent to that
+//!   guild's shard.
 //!
-//! # 責務でないもの
-//! - プロトコルそのもの。接続・ハートビート・レート制限・暗号化などは下位 crate の役目。
-//! - bot として何をするかの判断。どのコマンドにどう応えるか、
-//!   誰の発言に反応するかなどは app の役目。
-//! - 状態やキャッシュの保持。必要なものは app が持つ。
-//! - 下位 crate の型の言い換え。oxicord-model の型はそのまま見せる。
+//! # Out of scope
+//! - The protocols themselves. Connecting, heartbeats, rate limits, encryption, etc. are the
+//!   lower crates' job.
+//! - Deciding what the bot does. Which commands to answer and how, whose messages to react
+//!   to, etc. are the app's job.
+//! - Holding state or caches. The app keeps whatever it needs.
+//! - Rewording the lower crates' types. oxicord-model types are exposed as they are.
 //!
-//! # ここに何かを足すときの基準
-//! 次のどちらかに当てはまるものだけを足す。
-//! 1. app が bot を扱うために必要で、下位 crate を app から隠すためのもの。
-//! 2. 複数の下位 crate をまたぐ段取り。
+//! # Criteria for adding something here
+//! Add only what fits one of the following.
+//! 1. Something the app needs to work with the bot, which hides the lower crates from the app.
+//! 2. Steps that span several lower crates.
 //!
-//! どちらでもないものは、下位 crate か app に置く。
+//! Anything else goes in a lower crate or in the app.
 //!
-//! # VC
-//! [`Discord::join`] で VC に入る。Gateway に Voice State Update を送り、自分の
-//! `VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE` がそろうのを待ってから、oxicord-voice で
-//! 接続する。返ってくる [`Voice`] で音声 (Opus) を送り受けする。接続したあとに音声サーバーが
-//! 変わったら (`VOICE_SERVER_UPDATE` がまた届いたら)、接続に伝えて繋ぎ直させる。
-//! [`Discord::leave`] で抜ける。
+//! # Voice channels
+//! [`Discord::join`] joins a voice channel. It sends Voice State Update to the Gateway, waits until
+//! its own `VOICE_STATE_UPDATE` and `VOICE_SERVER_UPDATE` have both arrived, then connects with
+//! oxicord-voice. The returned [`Voice`] sends and receives audio (Opus). If the voice server
+//! changes after connecting (`VOICE_SERVER_UPDATE` arrives again), the connection is told and
+//! reconnects. [`Discord::leave`] leaves.
 //!
-//! イベントは裏のタスクが受け取ってから [`Events`] に流すので、イベントの処理の中で
-//! `join` を待っても止まらない。
+//! Events are received by a background task and then passed to [`Events`], so awaiting `join`
+//! while handling an event does not block.
 //!
-//! # シャード
-//! 既定は 1 つの接続 ([`Shards::Single`])。[`Builder::shards`] で
-//! [`Shards::Fixed`] (数を決める) か [`Shards::Recommended`] (Discord の推奨の数) を選ぶ。
-//! Identify は `max_concurrency` に合わせて間隔を空けるので、起動は少しずつ進む
-//! (`max_concurrency` が 1 なら、シャード 1 つにつき 5 秒)。
+//! # Shards
+//! The default is a single connection ([`Shards::Single`]). [`Builder::shards`] chooses
+//! [`Shards::Fixed`] (a set number) or [`Shards::Recommended`] (the number Discord recommends).
+//! Identify is spaced out to match `max_concurrency`, so startup proceeds gradually
+//! (5 seconds per shard if `max_concurrency` is 1).
 //!
-//! - イベントはすべてのシャードから 1 つの [`Events`] に届く。どのシャードからかは
-//!   [`Events::recv_with_shard`] で分かる。`Ready` / `Resumed` / `Disconnected` はシャードごと。
-//! - [`Discord::join`] / [`Discord::leave`] は、そのサーバーのシャードに送る。ほかのコマンドは
-//!   [`Discord::shards`] (送り先を選ぶ) か [`Discord::gateway_for`] で送る。
-//! - [`Discord::gateway`] はシャード 0 (DM などサーバーのないイベントが届くシャード)。
+//! - Events from all shards arrive in one [`Events`]. [`Events::recv_with_shard`] tells which
+//!   shard each came from. `Ready` / `Resumed` / `Disconnected` are per shard.
+//! - [`Discord::join`] / [`Discord::leave`] send to that guild's shard. Other commands are sent
+//!   with [`Discord::shards`] (which picks the destination) or [`Discord::gateway_for`].
+//! - [`Discord::gateway`] is shard 0 (the shard that receives events without a guild, such as DMs).
 //!
-//! # Gateway の通信
-//! [`Builder::compression`] で通信の圧縮 (zlib-stream / zstd-stream) を、[`Builder::encoding`] で
-//! ペイロードの形 (JSON / ETF) を選べる。どれを選んでも、届くイベントは同じ。
-//! ペイロードの圧縮 (Identify の `compress`) には対応しない。
+//! # Gateway transport
+//! [`Builder::compression`] selects transport compression (zlib-stream / zstd-stream), and
+//! [`Builder::encoding`] selects the payload format (JSON / ETF). Whichever is chosen, the events
+//! that arrive are the same. Payload compression (Identify's `compress`) is not supported.
 //!
-//! # 使い方
+//! # Usage
 //! ```no_run
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
 //! use oxicord::{DispatchEvent, Event, Intents, endpoints::GetMyUser};
@@ -83,7 +86,7 @@
 //! # Ok(()) }
 //! ```
 //!
-//! シャードを 2 つにするときは、起動のときに数を指定するだけ:
+//! To use two shards, just set the number at startup:
 //! ```no_run
 //! # async fn f() -> Result<(), Box<dyn std::error::Error>> {
 //! use oxicord::{Event, Shards};
@@ -132,32 +135,33 @@ pub use oxicord_gateway::{
 };
 pub use oxicord_model as model;
 
-// イベントの型は model にあるが、match でいつも書くので、ここからも使えるようにしておく
+// The event types live in model, but they are written in every match, so they are also
+// available from here
 pub use oxicord_model::{DispatchEvent, DispatchEventName};
 
 pub use voice::JoinError;
-// VC の接続は oxicord-voice の型をそのまま見せる
+// The voice connection exposes the oxicord-voice types as they are
 pub use oxicord_voice::{
     Error as VoiceError, Voice, VoiceAudio, VoiceClientDisconnect, VoiceClientsConnect,
     VoiceDaveProtocolChanged, VoiceDisconnected, VoiceEvent, VoiceEvents, VoiceHandle,
     VoiceHandleError, VoiceSessionReady, VoiceSpeaking,
 };
-// エンドポイントは oxicord-rest にだけ置く (Discord への操作は必ずそこを通す)。
-// そのため Route / Body / Auth は出さない。Request は、エンドポイントを受け取る
-// 関数の型の境界に書けるように出している
+// Endpoints live only in oxicord-rest (every operation on Discord goes through it).
+// So Route / Body / Auth are not exported. Request is exported so that it can be written
+// in the bounds of functions that take an endpoint
 pub use oxicord_rest::{
     BuildError as RestBuildError, Error as RestError, Request, Rest, StatusCode, endpoints,
 };
 
-/// Identify の残りが「シャード 1 つにつきこの回数」を下回ったら警告する。
+/// Warns when the remaining identifies fall below "this many per shard".
 ///
-/// 繋ぎ直しのたびに Identify からやり直すと 1 回減るので、シャードごとに何度か
-/// 繋ぎ直せるだけの余裕を目安にしている (根拠のある値ではない)。
+/// Each reconnection that starts over from Identify uses one, so this aims to leave room for a
+/// few reconnections per shard (the value has no firm basis).
 const IDENTIFIES_PER_SHARD_TO_KEEP: u32 = 10;
-/// Identify の残りが 1 日の回数の「この分の 1」を下回ったときも警告する。
+/// Also warns when the remaining identifies fall below "one in this many" of the daily total.
 const IDENTIFY_LIMIT_FRACTION_TO_KEEP: u32 = 10;
 
-/// bot を起動する準備を始める。
+/// Starts preparing to start the bot.
 #[must_use]
 pub fn builder(token: impl Into<Token>) -> Builder {
     Builder {
@@ -171,20 +175,20 @@ pub fn builder(token: impl Into<Token>) -> Builder {
     }
 }
 
-/// シャードをいくつ使うか。
+/// How many shards to use.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Shards {
-    /// 1 つの接続 (シャーディングしない)。既定。
+    /// A single connection (no sharding). The default.
     #[default]
     Single,
-    /// 決めた数 (1 以上)。Discord の推奨より多くてもよい。
+    /// A set number (1 or more). It may exceed Discord's recommendation.
     Fixed(u32),
-    /// Discord の推奨の数 (`GET /gateway/bot` の `shards`)。
+    /// The number Discord recommends (`shards` from `GET /gateway/bot`).
     Recommended,
 }
 
-/// 起動の設定。
+/// Startup settings.
 pub struct Builder {
     token: Token,
     intents: Intents,
@@ -192,7 +196,7 @@ pub struct Builder {
     compression: Compression,
     encoding: Encoding,
     shards: Shards,
-    /// REST の接続先 (テスト用)。
+    /// The REST base URL (for tests).
     api_base: Option<String>,
 }
 
@@ -210,51 +214,51 @@ impl fmt::Debug for Builder {
 }
 
 impl Builder {
-    /// 受け取るイベントの種類 (既定は GUILDS だけ)。
+    /// The kinds of events to receive (only GUILDS by default).
     #[must_use]
     pub fn intents(mut self, intents: Intents) -> Self {
         self.intents = intents;
         self
     }
 
-    /// 接続したときのプレゼンス。
+    /// The presence when connecting.
     #[must_use]
     pub fn presence(mut self, presence: UpdatePresence) -> Self {
         self.presence = Some(presence);
         self
     }
 
-    /// Gateway の通信の圧縮 (既定は圧縮しない)。受信の通信量が減る。
+    /// Gateway transport compression (no compression by default). Reduces incoming traffic.
     #[must_use]
     pub fn compression(mut self, compression: Compression) -> Self {
         self.compression = compression;
         self
     }
 
-    /// Gateway のペイロードの形 (既定は JSON)。[`Encoding::Etf`] にすると ETF でやり取りする。
+    /// The Gateway payload format (JSON by default). [`Encoding::Etf`] exchanges ETF.
     ///
-    /// どちらでも、届くイベント ([`Event`]) は同じ。圧縮 ([`compression`](Self::compression)) や
-    /// シャードとも一緒に使える。
+    /// Either way, the events that arrive ([`Event`]) are the same. It can be combined with
+    /// compression ([`compression`](Self::compression)) and shards.
     #[must_use]
     pub fn encoding(mut self, encoding: Encoding) -> Self {
         self.encoding = encoding;
         self
     }
 
-    /// シャードの数 (既定は 1 つの接続)。
+    /// The number of shards (a single connection by default).
     #[must_use]
     pub fn shards(mut self, shards: Shards) -> Self {
         self.shards = shards;
         self
     }
 
-    /// 起動する。
+    /// Starts the bot.
     ///
-    /// REST で Gateway の接続先・推奨のシャード数・Identify の残り回数を確かめてから
-    /// Gateway (シャード) を起動する。トークンが不正ならここでエラーになる (Gateway を
-    /// 起動して 4004 で切られる前に分かる)。
+    /// Checks the Gateway URL, the recommended number of shards and the remaining identifies
+    /// over REST, then starts the Gateway (shards). An invalid token fails here (found out before
+    /// starting the Gateway and being disconnected with 4004).
     pub async fn start(self) -> Result<Bot, StartError> {
-        // REST を呼ぶ前に分かる誤りは先に返す
+        // Return errors that can be found before calling REST first
         if let Shards::Fixed(n) = self.shards {
             Sharding::new(n).validate().map_err(StartError::Shards)?;
         }
@@ -278,7 +282,7 @@ impl Builder {
         let shards = match self.shards {
             Shards::Single => 1,
             Shards::Fixed(n) => n,
-            // 0 が返ってきても 1 つは動かす
+            // Run at least one even if 0 is returned
             Shards::Recommended => info.shards.max(1),
         };
         tracing::info!(
@@ -289,14 +293,14 @@ impl Builder {
             shards,
             "identify limit"
         );
-        // 起動だけでシャードの数だけ Identify する。足りなければ途中で使い切るので始めない
-        // (使い切っているのに Identify すると、トークンがリセットされることがある)
+        // Startup alone identifies once per shard. If there are not enough, they would run out
+        // partway, so do not start (identifying after they run out can reset the token)
         if limit.remaining < shards {
             return Err(StartError::SessionLimit {
                 resets_in: Duration::from_millis(limit.reset_after),
             });
         }
-        // 繋ぎ直し (Identify からのやり直し) でも減るので、残りが少なければ知らせる
+        // Reconnections (starting over from Identify) also use them, so report when few are left
         let low = shards
             .saturating_mul(IDENTIFIES_PER_SHARD_TO_KEEP)
             .max(limit.total / IDENTIFY_LIMIT_FRACTION_TO_KEEP);
@@ -315,7 +319,7 @@ impl Builder {
                 "running fewer shards than Discord recommends"
             );
         }
-        // 0 が返ってきたら 1 とみなす (0 では Identify できない)
+        // Treat 0 as 1 (Identify is impossible with 0)
         let sharding = Sharding::new(shards).max_concurrency(limit.max_concurrency.max(1));
 
         let mut config = GatewayConfig::new(self.token, self.intents)
@@ -348,20 +352,20 @@ impl Builder {
     }
 }
 
-/// 起動した bot。
+/// A started bot.
 pub struct Bot {
-    /// Discord を操作する口。Clone して配れる。
+    /// The handle for operating on Discord. Can be cloned and passed around.
     pub discord: Discord,
-    /// Gateway から届くイベント (すべてのシャードの分)。
+    /// Events from the Gateway (from all shards).
     pub events: Events,
-    /// Gateway のタスク。回復できない切断 (トークン不正、許可されていない intents など) で
-    /// 終わると `Err` を返す。シャードを使うときは、どれか 1 つがそうなるとほかも止めて
-    /// `Err` を返す ([`GatewayError::shard`] でどのシャードか分かる)。
-    /// 正常に止めたときは `Ok(())`。
+    /// The Gateway task. Returns `Err` when it ends on an unrecoverable disconnection (invalid
+    /// token, disallowed intents, etc.). With shards, if any one of them does, the others are
+    /// stopped too and `Err` is returned ([`GatewayError::shard`] tells which shard).
+    /// Returns `Ok(())` when shut down normally.
     pub task: JoinHandle<Result<(), GatewayError>>,
 }
 
-/// Discord を操作する口。Clone は安い。
+/// The handle for operating on Discord. Cloning is cheap.
 #[derive(Clone)]
 pub struct Discord {
     rest: Rest,
@@ -379,23 +383,23 @@ impl fmt::Debug for Discord {
 }
 
 impl Discord {
-    /// REST API。`discord.rest().send(&endpoints::…)` で使う。
+    /// The REST API. Used as `discord.rest().send(&endpoints::…)`.
     #[must_use]
     pub fn rest(&self) -> &Rest {
         &self.rest
     }
 
-    /// シャード 0 へのコマンド (プレゼンス、VC の参加・退出など)。
+    /// Commands to shard 0 (presence, joining or leaving voice channels, etc.).
     ///
-    /// 1 つの接続ならこれだけでよい。シャードを使うときは、サーバーに向けたコマンドは
-    /// [`gateway_for`](Self::gateway_for) か [`shards`](Self::shards) で送る
-    /// (ほかのシャードに送っても Discord は受け付けない)。
+    /// With a single connection this is all that is needed. With shards, send commands aimed at
+    /// a guild with [`gateway_for`](Self::gateway_for) or [`shards`](Self::shards)
+    /// (Discord does not accept them on another shard).
     #[must_use]
     pub fn gateway(&self) -> &GatewayHandle {
         self.shards.shard(0).expect("oxicord runs every shard id")
     }
 
-    /// サーバーのイベントが届くシャードへのコマンド。サーバーのないもの (`None`) はシャード 0。
+    /// Commands to the shard that receives the guild's events. Without a guild (`None`), shard 0.
     #[must_use]
     pub fn gateway_for(&self, guild_id: impl Into<Option<GuildId>>) -> &GatewayHandle {
         self.shards
@@ -403,18 +407,20 @@ impl Discord {
             .expect("oxicord runs every shard id")
     }
 
-    /// すべてのシャード。[`ShardGroupHandle::send`] はコマンドの送り先を選んで送る
-    /// (プレゼンスはすべてのシャードへ)。
+    /// All shards. [`ShardGroupHandle::send`] picks the destination of a command and sends it
+    /// (presence goes to every shard).
     #[must_use]
     pub fn shards(&self) -> &ShardGroupHandle {
         &self.shards
     }
 
-    /// VC に入る。同じサーバーの VC にすでに入っていたら、その接続は閉じて入り直す。
+    /// Joins a voice channel. If already in a voice channel of the same guild, that connection is
+    /// closed and the channel is joined again.
     ///
-    /// Discord から音声サーバーが割り当てられるまで (最長 10 秒) 待ってから、接続を始めて返す。
-    /// 返った時点ではまだ繋がっていない。繋がったら [`VoiceEvent::Ready`] が届く。
-    /// 接続のタスクが回復できずに終わったら (蹴られたなど)、入り直すにはもう一度 `join` する。
+    /// Waits until Discord assigns a voice server (up to 10 seconds), then starts connecting and
+    /// returns. It is not yet connected when this returns; [`VoiceEvent::Ready`] arrives once it
+    /// is.
+    /// If the connection task ends unrecoverably (kicked, etc.), call `join` again to rejoin.
     pub async fn join(&self, guild_id: GuildId, channel_id: ChannelId) -> Result<Voice, JoinError> {
         self.voice
             .join(
@@ -426,41 +432,42 @@ impl Discord {
             .await
     }
 
-    /// VC から抜ける (接続を閉じ、Gateway に Voice State Update を送る)。
+    /// Leaves the voice channel (closes the connection and sends Voice State Update to the
+    /// Gateway).
     pub async fn leave(&self, guild_id: GuildId) -> Result<(), GatewayHandleError> {
         self.voice.leave(self.gateway_for(guild_id), guild_id).await
     }
 
-    /// Gateway (すべてのシャード) を正常に閉じる。`Bot::task` が `Ok(())` で終わる。
+    /// Closes the Gateway (all shards) normally. `Bot::task` ends with `Ok(())`.
     pub fn shutdown(&self) {
         self.shards.shutdown();
     }
 }
 
-/// 起動できなかった理由。
+/// Why the bot could not start.
 ///
-/// 表示には自分の層の説明だけを書き、原因のエラーは `source()` でたどる。
+/// The display describes only this layer; follow the underlying error with `source()`.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum StartError {
-    /// トークンが不正。HTTP ヘッダに入れられない文字 (改行などの制御文字) を含んでいるか、
-    /// Discord に拒否された (401)。
+    /// The token is invalid. It contains characters that cannot go in an HTTP header (control
+    /// characters such as newlines), or Discord rejected it (401).
     #[error("the token is invalid")]
     InvalidToken,
-    /// REST の HTTP クライアントを作れなかった (TLS の初期化に失敗したなど)。
-    /// トークンとは関係ない。
+    /// The REST HTTP client could not be created (TLS initialization failed, etc.).
+    /// Unrelated to the token.
     #[error("failed to set up the REST client")]
     Build(#[source] RestBuildError),
-    /// Identify の回数 (24 時間ごと) の残りが、起動するシャードの数より少ない。
+    /// The remaining identifies (per 24 hours) are fewer than the number of shards to start.
     #[error("identify limit is exhausted; it resets in {resets_in:?}")]
     SessionLimit {
-        /// 残りの回数がリセットされるまでの時間。
+        /// The time until the remaining count resets.
         resets_in: Duration,
     },
-    /// シャードの指定が正しくない (数が 0 など)。
+    /// The shard setting is invalid (the number is 0, etc.).
     #[error("invalid sharding")]
     Shards(#[source] ShardError),
-    /// REST での確認に失敗した。
+    /// The check over REST failed.
     #[error("failed to fetch gateway info")]
     Rest(#[source] RestError),
 }

@@ -1,21 +1,23 @@
-//! 本物のトークンで bot を起動して確かめる (REST と Gateway の両方)。
+//! Starts the bot with a real token to check it (both REST and the Gateway).
 //!
 //!     DISCORD_TOKEN=... cargo run -p oxicord --example connect
 //!
-//! 起動の段取り (トークンと Identify の残り回数の確認 → Gateway の起動) を通し、
-//! Ready と最初のいくつかのイベント (型にしたもの)、REST での自分の情報、ハートビートの往復時間を
-//! 表示してから閉じる。シャードを使うときは、イベントに届いたシャードの番号を付けて表示し、
-//! すべてのシャードのハートビートが返るまで待つ。
+//! Goes through the startup steps (checking the token and remaining identifies → starting the
+//! Gateway), prints Ready, the first few events (typed), our own info over REST and the heartbeat
+//! round-trip time, then closes. With shards, events are printed with the number of the shard they
+//! arrived on, and it waits until heartbeats return on every shard.
 //!
 //!     DISCORD_TOKEN=... GATEWAY_ENCODING=etf GATEWAY_COMPRESS=zlib-stream SHARDS=2 \
 //!         cargo run -p oxicord --example connect
 //!
-//! 環境変数:
-//! - `DISCORD_TOKEN` (必須): bot のトークン。
-//! - `SHARDS` (任意。既定は 1 つの接続): シャードの数 (`2` など) か `recommended` (Discord の推奨の数)。
-//! - `GATEWAY_ENCODING` (任意。既定は `json`): ペイロードの形。`json` か `etf`。
-//! - `GATEWAY_COMPRESS` (任意。既定は圧縮しない): 通信の圧縮。`zlib-stream` か `zstd-stream`。
-//! - `RUST_LOG` (任意。既定は `info`): ログの細かさ。シャードの番号もログに出る。
+//! Environment variables:
+//! - `DISCORD_TOKEN` (required): the bot token.
+//! - `SHARDS` (optional; a single connection by default): the number of shards (`2`, etc.) or
+//!   `recommended` (the number Discord recommends).
+//! - `GATEWAY_ENCODING` (optional; `json` by default): the payload format. `json` or `etf`.
+//! - `GATEWAY_COMPRESS` (optional; no compression by default): transport compression.
+//!   `zlib-stream` or `zstd-stream`.
+//! - `RUST_LOG` (optional; `info` by default): log verbosity. Shard numbers also appear in logs.
 
 use std::cell::Cell;
 use std::time::Duration;
@@ -25,12 +27,12 @@ use oxicord::{Compression, DispatchEvent, Encoding, Event, Intents, Shards};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-/// 必須の環境変数を読む。
+/// Reads a required environment variable.
 fn env(name: &str) -> Result<String> {
     std::env::var(name).map_err(|_| format!("set {name}").into())
 }
 
-/// `SHARDS` を読む。なければ 1 つの接続。
+/// Reads `SHARDS`. A single connection if unset.
 fn shards_from_env() -> Result<Shards> {
     Ok(match std::env::var("SHARDS").as_deref() {
         Err(_) | Ok("") => Shards::Single,
@@ -39,7 +41,7 @@ fn shards_from_env() -> Result<Shards> {
     })
 }
 
-/// `GATEWAY_ENCODING` を読む。なければ JSON。
+/// Reads `GATEWAY_ENCODING`. JSON if unset.
 fn encoding_from_env() -> Result<Encoding> {
     Ok(match std::env::var("GATEWAY_ENCODING").as_deref() {
         Err(_) | Ok("" | "json") => Encoding::Json,
@@ -48,7 +50,7 @@ fn encoding_from_env() -> Result<Encoding> {
     })
 }
 
-/// `GATEWAY_COMPRESS` を読む。なければ圧縮しない。
+/// Reads `GATEWAY_COMPRESS`. No compression if unset.
 fn compression_from_env() -> Result<Compression> {
     Ok(match std::env::var("GATEWAY_COMPRESS").as_deref() {
         Err(_) | Ok("") => Compression::None,
@@ -58,7 +60,7 @@ fn compression_from_env() -> Result<Compression> {
     })
 }
 
-/// `RUST_LOG` を読む。なければ `default`。値がおかしければ、その名前を出して止める。
+/// Reads `RUST_LOG`. `default` if unset. If the value is invalid, stops with an error naming it.
 fn log_filter(default: &str) -> Result<tracing_subscriber::EnvFilter> {
     match std::env::var("RUST_LOG").as_deref() {
         Err(_) | Ok("") => Ok(default.into()),
@@ -94,7 +96,7 @@ async fn main() -> Result<()> {
     let me = discord.rest().send(&GetMyUser).await?;
     println!("rest: {} (id {})", me.display_name(), me.id);
 
-    // Ready が届いたシャードの数
+    // The number of shards that have received Ready
     let ready_shards = Cell::new(0u32);
     let watch = async {
         while let Some(oxicord::ShardEvent { shard, event }) = events.recv_with_shard().await {
@@ -134,9 +136,10 @@ async fn main() -> Result<()> {
             }
         }
     };
-    // すべてのシャードの Ready と、最初のハートビートの往復を待つ。シャードの Identify は
-    // max_concurrency に合わせて間隔が空く (1 なら 5 秒ずつ) ので、そのぶん長めに待つ。
-    // 待っている間もハートビートは送るので、往復時間だけでは Ready を待ったことにならない
+    // Wait for Ready on every shard and the first heartbeat round trip. Shard identifies are
+    // spaced out to match max_concurrency (5 seconds each if 1), so wait that much longer.
+    // Heartbeats are sent while waiting too, so the round-trip time alone does not mean Ready
+    // has arrived
     let shards = discord.shards().clone();
     let wait = Duration::from_secs(50 + 5 * u64::from(shards.total()));
     let _ = tokio::time::timeout(wait, async {
@@ -152,7 +155,7 @@ async fn main() -> Result<()> {
         }
     })
     .await;
-    // Ready のすぐあとに届く GUILD_CREATE も見えるよう、少しだけ読み続ける
+    // Keep reading a little longer so the GUILD_CREATE that arrives right after Ready is shown too
     let _ = tokio::time::timeout(Duration::from_secs(2), async {
         while let Some(oxicord::ShardEvent { shard, event }) = events.recv_with_shard().await {
             if let Event::Dispatch(DispatchEvent::GuildCreate(

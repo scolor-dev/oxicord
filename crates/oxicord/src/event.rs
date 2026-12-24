@@ -1,12 +1,12 @@
-//! Gateway から届くイベントを、型の付いた形で渡す受け口。
+//! The receiver that hands over Gateway events in typed form.
 //!
-//! oxicord-gateway は Dispatch を「名前と生の JSON」のまま流す (使わないイベントを読まずに
-//! 済ませるため)。app はイベントをどれも型で扱いたいので、ここで受け取ったときに
-//! [`DispatchEvent`] にしてから渡す。
-//! 受け取りは裏のタスク ([`pump`]) がして、VC への参加の段取りにも見せる。
+//! oxicord-gateway passes Dispatch on as "name and raw JSON" (so that unused events need not be
+//! parsed). The app wants every event typed, so here they are turned into [`DispatchEvent`] when
+//! received, then handed over.
+//! A background task ([`pump`]) does the receiving and also shows events to the voice join steps.
 //!
-//! どのシャードから届いたかは、[`Events::recv`] では省き、[`Events::recv_with_shard`] で
-//! 分かる (1 つの接続なら、いつもシャード 0)。
+//! Which shard an event came from is omitted by [`Events::recv`] and available from
+//! [`Events::recv_with_shard`] (always shard 0 with a single connection).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,51 +17,53 @@ use tokio::sync::mpsc;
 
 use crate::voice::VoiceRouter;
 
-/// Gateway から届くイベント。
+/// An event from the Gateway.
 ///
-/// シャードを使うとき、接続まわり (`Ready` / `Resumed` / `Disconnected`) はシャードごとに
-/// 届く。どのシャードのものかは [`Events::recv_with_shard`] で分かる。
+/// With shards, connection events (`Ready` / `Resumed` / `Disconnected`) arrive per shard.
+/// [`Events::recv_with_shard`] tells which shard each belongs to.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum Event {
-    /// 新しいセッションが始まった (Identify が通った)。シャードごとに届く。
+    /// A new session started (Identify succeeded). Arrives per shard.
     Ready(Box<Ready>),
-    /// 切れたセッションを Resume できた。取りこぼしたイベントはこの前に届いている。
+    /// A dropped session was resumed. Missed events have arrived before this.
     Resumed,
-    /// 接続が切れた。Gateway は自分で繋ぎ直す (ほかのシャードは関係ない)。
+    /// The connection dropped. The Gateway reconnects on its own (other shards are unaffected).
     Disconnected(GatewayDisconnected),
-    /// それ以外の Dispatch (op 0) を型にしたもの。
+    /// Any other Dispatch (op 0), typed.
     ///
-    /// まだ型を付けていない (知らない) イベント名は [`DispatchEvent::Unknown`] で、
-    /// 名前と中身の JSON がそのまま入る。
+    /// Event names that are not typed yet (unknown) become [`DispatchEvent::Unknown`], holding
+    /// the name and the JSON body as they are.
     Dispatch(DispatchEvent),
-    /// 知っているイベント名なのに、中身が型に合わなかった。
+    /// The event name is known, but the body did not fit the type.
     ///
-    /// Discord が項目の形を変えたときなどに起きる。ログにも警告を出す。
-    /// 中身は [`Dispatch::raw`] で見られる。
+    /// Happens when Discord changes the shape of a field, for example. A warning is also logged.
+    /// The body can be seen with [`Dispatch::raw`].
     Undecodable(Undecodable),
 }
 
-/// どのシャードから届いたかを付けたイベント ([`Events::recv_with_shard`] で受け取る)。
+/// An event tagged with the shard it came from (received with [`Events::recv_with_shard`]).
 #[derive(Debug, Clone)]
 pub struct ShardEvent {
-    /// 届いたシャードの番号 (0 から)。サーバーのないイベント (DM など) はシャード 0 に届く。
+    /// The number of the shard it arrived on (from 0). Events without a guild (DMs, etc.) arrive on
+    /// shard 0.
     pub shard: u32,
-    /// 届いたイベント。
+    /// The event that arrived.
     pub event: Event,
 }
 
-/// 型にできなかった Dispatch。
+/// A Dispatch that could not be typed.
 #[derive(Debug, Clone)]
 pub struct Undecodable {
-    /// 届いたままのイベント (名前・シーケンス番号・中身の JSON)。
+    /// The event as it arrived (name, sequence number, JSON body).
     pub dispatch: Dispatch,
-    /// 型にできなかった理由 (serde のエラーの説明)。
+    /// Why it could not be typed (the serde error description).
     pub error: String,
 }
 
 impl Event {
-    /// Gateway のイベントを型にする。Gateway に知らない種類のイベントが増えていたら `None`。
+    /// Types a Gateway event. Returns `None` if the Gateway has gained a kind of event this crate
+    /// does not know.
     fn from_gateway(event: GatewayEvent) -> Option<Self> {
         Some(match event {
             GatewayEvent::Ready(ready) => Self::Ready(ready),
@@ -90,14 +92,14 @@ impl Event {
     }
 }
 
-/// この件数ごとに警告する。
+/// Warns every this many events.
 const BACKLOG_WARN_STEP: usize = 1000;
 
-/// Gateway のイベントを型にして、app の受け口に流すタスク。
+/// The task that types Gateway events and passes them to the app's receiver.
 ///
-/// VC への参加 ([`Discord::join`](crate::Discord::join)) の待ち合わせにも、ここで見せる。
-/// app がイベントを読んでいなくても (例えばイベントの処理の中で `join` を待っていても)
-/// 参加の段取りが進むよう、app の受け口とは別のタスクにしている。
+/// It also shows them here to the waiting in voice joins ([`Discord::join`](crate::Discord::join)).
+/// It is a separate task from the app's receiver so that the join steps progress even when the
+/// app is not reading events (for example, while awaiting `join` inside event handling).
 pub(crate) async fn pump(
     mut gateway: ShardEvents,
     tx: mpsc::UnboundedSender<ShardEvent>,
@@ -111,7 +113,7 @@ pub(crate) async fn pump(
         voice.observe(&event).await;
         let pending = backlog.fetch_add(1, Ordering::Relaxed) + 1;
         if tx.send(ShardEvent { shard, event }).is_err() {
-            // app が受け口を捨てた。VC の段取りのために読み続ける
+            // The app dropped the receiver. Keep reading for the voice steps
             backlog.fetch_sub(1, Ordering::Relaxed);
             continue;
         }
@@ -124,7 +126,7 @@ pub(crate) async fn pump(
     }
 }
 
-/// Gateway から届くイベントの受け口。
+/// The receiver of events from the Gateway.
 #[derive(Debug)]
 pub struct Events {
     rx: mpsc::UnboundedReceiver<ShardEvent>,
@@ -136,14 +138,14 @@ impl Events {
         Self { rx, backlog }
     }
 
-    /// 次のイベントを待つ。Gateway のタスク (すべてのシャード) が終わると `None`。
+    /// Waits for the next event. Returns `None` when the Gateway task (all shards) ends.
     ///
-    /// どのシャードから届いたかは省く。知りたいときは [`recv_with_shard`](Self::recv_with_shard)。
+    /// Omits which shard it came from. Use [`recv_with_shard`](Self::recv_with_shard) to know.
     pub async fn recv(&mut self) -> Option<Event> {
         Some(self.recv_with_shard().await?.event)
     }
 
-    /// 次のイベントを、届いたシャードの番号と一緒に待つ。
+    /// Waits for the next event together with the number of the shard it arrived on.
     pub async fn recv_with_shard(&mut self) -> Option<ShardEvent> {
         let event = self.rx.recv().await?;
         let _ = self
@@ -152,7 +154,7 @@ impl Events {
         Some(event)
     }
 
-    /// まだ受け取っていないイベントの数。
+    /// The number of events not yet received.
     #[must_use]
     pub fn pending(&self) -> usize {
         self.backlog.load(Ordering::Relaxed)

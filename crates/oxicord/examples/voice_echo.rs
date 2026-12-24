@@ -1,19 +1,23 @@
-//! 本物のトークンで VC に入り、ほかの人の声をそのまま送り返す (オウム返し)。
-//! 受信 (復号・誰の声か) と送信 (暗号化・20 ms ごとの送信) の両方を確かめる。
+//! Joins a voice channel with a real token and sends other people's voices straight back (echo).
+//! Checks both receiving (decryption, whose voice it is) and sending (encryption, sending every 20
+//! ms).
 //!
-//!     DISCORD_TOKEN=... GUILD_ID=... VOICE_CHANNEL_ID=... cargo run -p oxicord --example voice_echo
+//!     DISCORD_TOKEN=... GUILD_ID=... VOICE_CHANNEL_ID=... cargo run -p oxicord --example
+//!     voice_echo
 //!
-//! `ECHO_SECS` たつか Ctrl-C で VC から抜けて終わる。シャードを使うと、`GUILD_ID` の
-//! シャードを通って VC に入る。
-//! 受け取った人ごとのフレームの数、E2EE (DAVE) のバージョンとプライバシーコードを表示する。
+//! After `ECHO_SECS` or on Ctrl-C it leaves the voice channel and exits. With shards, it joins the
+//! voice channel through the shard of `GUILD_ID`.
+//! Prints the number of frames received per person, and the E2EE (DAVE) version and privacy code.
 //!
-//! 環境変数:
-//! - `DISCORD_TOKEN` (必須): bot のトークン。
-//! - `GUILD_ID` (必須): 入る VC のサーバーの ID。
-//! - `VOICE_CHANNEL_ID` (必須): 入る VC の ID。
-//! - `ECHO_SECS` (任意。既定は 60): オウム返しを続ける秒数。
-//! - `SHARDS` (任意。既定は 1 つの接続): シャードの数 (`2` など) か `recommended` (Discord の推奨の数)。
-//! - `RUST_LOG` (任意。既定は `info`): ログの細かさ (`oxicord_voice=debug` などで細かくできる)。
+//! Environment variables:
+//! - `DISCORD_TOKEN` (required): the bot token.
+//! - `GUILD_ID` (required): the ID of the guild of the voice channel to join.
+//! - `VOICE_CHANNEL_ID` (required): the ID of the voice channel to join.
+//! - `ECHO_SECS` (optional; 60 by default): how many seconds to keep echoing.
+//! - `SHARDS` (optional; a single connection by default): the number of shards (`2`, etc.) or
+//!   `recommended` (the number Discord recommends).
+//! - `RUST_LOG` (optional; `info` by default): log verbosity (`oxicord_voice=debug`, etc. for more
+//!   detail).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -23,12 +27,12 @@ use oxicord::{Intents, Shards, VoiceEvent};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-/// 必須の環境変数を読む。
+/// Reads a required environment variable.
 fn env(name: &str) -> Result<String> {
     std::env::var(name).map_err(|_| format!("set {name}").into())
 }
 
-/// `SHARDS` を読む。なければ 1 つの接続。
+/// Reads `SHARDS`. A single connection if unset.
 fn shards_from_env() -> Result<Shards> {
     Ok(match std::env::var("SHARDS").as_deref() {
         Err(_) | Ok("") => Shards::Single,
@@ -37,7 +41,7 @@ fn shards_from_env() -> Result<Shards> {
     })
 }
 
-/// `ECHO_SECS` を読む。なければ 60 秒。
+/// Reads `ECHO_SECS`. 60 seconds if unset.
 fn echo_secs_from_env() -> Result<u64> {
     Ok(match std::env::var("ECHO_SECS").as_deref() {
         Err(_) | Ok("") => 60,
@@ -45,7 +49,7 @@ fn echo_secs_from_env() -> Result<u64> {
     })
 }
 
-/// `RUST_LOG` を読む。なければ `default`。値がおかしければ、その名前を出して止める。
+/// Reads `RUST_LOG`. `default` if unset. If the value is invalid, stops with an error naming it.
 fn log_filter(default: &str) -> Result<tracing_subscriber::EnvFilter> {
     match std::env::var("RUST_LOG").as_deref() {
         Err(_) | Ok("") => Ok(default.into()),
@@ -80,8 +84,8 @@ async fn main() -> Result<()> {
         .shards(shards)
         .start()
         .await?;
-    // すべてのシャードの Ready を待つ (シャードの Identify は間隔が空くので、
-    // 入るサーバーのシャードがまだ繋がっていないことがある)
+    // Wait for Ready on every shard (shard identifies are spaced out, so the shard of the guild
+    // to join may not be connected yet)
     let mut ready = BTreeSet::new();
     while ready.len() < discord.shards().total() as usize {
         match events.recv_with_shard().await {
@@ -93,7 +97,7 @@ async fn main() -> Result<()> {
             None => return Err("gateway stopped before ready".into()),
         }
     }
-    // Gateway のイベントはこのあと使わないが、読んでおく
+    // Gateway events are not used after this, but keep reading them
     tokio::spawn(async move { while events.recv().await.is_some() {} });
 
     println!(

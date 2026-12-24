@@ -1,11 +1,11 @@
-//! VC への参加・退出の段取り (メインの Gateway と oxicord-voice をまたぐ)。
+//! The steps for joining and leaving voice channels (spanning the main Gateway and oxicord-voice).
 //!
 //! ```text
-//! join: Gateway に Voice State Update (op 4) を送る
-//!   ─▶ 自分の VOICE_STATE_UPDATE (session_id) と VOICE_SERVER_UPDATE (endpoint, token)
-//!      がそろうのを待つ ─▶ oxicord-voice で接続する
-//! 接続したあと: VOICE_SERVER_UPDATE がまた届いたら (サーバーの移動) 接続に伝え、
-//!   自分の VOICE_STATE_UPDATE が変わったら (セッションやチャンネル) 接続に伝える。
+//! join: send Voice State Update (op 4) to the Gateway
+//!   ─▶ wait until both our own VOICE_STATE_UPDATE (session_id) and VOICE_SERVER_UPDATE
+//!      (endpoint, token) have arrived ─▶ connect with oxicord-voice
+//! After connecting: when VOICE_SERVER_UPDATE arrives again (server move), tell the connection;
+//!   when our own VOICE_STATE_UPDATE changes (session or channel), tell the connection.
 //! ```
 
 use std::collections::HashMap;
@@ -23,42 +23,43 @@ use tokio::sync::{oneshot, watch};
 
 use crate::event::Event;
 
-/// 参加を待つ時間 ([`Discord::join`](crate::Discord::join) が使う)。
+/// How long to wait for a join (used by [`Discord::join`](crate::Discord::join)).
 pub(crate) const JOIN_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// VC に参加できなかった理由。
+/// Why joining a voice channel failed.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum JoinError {
-    /// メインの Gateway が止まっている。
+    /// The main Gateway is not running.
     #[error("the gateway is not running")]
     Gateway(#[source] GatewayHandleError),
-    /// Discord から音声サーバーの割り当て (`VOICE_STATE_UPDATE` と `VOICE_SERVER_UPDATE`) が
-    /// 届かなかった (チャンネルに入る権限がない、チャンネルが満員など)。
+    /// The voice server assignment (`VOICE_STATE_UPDATE` and `VOICE_SERVER_UPDATE`) did not
+    /// arrive from Discord (no permission to join the channel, the channel is full, etc.).
     #[error("timed out waiting for Discord to assign a voice server")]
     Timeout,
-    /// 同じサーバーで、ほかの参加か退出が始まった。
+    /// Another join or leave started in the same guild.
     #[error("the join was superseded by another join or leave in the same guild")]
     Cancelled,
 }
 
-/// 自分の VC の状態 (サーバーごと)。
+/// Our own voice state (per guild).
 #[derive(Default)]
 struct GuildVoice {
     channel_id: Option<ChannelId>,
     session_id: Option<VoiceSessionId>,
-    /// `VOICE_SERVER_UPDATE` の `endpoint` (`None` なら割り当て直し中) と `token`。
+    /// The `endpoint` (`None` while being reassigned) and `token` from `VOICE_SERVER_UPDATE`.
     server: Option<(Option<String>, VoiceToken)>,
-    /// 参加を待っている `join`。
+    /// The `join` waiting to join.
     waiter: Option<oneshot::Sender<(VoiceSessionId, VoiceServer)>>,
-    /// 接続している VC。
+    /// The connected voice channel.
     handle: Option<VoiceHandle>,
-    /// 最後に始まった `join` の番号 (時間切れの `join` が、あとの `join` の状態を消さないため)。
+    /// The number of the last `join` started (so that a timed-out `join` does not clear a later
+    /// `join`'s state).
     join_id: u64,
 }
 
 impl GuildVoice {
-    /// 待っている `join` に、そろった情報を渡す。
+    /// Hands the completed information to the waiting `join`.
     fn try_complete(&mut self) {
         let (Some(session_id), Some((Some(endpoint), token))) = (&self.session_id, &self.server)
         else {
@@ -73,18 +74,18 @@ impl GuildVoice {
     }
 }
 
-/// 接続中の VC に伝えること (ロックを外してから送る)。
+/// What to tell the connected voice channel (sent after releasing the lock).
 enum Notify {
     Server(VoiceHandle, Option<VoiceServer>),
     Session(VoiceHandle, VoiceSessionId, ChannelId),
 }
 
-/// VC の段取りの状態。Gateway のイベントを見て進める。
+/// The state of the voice steps. Advanced by watching Gateway events.
 pub(crate) struct VoiceRouter {
-    /// 自分 (bot) の ID。Ready で分かる。
+    /// Our own (the bot's) ID. Known from Ready.
     me: watch::Sender<Option<UserId>>,
     guilds: Mutex<HashMap<GuildId, GuildVoice>>,
-    /// 次の `join` の番号 (1 から。0 は `join` が始めていない状態)。
+    /// The number of the next `join` (from 1; 0 means no `join` has started).
     next_join_id: AtomicU64,
 }
 
@@ -101,7 +102,7 @@ impl VoiceRouter {
         self.guilds.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Gateway のイベントを見る。
+    /// Watches a Gateway event.
     pub(crate) async fn observe(&self, event: &Event) {
         let notify = match event {
             Event::Ready(ready) => {
@@ -114,7 +115,7 @@ impl VoiceRouter {
             }
             _ => None,
         };
-        // 接続のタスクが終わっていたら伝えられないが、それでよい
+        // If the connection task has ended this cannot be delivered, which is fine
         match notify {
             Some(Notify::Server(handle, server)) => {
                 let _ = handle.update_server(server).await;
@@ -143,7 +144,7 @@ impl VoiceRouter {
             return None;
         }
         match (state.channel_id, &g.handle) {
-            // 抜けた (蹴られた)。接続は Discord に閉じられて終わる
+            // Left (kicked). Discord closes the connection, which ends it
             (None, _) => {
                 guilds.remove(&guild_id);
                 None
@@ -174,7 +175,7 @@ impl VoiceRouter {
         Some(Notify::Server(handle, server))
     }
 
-    /// VC に参加する。
+    /// Joins a voice channel.
     pub(crate) async fn join(
         &self,
         gateway: &GatewayHandle,
@@ -187,7 +188,7 @@ impl VoiceRouter {
         let previous = {
             let mut guilds = self.lock();
             let g = guilds.entry(guild_id).or_default();
-            // 前の参加を待っていたら、その `join` は Cancelled になる
+            // If a previous join was waiting, that `join` becomes Cancelled
             g.join_id = join_id;
             g.waiter = Some(tx);
             g.session_id = None;
@@ -224,8 +225,8 @@ impl VoiceRouter {
             Ok(Ok(v)) => v,
             Ok(Err(e)) => return Err(e),
             Err(_) => {
-                // この `join` が残した状態を消す。割り当てが届いたあと (`waiter` はもうない)
-                // に時間切れになったときも消す。あとから始まった `join` の状態は消さない
+                // Clear the state this `join` left. Also clear it when timing out after the
+                // assignment arrived (`waiter` is gone). Do not clear a later `join`'s state
                 let mut guilds = self.lock();
                 if guilds
                     .get(&guild_id)
@@ -246,7 +247,7 @@ impl VoiceRouter {
                 g.handle = Some(voice.handle.clone());
                 Ok(voice)
             }
-            // 待っているあいだに、別の参加か退出が始まった
+            // Another join or leave started while waiting
             _ => {
                 voice.handle.shutdown();
                 Err(JoinError::Cancelled)
@@ -254,7 +255,7 @@ impl VoiceRouter {
         }
     }
 
-    /// VC から抜ける。
+    /// Leaves a voice channel.
     pub(crate) async fn leave(
         &self,
         gateway: &GatewayHandle,
@@ -278,17 +279,18 @@ impl VoiceRouter {
 
 #[cfg(test)]
 impl VoiceRouter {
-    /// 自分の ID が分かったことにする (Ready を見たときと同じ)。
+    /// Pretends our own ID is known (same as seeing Ready).
     pub(crate) fn set_me(&self, user_id: UserId) {
         self.me.send_replace(Some(user_id));
     }
 
-    /// 状態を持っているサーバーの数。
+    /// The number of guilds with state.
     pub(crate) fn guild_count(&self) -> usize {
         self.lock().len()
     }
 
-    /// 音声サーバーの割り当てがそろったことにして、待っている `join` に渡す。渡せたら `true`。
+    /// Pretends the voice server assignment is complete and hands it to the waiting `join`. Returns
+    /// `true` if handed over.
     pub(crate) fn assign(
         &self,
         guild_id: GuildId,

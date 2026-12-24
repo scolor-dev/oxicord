@@ -19,18 +19,18 @@ oxicord-model.workspace = true
 oxicord-rest.workspace = true
 oxicord-voice.workspace = true
 thiserror.workspace = true
-# rt: イベントを型にするタスクを tokio::spawn で動かす
+# rt: runs the task that types events with tokio::spawn
 tokio = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
-# テストで偽の Gateway (WebSocket) と偽の音声サーバーを立てる
+# Tests run a fake Gateway (WebSocket) and a fake voice server
 oxicord-gateway = { workspace = true, features = ["testing"] }
 oxicord-voice = { workspace = true, features = ["testing"] }
-# テストで偽の REST (HTTP) を立て、偽の Gateway に届いた生のメッセージを読む
+# Tests run a fake REST (HTTP) and read the raw messages that reach the fake Gateway
 futures-util.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal"] }
 tokio-tungstenite.workspace = true
-# example でログを出す
+# Logging in the examples
 tracing-subscriber.workspace = true

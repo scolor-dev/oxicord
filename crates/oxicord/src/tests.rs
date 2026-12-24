@@ -1,4 +1,4 @@
-//! 手元に立てた偽の REST (HTTP) と偽の Gateway (WebSocket) で、起動の段取りを確かめる。
+//! Checks the startup steps against a fake REST (HTTP) and a fake Gateway (WebSocket) run locally.
 
 use std::time::Duration;
 
@@ -14,7 +14,8 @@ use crate::*;
 
 const TOKEN: &str = "test-token";
 
-/// 1 件だけ HTTP リクエストに答える。届いたリクエストの先頭行と Authorization を返す。
+/// Answers a single HTTP request. Returns the request line and Authorization of the request
+/// received.
 async fn serve_http_once(listener: TcpListener, status: &str, body: String) -> (String, String) {
     let (mut tcp, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
     let mut buf = Vec::new();
@@ -42,12 +43,12 @@ async fn serve_http_once(listener: TcpListener, status: &str, body: String) -> (
     (first, auth)
 }
 
-/// `GET /gateway/bot` の答え (推奨のシャードは 1 つ、`max_concurrency` は 1)。
+/// The `GET /gateway/bot` response (one recommended shard, `max_concurrency` 1).
 fn gateway_bot(url: &str, remaining: u32) -> String {
     gateway_bot_sharded(url, remaining, 1, 1)
 }
 
-/// `GET /gateway/bot` の答え。
+/// The `GET /gateway/bot` response.
 fn gateway_bot_sharded(url: &str, remaining: u32, shards: u32, max_concurrency: u32) -> String {
     json!({
         "url": url,
@@ -64,7 +65,8 @@ async fn http_server() -> (TcpListener, String) {
 }
 
 fn builder_with(base: String) -> Builder {
-    // 前後の空白と "Bot " 付きで渡しても、REST と Gateway の両方で同じトークンになる
+    // Even when passed with surrounding whitespace and "Bot ", REST and the Gateway get the same
+    // token
     let mut b =
         builder(format!("  Bot {TOKEN}\n")).intents(Intents::GUILDS | Intents::GUILD_VOICE_STATES);
     b.api_base = Some(base);
@@ -86,7 +88,7 @@ async fn starts_gateway_at_the_url_from_rest() {
     assert_eq!(first_line, "GET /gateway/bot HTTP/1.1");
     assert_eq!(auth, format!("Bot {TOKEN}"));
 
-    // 教わった URL の Gateway に繋ぎ、Identify してくる
+    // Connects to the Gateway at the given URL and identifies
     let (mut conn, _) = gw.accept().await;
     let identify = conn.login(&gw, 1).await;
     assert_eq!(identify["d"]["token"], TOKEN);
@@ -95,12 +97,12 @@ async fn starts_gateway_at_the_url_from_rest() {
     let event = timeout(WAIT, events.recv()).await.unwrap().unwrap();
     assert!(matches!(event, Event::Ready(r) if r.user.username == "oxicord"));
 
-    // Dispatch は型にして渡す
+    // Dispatch is typed before being handed over
     let typing = json!({"channel_id":"7","user_id":"5","timestamp":1_700_000_000});
     for (seq, (name, d)) in (2..).zip([
         ("TYPING_START", typing),
         ("SOMETHING_NEW", json!({"x":1})),
-        // 知っているイベント名なのに、中身が型に合わない
+        // A known event name whose body does not fit the type
         ("TYPING_START", json!({"channel_id":"not a number"})),
     ]) {
         conn.dispatch(name, seq, d).await;
@@ -125,7 +127,7 @@ async fn starts_gateway_at_the_url_from_rest() {
     assert!(!u.error.is_empty());
     assert_eq!(events.pending(), 0);
 
-    // Discord は Clone して配れて、どれからでも止められる
+    // Discord can be cloned and passed around, and any clone can shut it down
     discord.clone().shutdown();
     timeout(WAIT, task).await.unwrap().unwrap().unwrap();
 }
@@ -154,7 +156,8 @@ async fn passes_compression_to_gateway() {
     timeout(WAIT, task).await.unwrap().unwrap().unwrap();
 }
 
-/// ETF を選ぶと `encoding=etf` で繋ぎ、ETF で届いた Dispatch も型にして渡す。
+/// Choosing ETF connects with `encoding=etf`, and Dispatch received as ETF is also typed and handed
+/// over.
 #[tokio::test]
 async fn passes_etf_encoding_and_types_etf_dispatches() {
     const SNOWFLAKE: u64 = 1_100_000_000_000_000_001;
@@ -179,7 +182,7 @@ async fn passes_etf_encoding_and_types_etf_dispatches() {
     conn.etf = true;
 
     conn.hello(45_000).await;
-    // Identify は ETF (binary) で届く。キーとトークンは binary の文字列
+    // Identify arrives as ETF (binary). Keys and the token are binary strings
     let identify = loop {
         match timeout(WAIT, conn.ws.next())
             .await
@@ -244,8 +247,8 @@ async fn rejects_invalid_token_before_connecting() {
 
 #[tokio::test]
 async fn rejects_token_that_cannot_be_a_header_before_requesting() {
-    // 前後の空白は取り除かれるので、間に制御文字を入れる。
-    // REST のクライアントを作る段階で止まり、HTTP リクエストは送らない。
+    // Surrounding whitespace is trimmed, so put a control character in the middle.
+    // It stops while creating the REST client and sends no HTTP request.
     let mut b = builder("test\ntoken");
     b.api_base = Some("http://127.0.0.1:1".to_owned());
     let err = b.start().await.err().unwrap();
@@ -273,7 +276,7 @@ fn hides_token_in_debug() {
     assert!(!format!("{:?}", builder(TOKEN)).contains(TOKEN));
 }
 
-/// 偽の REST と Gateway で起動し、Ready まで進める。
+/// Starts against the fake REST and Gateway and proceeds up to Ready.
 async fn ready_bot() -> (Bot, FakeGatewayConn) {
     let gw = FakeGateway::new().await;
     let (http, base) = http_server().await;
@@ -287,7 +290,8 @@ async fn ready_bot() -> (Bot, FakeGatewayConn) {
     (bot, conn)
 }
 
-/// 偽の Gateway で、次に届いた op コードのメッセージの `d` を返す (ハートビートには ACK を返す)。
+/// On the fake Gateway, returns the `d` of the next message with the opcode (answers heartbeats
+/// with ACK).
 async fn next_op(conn: &mut FakeGatewayConn, op: u8) -> Value {
     conn.recv_op(op).await["d"].take()
 }
@@ -301,17 +305,17 @@ async fn joins_moves_and_leaves_a_voice_channel() {
     let guild = model::GuildId::new(5);
     let channel = model::ChannelId::new(6);
 
-    // join はイベントを読んでいなくても進む (別のタスクで待つ)
+    // join progresses even when events are not read (awaited in another task)
     let discord = bot.discord.clone();
     let joining = tokio::spawn(async move { discord.join(guild, channel).await });
 
-    // Gateway に Voice State Update (op 4) が届く
+    // Voice State Update (op 4) arrives at the Gateway
     let d = next_op(&mut gw, 4).await;
     assert_eq!(
         d,
         json!({"guild_id":"5","channel_id":"6","self_mute":false,"self_deaf":false})
     );
-    // ほかの人の VOICE_STATE_UPDATE は関係ない
+    // Other users' VOICE_STATE_UPDATE is irrelevant
     let state = |user: &str, session: &str| {
         json!({"guild_id":"5","channel_id":"6","user_id":user,"session_id":session,
                "deaf":false,"mute":false,"self_deaf":false,"self_mute":false,
@@ -341,7 +345,7 @@ async fn joins_moves_and_leaves_a_voice_channel() {
         VoiceEvent::Ready(VoiceSessionReady { ssrc: 42, .. })
     ));
 
-    // app にも同じイベントが全部届いている
+    // The app also receives all the same events
     let mut names = Vec::new();
     for _ in 0..3 {
         let Event::Dispatch(e) = timeout(WAIT, bot.events.recv()).await.unwrap().unwrap() else {
@@ -358,7 +362,7 @@ async fn joins_moves_and_leaves_a_voice_channel() {
         ]
     );
 
-    // 音声サーバーが変わった → 新しいサーバーに繋ぎ直す
+    // The voice server changed → reconnect to the new server
     let moved = FakeVoiceServer::new().await;
     gw.dispatch(
         "VOICE_SERVER_UPDATE",
@@ -372,7 +376,7 @@ async fn joins_moves_and_leaves_a_voice_channel() {
     assert_eq!(identify["token"], "token-2");
     assert_eq!(identify["session_id"], "voice-session");
 
-    // 抜ける: 接続を閉じ、Gateway に channel_id null の op 4
+    // Leave: close the connection and send op 4 with a null channel_id to the Gateway
     bot.discord.leave(guild).await.unwrap();
     assert_eq!(
         next_op(&mut gw, 4).await,
@@ -405,12 +409,12 @@ async fn times_out_joining_without_a_voice_server() {
     bot.discord.shutdown();
 }
 
-/// 割り当てが届いたあと、自分の ID (Ready) を待つあいだに時間切れになっても、
-/// 途中までの状態を残さない。
+/// Even when timing out while waiting for our own ID (Ready) after the assignment arrived,
+/// no partial state is left behind.
 #[tokio::test]
 async fn leaves_no_state_when_join_times_out_after_the_assignment() {
     let (bot, mut gw) = ready_bot().await;
-    // Ready をまだ見ていない (自分の ID を知らない) 段取り
+    // Voice steps that have not seen Ready yet (do not know our own ID)
     let router = Arc::new(voice::VoiceRouter::new());
     let guild = model::GuildId::new(5);
     let joining = tokio::spawn({
@@ -428,7 +432,7 @@ async fn leaves_no_state_when_join_times_out_after_the_assignment() {
         }
     });
     next_op(&mut gw, 4).await;
-    // 割り当てがそろったことにする (待っている `join` に渡す)
+    // Pretend the assignment is complete (hand it to the waiting `join`)
     assert!(router.assign(guild, "voice-session", "voice.example", "t"));
     let result = timeout(WAIT, joining).await.unwrap().unwrap();
     assert!(matches!(result, Err(JoinError::Timeout)), "{result:?}");
@@ -436,8 +440,8 @@ async fn leaves_no_state_when_join_times_out_after_the_assignment() {
     bot.discord.shutdown();
 }
 
-/// Ready をまだ見ていない段取りで `join` を始め、割り当てまでそろえる
-/// (`join` は自分の ID を待つところで止まる)。
+/// Starts a `join` with voice steps that have not seen Ready yet and completes the assignment
+/// (the `join` stops while waiting for our own ID).
 async fn join_waiting_for_me(
     router: &Arc<voice::VoiceRouter>,
     bot: &Bot,
@@ -458,7 +462,7 @@ async fn join_waiting_for_me(
     joining
 }
 
-/// 割り当てのあと、自分の ID を待つあいだに退出したら、その `join` は接続を残さない。
+/// If leaving while waiting for our own ID after the assignment, that `join` leaves no connection.
 #[tokio::test]
 async fn cancels_join_when_left_before_it_finishes() {
     let (bot, mut gw) = ready_bot().await;
@@ -474,8 +478,8 @@ async fn cancels_join_when_left_before_it_finishes() {
     bot.discord.shutdown();
 }
 
-/// 割り当てのあと、自分の ID を待つあいだにあとの `join` が割り当てまで進んだら、
-/// 古い `join` は負けて、あとの `join` の接続だけが残る。
+/// If a later `join` reaches the assignment while waiting for our own ID after the assignment,
+/// the old `join` loses and only the later `join`'s connection remains.
 #[tokio::test]
 async fn cancels_stale_join_superseded_after_its_assignment() {
     let (bot, mut gw) = ready_bot().await;
@@ -493,15 +497,15 @@ async fn cancels_stale_join_superseded_after_its_assignment() {
     bot.discord.shutdown();
 }
 
-// ---- シャード ----
+// ---- Shards ----
 
-/// サーバーの ID のうち、シャードを決める部分 (`>> 22`) が `n` になるもの。
+/// A guild ID whose shard-determining part (`>> 22`) is `n`.
 fn guild(n: u64) -> model::GuildId {
     model::GuildId::new(n << 22)
 }
 
-/// 偽の REST と Gateway でシャードを起動し、すべてのシャードを Ready まで進める。
-/// Gateway の接続をシャードの番号の順に返す。
+/// Starts shards against the fake REST and Gateway and brings every shard up to Ready.
+/// Returns the Gateway connections in shard number order.
 async fn ready_sharded_bot(
     builder: impl FnOnce(Builder) -> Builder,
     rest_body: impl FnOnce(&str) -> String,
@@ -550,7 +554,7 @@ async fn ready_sharded_bot(
 async fn joins_through_the_shard_of_the_guild() {
     use oxicord_voice::testing::FakeVoiceServer;
 
-    // max_concurrency 2 なので、2 つのシャードは待たずに Identify する
+    // With max_concurrency 2, the two shards identify without waiting
     let (mut bot, mut gws) = ready_sharded_bot(
         |b| b.shards(Shards::Fixed(2)),
         |url| gateway_bot_sharded(url, 999, 1, 2),
@@ -562,7 +566,7 @@ async fn joins_through_the_shard_of_the_guild() {
         unreachable!()
     };
 
-    // guild(3) は (3 % 2 =) シャード 1
+    // guild(3) is shard (3 % 2 =) 1
     let voice_server = FakeVoiceServer::new().await;
     let channel = model::ChannelId::new(6);
     let discord = bot.discord.clone();
@@ -571,7 +575,7 @@ async fn joins_through_the_shard_of_the_guild() {
     assert_eq!(d["guild_id"], guild(3).to_string());
     assert_eq!(d["channel_id"], "6");
 
-    // 参加の結果も、そのシャードから届く
+    // The join results also arrive from that shard
     gw1.dispatch(
         "VOICE_STATE_UPDATE",
         2,
@@ -592,7 +596,7 @@ async fn joins_through_the_shard_of_the_guild() {
     assert_eq!(identify["server_id"], guild(3).to_string());
     assert_eq!(identify["session_id"], "vs");
 
-    // app にはシャードの番号付きで届く
+    // They reach the app tagged with the shard number
     for _ in 0..2 {
         let e = timeout(WAIT, bot.events.recv_with_shard())
             .await
@@ -602,13 +606,13 @@ async fn joins_through_the_shard_of_the_guild() {
         assert!(matches!(e.event, Event::Dispatch(_)));
     }
 
-    // 抜けるのも同じシャードから
+    // Leaving also goes through the same shard
     bot.discord.leave(guild(3)).await.unwrap();
     assert_eq!(next_op(gw1, 4).await["channel_id"], Value::Null);
     assert_eq!(conn.wait_closed().await, Some(1000));
     drop(voice);
 
-    // guild(4) はシャード 0。どちらのシャードにも、ほかのものは届いていない
+    // guild(4) is shard 0. Neither shard has received anything else
     bot.discord.leave(guild(4)).await.unwrap();
     assert_eq!(next_op(gw0, 4).await["guild_id"], guild(4).to_string());
     assert!(std::ptr::eq(
@@ -620,7 +624,7 @@ async fn joins_through_the_shard_of_the_guild() {
         bot.discord.shards().shard(1).unwrap()
     ));
 
-    // シャード 0 のイベントはシャード 0 として届く。recv はシャードを省く
+    // Shard 0's events arrive as shard 0. recv omits the shard
     gw0.dispatch(
         "TYPING_START",
         2,
@@ -667,7 +671,7 @@ async fn refuses_to_start_when_identifies_are_fewer_than_shards() {
 
 #[tokio::test]
 async fn rejects_zero_shards_before_requesting() {
-    // REST は呼ばない (繋がらない先にしておく)
+    // REST is not called (point it at an unreachable address)
     let mut b = builder(TOKEN).shards(Shards::Fixed(0));
     b.api_base = Some("http://127.0.0.1:1".to_owned());
     let err = b.start().await.err().unwrap();
