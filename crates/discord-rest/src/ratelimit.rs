@@ -3,13 +3,13 @@
 //! - bucket ごと: レスポンスヘッダ (`X-RateLimit-*`) で残り回数とリセット時刻を知り、
 //!   使い切っていたらリセットまで待つ。同じ bucket へのリクエストは 1 件ずつ送る
 //!   (ヘッダを見るまで残り回数が分からないため)。
-//! - グローバル: ボットトークンでのリクエストは全体で 1 秒 50 回まで。
+//! - グローバル: bot のトークンでのリクエストは全体で 1 秒 50 回まで。
 //!   グローバルの 429 を受けたら、指示された時間はすべて止める。
 //! - 不正リクエスト: 401 / 403 / 429 が 10 分で 10,000 回を超えると IP ごと遮断される。
 //!   その手前で自分から送るのをやめる。
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use reqwest::StatusCode;
@@ -28,6 +28,8 @@ const INVALID_LIMIT: u32 = 8_000;
 /// bucket の数がこれを超えたら、使い終わった bucket を捨てる。
 /// 区分は主要パラメータ (チャンネルや interaction) ごとに増えるので、捨てないと増え続ける。
 const PRUNE_THRESHOLD: usize = 1024;
+/// 不正リクエストがこの数の倍数になるたびに、警告のログを出す。
+const INVALID_WARN_EVERY: u32 = 1000;
 /// 残り 0 なのにリセットまでの時間が来なかったときに待つ時間。
 const MISSING_RESET_AFTER: Duration = Duration::from_secs(1);
 /// 429 で待つ時間が分からなかったときに待つ時間。
@@ -91,7 +93,7 @@ impl Bucket {
             sleep_until(reset_at).await;
         }
         if reset_at <= Instant::now() {
-            *self = Bucket::default();
+            *self = Self::default();
         }
     }
 }
@@ -226,7 +228,7 @@ impl InvalidCounter {
             self.count = 0;
         }
         self.count += 1;
-        if self.count.is_multiple_of(1000) {
+        if self.count.is_multiple_of(INVALID_WARN_EVERY) {
             tracing::warn!(
                 count = self.count,
                 "many invalid requests (401/403/429) in the last 10 minutes"
@@ -286,8 +288,10 @@ impl RateLimiter {
         self.state().invalid.record(Instant::now());
     }
 
-    fn state(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state.lock().unwrap()
+    /// 状態を借りる。ほかの所で panic して Mutex が poisoned でも続ける
+    /// (中身は数と時刻だけで、途中の書きかけが残っても困らない)。
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -436,12 +440,21 @@ fn header_secs(headers: &HeaderMap, name: &str) -> Option<Duration> {
 
 #[cfg(test)]
 mod tests {
+    use reqwest::header::HeaderValue;
+
     use super::*;
     use crate::route::route;
-    use reqwest::header::HeaderValue;
 
     fn route() -> Route {
         route!(POST "/channels/{channel_id}/messages", channel_id = 1)
+    }
+
+    fn edit_route() -> Route {
+        route!(
+            PATCH "/channels/{channel_id}/messages/{message_id}",
+            channel_id = 1,
+            message_id = 9,
+        )
     }
 
     fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
@@ -450,6 +463,25 @@ mod tests {
             h.insert(*k, HeaderValue::from_str(v).unwrap());
         }
         h
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn keeps_working_after_the_state_mutex_is_poisoned() {
+        let limiter = RateLimiter::default();
+        std::thread::scope(|s| {
+            let poisoned = s
+                .spawn(|| {
+                    let _guard = limiter.state.lock().unwrap();
+                    panic!("poison the state mutex");
+                })
+                .join();
+            assert!(poisoned.is_err());
+        });
+        assert!(limiter.state.is_poisoned());
+
+        let permit = limiter.acquire(&route(), Auth::Bot).await.unwrap();
+        permit.finish(StatusCode::UNAUTHORIZED, &HeaderMap::new(), b"");
+        assert_eq!(limiter.state().invalid.count, 1);
     }
 
     #[tokio::test(start_paused = true)]
@@ -520,14 +552,6 @@ mod tests {
             drop(limiter.acquire(&r, Auth::Bot).await.unwrap());
         }
         assert!(Instant::now() - start >= Duration::from_secs(1));
-    }
-
-    fn edit_route() -> Route {
-        route!(
-            PATCH "/channels/{channel_id}/messages/{message_id}",
-            channel_id = 1,
-            message_id = 9,
-        )
     }
 
     #[tokio::test(start_paused = true)]
