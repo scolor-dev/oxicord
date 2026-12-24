@@ -1,4 +1,4 @@
-//! エンタイトルメント (アプリの購入・利用の権利)。
+//! Entitlements (rights to purchased or granted application offerings).
 
 use oxicord_model::{
     ApplicationId, CreateTestEntitlement, Entitlement, EntitlementId, GuildId, SkuId, UserId,
@@ -7,28 +7,28 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Auth, BearerToken, Body, Query, Request, Route};
 
-/// `GET /applications/{application_id}/entitlements`: アプリのエンタイトルメント
-/// (1 回に 100 件まで)。
+/// `GET /applications/{application_id}/entitlements`: Lists the application's entitlements
+/// (up to 100 per request).
 #[derive(Debug, Clone)]
 pub struct GetEntitlements {
     pub application_id: ApplicationId,
-    /// このユーザーのものだけ。
+    /// Only entitlements of this user.
     pub user_id: Option<UserId>,
-    /// この SKU のものだけ (`,` で繋いで送る)。
+    /// Only entitlements for these SKUs (sent joined with `,`).
     pub sku_ids: Option<Vec<SkuId>>,
-    /// このサーバーのものだけ。
+    /// Only entitlements of this guild.
     pub guild_id: Option<GuildId>,
-    /// この ID より前のもの。
+    /// Entitlements before this ID.
     pub before: Option<EntitlementId>,
-    /// この ID より後のもの。
+    /// Entitlements after this ID.
     pub after: Option<EntitlementId>,
-    /// 件数 (1-100。既定は 100)。
+    /// Number of results (1-100, default 100).
     pub limit: Option<u32>,
-    /// 終わったものを除くか。
+    /// Whether to exclude ended entitlements.
     pub exclude_ended: Option<bool>,
-    /// 消されたものを除くか (既定は true)。
+    /// Whether to exclude deleted entitlements (default true).
     pub exclude_deleted: Option<bool>,
-    /// 今有効なものだけにするか (仕様にだけある)。
+    /// Whether to return only currently active entitlements (only in the `OpenAPI` spec).
     pub only_active: Option<bool>,
 }
 
@@ -85,7 +85,7 @@ impl Request for GetEntitlements {
     }
 }
 
-/// `POST /applications/{application_id}/entitlements`: テスト用のエンタイトルメントを作る。
+/// `POST /applications/{application_id}/entitlements`: Creates a test entitlement.
 #[derive(Debug, Clone)]
 pub struct CreateEntitlement {
     pub application_id: ApplicationId,
@@ -117,7 +117,7 @@ impl Request for CreateEntitlement {
     }
 }
 
-/// `GET /applications/{application_id}/entitlements/{entitlement_id}`: エンタイトルメントの情報。
+/// `GET /applications/{application_id}/entitlements/{entitlement_id}`: Gets an entitlement.
 #[derive(Debug, Clone, Copy)]
 pub struct GetEntitlement {
     pub application_id: ApplicationId,
@@ -147,7 +147,7 @@ impl Request for GetEntitlement {
 }
 
 /// `DELETE /applications/{application_id}/entitlements/{entitlement_id}`:
-/// テスト用のエンタイトルメントを消す。
+/// Deletes a test entitlement.
 #[derive(Debug, Clone, Copy)]
 pub struct DeleteEntitlement {
     pub application_id: ApplicationId,
@@ -177,7 +177,7 @@ impl Request for DeleteEntitlement {
 }
 
 /// `POST /applications/{application_id}/entitlements/{entitlement_id}/consume`:
-/// 消費型のエンタイトルメントを使ったことにする。
+/// Marks a consumable entitlement as consumed.
 #[derive(Debug, Clone, Copy)]
 pub struct ConsumeEntitlement {
     pub application_id: ApplicationId,
@@ -206,14 +206,14 @@ impl Request for ConsumeEntitlement {
     }
 }
 
-/// `GET /users/@me/applications/{application_id}/entitlements`: ユーザーのアプリでの
-/// エンタイトルメント (仕様にだけある。`OAuth2` だけ)。
+/// `GET /users/@me/applications/{application_id}/entitlements`: Lists the user's entitlements
+/// for the application (only in the `OpenAPI` spec; `OAuth2` only).
 #[derive(Debug, Clone)]
 pub struct GetCurrentUserApplicationEntitlements {
     pub application_id: ApplicationId,
-    /// この SKU のものだけ (`,` で繋いで送る)。
+    /// Only entitlements for these SKUs (sent joined with `,`).
     pub sku_ids: Option<Vec<SkuId>>,
-    /// 消費済みのものを除くか。
+    /// Whether to exclude consumed entitlements.
     pub exclude_consumed: Option<bool>,
     pub token: BearerToken,
 }

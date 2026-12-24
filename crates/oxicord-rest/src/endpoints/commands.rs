@@ -1,4 +1,4 @@
-//! アプリケーションコマンドと、その権限。
+//! Application commands and their permissions.
 
 use oxicord_model::{
     ApplicationCommand, ApplicationId, CommandId, EditCommand, EditCommandPermissions,
@@ -8,11 +8,11 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Auth, BearerToken, Body, Query, Request, Route};
 
-/// `GET /applications/{application_id}/commands`: グローバルのコマンドの一覧。
+/// `GET /applications/{application_id}/commands`: Lists global commands.
 #[derive(Debug, Clone, Copy)]
 pub struct ListApplicationCommands {
     pub application_id: ApplicationId,
-    /// 言語ごとの名前・説明の辞書も入れるか。
+    /// Whether to include the full localization dictionaries for names and descriptions.
     pub with_localizations: Option<bool>,
 }
 
@@ -45,8 +45,8 @@ impl Request for ListApplicationCommands {
     }
 }
 
-/// `POST /applications/{application_id}/commands`: グローバルのコマンドを作る
-/// (同じ名前のものがあれば上書きする)。
+/// `POST /applications/{application_id}/commands`: Creates a global command
+/// (overwrites an existing one with the same name).
 #[derive(Debug, Clone)]
 pub struct CreateApplicationCommand {
     pub application_id: ApplicationId,
@@ -78,8 +78,8 @@ impl Request for CreateApplicationCommand {
     }
 }
 
-/// `PUT /applications/{application_id}/commands`: グローバルのコマンドをまとめて上書きする
-/// (ないものは消える)。
+/// `PUT /applications/{application_id}/commands`: Overwrites all global commands in bulk
+/// (commands not included are deleted).
 #[derive(Debug, Clone)]
 pub struct BulkSetApplicationCommands {
     pub application_id: ApplicationId,
@@ -111,7 +111,7 @@ impl Request for BulkSetApplicationCommands {
     }
 }
 
-/// `GET /applications/{application_id}/commands/{command_id}`: グローバルのコマンド。
+/// `GET /applications/{application_id}/commands/{command_id}`: Gets a global command.
 #[derive(Debug, Clone, Copy)]
 pub struct GetApplicationCommand {
     pub application_id: ApplicationId,
@@ -140,7 +140,7 @@ impl Request for GetApplicationCommand {
     }
 }
 
-/// `PATCH /applications/{application_id}/commands/{command_id}`: グローバルのコマンドを変える。
+/// `PATCH /applications/{application_id}/commands/{command_id}`: Updates a global command.
 #[derive(Debug, Clone)]
 pub struct UpdateApplicationCommand {
     pub application_id: ApplicationId,
@@ -175,7 +175,7 @@ impl Request for UpdateApplicationCommand {
     }
 }
 
-/// `DELETE /applications/{application_id}/commands/{command_id}`: グローバルのコマンドを消す。
+/// `DELETE /applications/{application_id}/commands/{command_id}`: Deletes a global command.
 #[derive(Debug, Clone, Copy)]
 pub struct DeleteApplicationCommand {
     pub application_id: ApplicationId,
@@ -204,12 +204,12 @@ impl Request for DeleteApplicationCommand {
     }
 }
 
-/// `GET /applications/{application_id}/guilds/{guild_id}/commands`: サーバーのコマンドの一覧。
+/// `GET /applications/{application_id}/guilds/{guild_id}/commands`: Lists guild commands.
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildApplicationCommands {
     pub application_id: ApplicationId,
     pub guild_id: GuildId,
-    /// 言語ごとの名前・説明の辞書も入れるか。
+    /// Whether to include the full localization dictionaries for names and descriptions.
     pub with_localizations: Option<bool>,
 }
 
@@ -244,8 +244,8 @@ impl Request for ListGuildApplicationCommands {
     }
 }
 
-/// `POST /applications/{application_id}/guilds/{guild_id}/commands`: サーバーのコマンドを作る
-/// (同じ名前のものがあれば上書きする)。
+/// `POST /applications/{application_id}/guilds/{guild_id}/commands`: Creates a guild command
+/// (overwrites an existing one with the same name).
 #[derive(Debug, Clone)]
 pub struct CreateGuildApplicationCommand {
     pub application_id: ApplicationId,
@@ -280,8 +280,8 @@ impl Request for CreateGuildApplicationCommand {
     }
 }
 
-/// `PUT /applications/{application_id}/guilds/{guild_id}/commands`: サーバーのコマンドを
-/// まとめて上書きする (ないものは消える)。
+/// `PUT /applications/{application_id}/guilds/{guild_id}/commands`: Overwrites all guild
+/// commands in bulk (commands not included are deleted).
 #[derive(Debug, Clone)]
 pub struct BulkSetGuildApplicationCommands {
     pub application_id: ApplicationId,
@@ -317,7 +317,7 @@ impl Request for BulkSetGuildApplicationCommands {
 }
 
 /// `GET /applications/{application_id}/guilds/{guild_id}/commands/{command_id}`:
-/// サーバーのコマンド。
+/// Gets a guild command.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildApplicationCommand {
     pub application_id: ApplicationId,
@@ -350,7 +350,7 @@ impl Request for GetGuildApplicationCommand {
 }
 
 /// `PATCH /applications/{application_id}/guilds/{guild_id}/commands/{command_id}`:
-/// サーバーのコマンドを変える。
+/// Updates a guild command.
 #[derive(Debug, Clone)]
 pub struct UpdateGuildApplicationCommand {
     pub application_id: ApplicationId,
@@ -394,7 +394,7 @@ impl Request for UpdateGuildApplicationCommand {
 }
 
 /// `DELETE /applications/{application_id}/guilds/{guild_id}/commands/{command_id}`:
-/// サーバーのコマンドを消す。
+/// Deletes a guild command.
 #[derive(Debug, Clone, Copy)]
 pub struct DeleteGuildApplicationCommand {
     pub application_id: ApplicationId,
@@ -427,7 +427,7 @@ impl Request for DeleteGuildApplicationCommand {
 }
 
 /// `GET /applications/{application_id}/guilds/{guild_id}/commands/permissions`:
-/// サーバーでのすべてのコマンドの権限。
+/// Lists the permissions of all commands in the guild.
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildApplicationCommandPermissions {
     pub application_id: ApplicationId,
@@ -457,7 +457,7 @@ impl Request for ListGuildApplicationCommandPermissions {
 }
 
 /// `GET /applications/{application_id}/guilds/{guild_id}/commands/{command_id}/permissions`:
-/// サーバーでのコマンドの権限。
+/// Gets a command's permissions in the guild.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildApplicationCommandPermissions {
     pub application_id: ApplicationId,
@@ -490,12 +490,12 @@ impl Request for GetGuildApplicationCommandPermissions {
 }
 
 /// `PUT /applications/{application_id}/guilds/{guild_id}/commands/{command_id}/permissions`:
-/// サーバーでのコマンドの権限を書き換える。
+/// Overwrites a command's permissions in the guild.
 ///
-/// bot のトークンでは呼べない。権限のあるユーザーのアクセストークン
-/// (`applications.commands.permissions.update`) を `token` に渡す。仕様 (`OpenAPI`) は bot の
-/// トークンでもよいと書いているが、公式ドキュメント (application-commands.mdx の Permissions)
-/// は Bearer だけと書いているので、ドキュメントに従う。
+/// Cannot be called with a bot token. Pass an access token of a user with permission
+/// (`applications.commands.permissions.update`) as `token`. The `OpenAPI` spec says a bot token
+/// also works, but the official docs (application-commands.mdx, Permissions) say Bearer only, so
+/// this follows the docs.
 #[derive(Debug, Clone)]
 pub struct SetGuildApplicationCommandPermissions {
     pub application_id: ApplicationId,

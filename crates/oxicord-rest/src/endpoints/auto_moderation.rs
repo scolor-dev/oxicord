@@ -1,4 +1,4 @@
-//! 自動モデレーションのルール。
+//! Auto moderation rules.
 
 use oxicord_model::{
     self as model, AutoModerationRule, AutoModerationRuleId, EditAutoModerationRule, GuildId,
@@ -7,7 +7,8 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Body, Request, Route};
 
-/// `GET /guilds/{guild_id}/auto-moderation/rules`: 自動モデレーションのルール (`MANAGE_GUILD`)。
+/// `GET /guilds/{guild_id}/auto-moderation/rules`: Lists auto moderation rules (requires
+/// `MANAGE_GUILD`).
 #[derive(Debug, Clone, Copy)]
 pub struct ListAutoModerationRules {
     pub guild_id: GuildId,
@@ -28,7 +29,7 @@ impl Request for ListAutoModerationRules {
     }
 }
 
-/// `GET /guilds/{guild_id}/auto-moderation/rules/{rule_id}`: ルールの情報 (`MANAGE_GUILD`)。
+/// `GET /guilds/{guild_id}/auto-moderation/rules/{rule_id}`: Gets a rule (requires `MANAGE_GUILD`).
 #[derive(Debug, Clone, Copy)]
 pub struct GetAutoModerationRule {
     pub guild_id: GuildId,
@@ -54,7 +55,7 @@ impl Request for GetAutoModerationRule {
     }
 }
 
-/// `POST /guilds/{guild_id}/auto-moderation/rules`: ルールを作る (`MANAGE_GUILD`)。
+/// `POST /guilds/{guild_id}/auto-moderation/rules`: Creates a rule (requires `MANAGE_GUILD`).
 #[derive(Debug, Clone)]
 pub struct CreateAutoModerationRule {
     pub guild_id: GuildId,
@@ -91,7 +92,8 @@ impl Request for CreateAutoModerationRule {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/auto-moderation/rules/{rule_id}`: ルールを変える (`MANAGE_GUILD`)。
+/// `PATCH /guilds/{guild_id}/auto-moderation/rules/{rule_id}`: Updates a rule (requires
+/// `MANAGE_GUILD`).
 #[derive(Debug, Clone)]
 pub struct UpdateAutoModerationRule {
     pub guild_id: GuildId,
@@ -138,7 +140,8 @@ impl Request for UpdateAutoModerationRule {
     }
 }
 
-/// `DELETE /guilds/{guild_id}/auto-moderation/rules/{rule_id}`: ルールを消す (`MANAGE_GUILD`)。
+/// `DELETE /guilds/{guild_id}/auto-moderation/rules/{rule_id}`: Deletes a rule (requires
+/// `MANAGE_GUILD`).
 #[derive(Debug, Clone)]
 pub struct DeleteAutoModerationRule {
     pub guild_id: GuildId,

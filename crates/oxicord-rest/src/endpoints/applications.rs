@@ -1,4 +1,4 @@
-//! アプリ (`/applications`) と、アプリの絵文字・アクティビティのインスタンス。
+//! Applications (`/applications`), and application emojis and activity instances.
 
 use oxicord_model::{
     ActivitiesAttachment, Application, ApplicationEmojis, ApplicationId, CreateEmoji,
@@ -9,7 +9,7 @@ use crate::request::percent_encode;
 use crate::route::route;
 use crate::{Body, File, Form, Request, Route};
 
-/// `GET /applications/@me`: bot のアプリの情報。
+/// `GET /applications/@me`: Gets the bot's application.
 #[derive(Debug, Clone, Copy)]
 pub struct GetMyApplication;
 
@@ -21,7 +21,7 @@ impl Request for GetMyApplication {
     }
 }
 
-/// `PATCH /applications/@me`: bot のアプリの設定を変える。
+/// `PATCH /applications/@me`: Updates the bot's application settings.
 #[derive(Debug, Clone)]
 pub struct UpdateMyApplication {
     pub body: EditApplication,
@@ -46,7 +46,8 @@ impl Request for UpdateMyApplication {
     }
 }
 
-/// `GET /applications/{application_id}`: アプリの情報 (仕様にだけある。自分のアプリだけ)。
+/// `GET /applications/{application_id}`: Gets an application (only in the `OpenAPI` spec; own
+/// application only).
 #[derive(Debug, Clone, Copy)]
 pub struct GetApplication {
     pub application_id: ApplicationId,
@@ -67,7 +68,8 @@ impl Request for GetApplication {
     }
 }
 
-/// `PATCH /applications/{application_id}`: アプリの設定を変える (仕様にだけある)。
+/// `PATCH /applications/{application_id}`: Updates an application's settings (only in the `OpenAPI`
+/// spec).
 #[derive(Debug, Clone)]
 pub struct UpdateApplication {
     pub application_id: ApplicationId,
@@ -97,7 +99,7 @@ impl Request for UpdateApplication {
 }
 
 /// `GET /applications/{application_id}/activity-instances/{instance_id}`:
-/// アクティビティのインスタンス。
+/// Gets an activity instance.
 #[derive(Debug, Clone)]
 pub struct ApplicationsGetActivityInstance {
     pub application_id: ApplicationId,
@@ -126,8 +128,8 @@ impl Request for ApplicationsGetActivityInstance {
     }
 }
 
-/// `POST /applications/{application_id}/attachment`: アクティビティで使うファイルを上げる
-/// (仕様にだけある)。
+/// `POST /applications/{application_id}/attachment`: Uploads a file for use in an activity
+/// (only in the `OpenAPI` spec).
 #[derive(Debug, Clone)]
 pub struct UploadApplicationAttachment {
     pub application_id: ApplicationId,
@@ -159,7 +161,7 @@ impl Request for UploadApplicationAttachment {
     }
 }
 
-/// `GET /applications/{application_id}/emojis`: アプリの絵文字。
+/// `GET /applications/{application_id}/emojis`: Lists the application's emojis.
 #[derive(Debug, Clone, Copy)]
 pub struct ListApplicationEmojis {
     pub application_id: ApplicationId,
@@ -183,7 +185,8 @@ impl Request for ListApplicationEmojis {
     }
 }
 
-/// `POST /applications/{application_id}/emojis`: アプリの絵文字を作る (`roles` は使えない)。
+/// `POST /applications/{application_id}/emojis`: Creates an application emoji (`roles` is not
+/// allowed).
 #[derive(Debug, Clone)]
 pub struct CreateApplicationEmoji {
     pub application_id: ApplicationId,
@@ -215,7 +218,7 @@ impl Request for CreateApplicationEmoji {
     }
 }
 
-/// `GET /applications/{application_id}/emojis/{emoji_id}`: アプリの絵文字の情報。
+/// `GET /applications/{application_id}/emojis/{emoji_id}`: Gets an application emoji.
 #[derive(Debug, Clone, Copy)]
 pub struct GetApplicationEmoji {
     pub application_id: ApplicationId,
@@ -244,8 +247,8 @@ impl Request for GetApplicationEmoji {
     }
 }
 
-/// `PATCH /applications/{application_id}/emojis/{emoji_id}`: アプリの絵文字の名前を変える
-/// (`roles` は使えない)。
+/// `PATCH /applications/{application_id}/emojis/{emoji_id}`: Renames an application emoji
+/// (`roles` is not allowed).
 #[derive(Debug, Clone)]
 pub struct UpdateApplicationEmoji {
     pub application_id: ApplicationId,
@@ -280,7 +283,7 @@ impl Request for UpdateApplicationEmoji {
     }
 }
 
-/// `DELETE /applications/{application_id}/emojis/{emoji_id}`: アプリの絵文字を消す。
+/// `DELETE /applications/{application_id}/emojis/{emoji_id}`: Deletes an application emoji.
 #[derive(Debug, Clone, Copy)]
 pub struct DeleteApplicationEmoji {
     pub application_id: ApplicationId,

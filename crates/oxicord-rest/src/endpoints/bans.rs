@@ -1,4 +1,4 @@
-//! サーバーの BAN。
+//! Guild bans.
 
 use oxicord_model::{
     Ban, BulkBan, BulkBanResult, CreateBan, GuildId, IncidentsData, UpdateIncidentActions, UserId,
@@ -7,15 +7,15 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Body, Query, Request, Route};
 
-/// `GET /guilds/{guild_id}/bans`: BAN した人 (ユーザーの ID 順。`BAN_MEMBERS`)。
+/// `GET /guilds/{guild_id}/bans`: Lists banned users (ordered by user ID; requires `BAN_MEMBERS`).
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildBans {
     pub guild_id: GuildId,
-    /// 件数 (1-1000。既定は 1000)。
+    /// Number of results (1-1000, default 1000).
     pub limit: Option<u32>,
-    /// この ID より前のユーザー。
+    /// Users before this ID.
     pub before: Option<UserId>,
-    /// この ID より後のユーザー。
+    /// Users after this ID.
     pub after: Option<UserId>,
 }
 
@@ -51,7 +51,7 @@ impl Request for ListGuildBans {
     }
 }
 
-/// `GET /guilds/{guild_id}/bans/{user_id}`: ユーザーの BAN (`BAN_MEMBERS`)。
+/// `GET /guilds/{guild_id}/bans/{user_id}`: Gets a user's ban (requires `BAN_MEMBERS`).
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildBan {
     pub guild_id: GuildId,
@@ -77,7 +77,7 @@ impl Request for GetGuildBan {
     }
 }
 
-/// `PUT /guilds/{guild_id}/bans/{user_id}`: ユーザーを BAN する (`BAN_MEMBERS`)。
+/// `PUT /guilds/{guild_id}/bans/{user_id}`: Bans a user (requires `BAN_MEMBERS`).
 #[derive(Debug, Clone)]
 pub struct BanUserFromGuild {
     pub guild_id: GuildId,
@@ -120,7 +120,7 @@ impl Request for BanUserFromGuild {
     }
 }
 
-/// `DELETE /guilds/{guild_id}/bans/{user_id}`: BAN を解く (`BAN_MEMBERS`)。
+/// `DELETE /guilds/{guild_id}/bans/{user_id}`: Removes a ban (requires `BAN_MEMBERS`).
 #[derive(Debug, Clone)]
 pub struct UnbanUserFromGuild {
     pub guild_id: GuildId,
@@ -157,7 +157,8 @@ impl Request for UnbanUserFromGuild {
     }
 }
 
-/// `POST /guilds/{guild_id}/bulk-ban`: まとめて BAN する (200 人まで。`BAN_MEMBERS` と `MANAGE_GUILD`)。
+/// `POST /guilds/{guild_id}/bulk-ban`: Bans users in bulk (up to 200; requires `BAN_MEMBERS` and
+/// `MANAGE_GUILD`).
 #[derive(Debug, Clone)]
 pub struct BulkBanUsersFromGuild {
     pub guild_id: GuildId,
@@ -194,7 +195,8 @@ impl Request for BulkBanUsersFromGuild {
     }
 }
 
-/// `PUT /guilds/{guild_id}/incident-actions`: 招待や DM を一時的に止める・止めるのをやめる。
+/// `PUT /guilds/{guild_id}/incident-actions`: Temporarily pauses invites or DMs, or lifts the
+/// pause.
 #[derive(Debug, Clone)]
 pub struct UpdateGuildIncidentActions {
     pub guild_id: GuildId,

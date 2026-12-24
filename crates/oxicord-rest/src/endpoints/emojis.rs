@@ -1,11 +1,11 @@
-//! サーバーの絵文字。
+//! Guild emojis.
 
 use oxicord_model::{CreateEmoji, EditEmoji, Emoji, EmojiId, GuildId};
 
 use crate::route::route;
 use crate::{Body, Request, Route};
 
-/// `GET /guilds/{guild_id}/emojis`: サーバーの絵文字。
+/// `GET /guilds/{guild_id}/emojis`: Lists the guild's emojis.
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildEmojis {
     pub guild_id: GuildId,
@@ -26,7 +26,7 @@ impl Request for ListGuildEmojis {
     }
 }
 
-/// `POST /guilds/{guild_id}/emojis`: 絵文字を作る (`CREATE_GUILD_EXPRESSIONS`)。
+/// `POST /guilds/{guild_id}/emojis`: Creates an emoji (requires `CREATE_GUILD_EXPRESSIONS`).
 #[derive(Debug, Clone)]
 pub struct CreateGuildEmoji {
     pub guild_id: GuildId,
@@ -63,7 +63,7 @@ impl Request for CreateGuildEmoji {
     }
 }
 
-/// `GET /guilds/{guild_id}/emojis/{emoji_id}`: 絵文字の情報。
+/// `GET /guilds/{guild_id}/emojis/{emoji_id}`: Gets an emoji.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildEmoji {
     pub guild_id: GuildId,
@@ -89,7 +89,7 @@ impl Request for GetGuildEmoji {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/emojis/{emoji_id}`: 絵文字の名前・使えるロールを変える。
+/// `PATCH /guilds/{guild_id}/emojis/{emoji_id}`: Updates an emoji's name and allowed roles.
 #[derive(Debug, Clone)]
 pub struct UpdateGuildEmoji {
     pub guild_id: GuildId,
@@ -132,7 +132,7 @@ impl Request for UpdateGuildEmoji {
     }
 }
 
-/// `DELETE /guilds/{guild_id}/emojis/{emoji_id}`: 絵文字を消す。
+/// `DELETE /guilds/{guild_id}/emojis/{emoji_id}`: Deletes an emoji.
 #[derive(Debug, Clone)]
 pub struct DeleteGuildEmoji {
     pub guild_id: GuildId,

@@ -1,25 +1,25 @@
-//! サーバーの監査ログ。
+//! Guild audit logs.
 
 use oxicord_model::{AuditLog, AuditLogEntryId, AuditLogEvent, GenericId, GuildId, UserId};
 
 use crate::route::route;
 use crate::{Query, Request, Route};
 
-/// `GET /guilds/{guild_id}/audit-logs`: 監査ログ (`VIEW_AUDIT_LOG`)。
+/// `GET /guilds/{guild_id}/audit-logs`: Lists audit log entries (requires `VIEW_AUDIT_LOG`).
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildAuditLogEntries {
     pub guild_id: GuildId,
-    /// 操作した人。
+    /// The user who performed the action.
     pub user_id: Option<UserId>,
-    /// 操作の対象 (ユーザー・チャンネル・ロールなど)。
+    /// The target of the action (user, channel, role, and so on).
     pub target_id: Option<GenericId>,
-    /// 操作の種類。
+    /// The type of action.
     pub action_type: Option<AuditLogEvent>,
-    /// この ID より前の記録。
+    /// Entries before this ID.
     pub before: Option<AuditLogEntryId>,
-    /// この ID より後の記録。
+    /// Entries after this ID.
     pub after: Option<AuditLogEntryId>,
-    /// 件数 (1-100。既定は 50)。
+    /// Number of results (1-100, default 50).
     pub limit: Option<u32>,
 }
 

@@ -1,11 +1,11 @@
-//! Gateway の接続先。
+//! Gateway URLs.
 
 use oxicord_model::{Gateway, GatewayBot};
 
 use crate::route::route;
 use crate::{Auth, Request, Route};
 
-/// `GET /gateway`: Gateway の接続先。認証は要らない。
+/// `GET /gateway`: Gets the Gateway URL. No authentication is required.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGateway;
 
@@ -21,7 +21,8 @@ impl Request for GetGateway {
     }
 }
 
-/// `GET /gateway/bot`: Gateway の接続先と、推奨のシャード数・Identify の残り回数。
+/// `GET /gateway/bot`: Gets the Gateway URL, the recommended shard count, and the remaining
+/// Identify count.
 #[derive(Debug, Clone, Copy)]
 pub struct GetBotGateway;
 

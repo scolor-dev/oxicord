@@ -1,4 +1,4 @@
-//! サーバー (`/guilds/{guild_id}`) そのものの情報と設定。
+//! Guilds (`/guilds/{guild_id}`): the guild's own information and settings.
 
 use oxicord_model::{
     self as model, ComputedPermissions, Guild, GuildId, GuildPreview, RoleId, UserId,
@@ -7,11 +7,11 @@ use oxicord_model::{
 use crate::route::route;
 use crate::{Body, Query, Request, Route};
 
-/// `GET /guilds/{guild_id}`: サーバーの情報。
+/// `GET /guilds/{guild_id}`: Gets a guild.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuild {
     pub guild_id: GuildId,
-    /// メンバー数とオンライン数の概算を入れるか。
+    /// Whether to include approximate member and online counts.
     pub with_counts: Option<bool>,
 }
 
@@ -39,7 +39,7 @@ impl Request for GetGuild {
     }
 }
 
-/// `PATCH /guilds/{guild_id}`: サーバーの設定を変える (`MANAGE_GUILD`)。
+/// `PATCH /guilds/{guild_id}`: Updates the guild's settings (requires `MANAGE_GUILD`).
 #[derive(Debug, Clone)]
 pub struct UpdateGuild {
     pub guild_id: GuildId,
@@ -76,7 +76,8 @@ impl Request for UpdateGuild {
     }
 }
 
-/// `GET /guilds/{guild_id}/preview`: サーバーの概要 (入っていなくても、公開サーバーなら見られる)。
+/// `GET /guilds/{guild_id}/preview`: Gets a guild preview (public guilds can be viewed without
+/// joining).
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildPreview {
     pub guild_id: GuildId,
@@ -97,7 +98,7 @@ impl Request for GetGuildPreview {
     }
 }
 
-/// `GET /guilds/{guild_id}/permissions/member/{user_id}`: メンバーのサーバーでの権限。
+/// `GET /guilds/{guild_id}/permissions/member/{user_id}`: Gets a member's permissions in the guild.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildMemberPermissions {
     pub guild_id: GuildId,
@@ -123,7 +124,7 @@ impl Request for GetGuildMemberPermissions {
     }
 }
 
-/// `GET /guilds/{guild_id}/permissions/role/{role_id}`: ロールのサーバーでの権限。
+/// `GET /guilds/{guild_id}/permissions/role/{role_id}`: Gets a role's permissions in the guild.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildRolePermissions {
     pub guild_id: GuildId,

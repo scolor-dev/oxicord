@@ -1,4 +1,4 @@
-//! チャンネル (作る・変える・消す、権限の上書き、グループ DM など)。
+//! Channels (creating, updating, deleting, permission overwrites, group DMs, and so on).
 
 use oxicord_model::{
     self as model, AddGroupDmRecipient, Channel, ChannelId, ChannelPosition, ComputedPermissions,
@@ -10,7 +10,7 @@ use serde::de::IgnoredAny;
 use crate::route::route;
 use crate::{Body, Query, Request, Route};
 
-/// `GET /channels/{channel_id}`: チャンネル (スレッド・DM も) の情報。
+/// `GET /channels/{channel_id}`: Gets a channel (including threads and DMs).
 #[derive(Debug, Clone, Copy)]
 pub struct GetChannel {
     pub channel_id: ChannelId,
@@ -31,7 +31,7 @@ impl Request for GetChannel {
     }
 }
 
-/// `PATCH /channels/{channel_id}`: チャンネル (スレッド・グループ DM も) の設定を変える。
+/// `PATCH /channels/{channel_id}`: Updates a channel's settings (including threads and group DMs).
 #[derive(Debug, Clone)]
 pub struct UpdateChannel {
     pub channel_id: ChannelId,
@@ -68,7 +68,8 @@ impl Request for UpdateChannel {
     }
 }
 
-/// `DELETE /channels/{channel_id}`: チャンネルを消す (DM なら閉じる)。消したチャンネルを返す。
+/// `DELETE /channels/{channel_id}`: Deletes a channel (closes it if it is a DM). Returns the
+/// deleted channel.
 #[derive(Debug, Clone)]
 pub struct DeleteChannel {
     pub channel_id: ChannelId,
@@ -99,7 +100,7 @@ impl Request for DeleteChannel {
     }
 }
 
-/// `GET /guilds/{guild_id}/channels`: サーバーのチャンネル (スレッドは入らない)。
+/// `GET /guilds/{guild_id}/channels`: Lists the guild's channels (threads are not included).
 #[derive(Debug, Clone, Copy)]
 pub struct ListGuildChannels {
     pub guild_id: GuildId,
@@ -120,7 +121,7 @@ impl Request for ListGuildChannels {
     }
 }
 
-/// `POST /guilds/{guild_id}/channels`: サーバーにチャンネルを作る (`MANAGE_CHANNELS`)。
+/// `POST /guilds/{guild_id}/channels`: Creates a channel in the guild (requires `MANAGE_CHANNELS`).
 #[derive(Debug, Clone)]
 pub struct CreateGuildChannel {
     pub guild_id: GuildId,
@@ -157,8 +158,8 @@ impl Request for CreateGuildChannel {
     }
 }
 
-/// `PATCH /guilds/{guild_id}/channels`: サーバーのチャンネルの並び順・カテゴリを変える
-/// (`MANAGE_CHANNELS`)。
+/// `PATCH /guilds/{guild_id}/channels`: Updates the order and categories of the guild's channels
+/// (requires `MANAGE_CHANNELS`).
 #[derive(Debug, Clone)]
 pub struct BulkUpdateGuildChannels {
     pub guild_id: GuildId,
@@ -195,12 +196,13 @@ impl Request for BulkUpdateGuildChannels {
     }
 }
 
-/// `GET /channels/{channel_id}/permissions/member/{user_id}`: メンバーのチャンネルでの権限。
+/// `GET /channels/{channel_id}/permissions/member/{user_id}`: Gets a member's permissions in the
+/// channel.
 #[derive(Debug, Clone, Copy)]
 pub struct GetChannelMemberPermissions {
     pub channel_id: ChannelId,
     pub user_id: UserId,
-    /// 暗黙の権限 (ほかの権限から導かれるもの) を入れるか。
+    /// Whether to include implicit permissions (those derived from other permissions).
     pub implicit: Option<bool>,
 }
 
@@ -233,12 +235,13 @@ impl Request for GetChannelMemberPermissions {
     }
 }
 
-/// `GET /channels/{channel_id}/permissions/role/{role_id}`: ロールのチャンネルでの権限。
+/// `GET /channels/{channel_id}/permissions/role/{role_id}`: Gets a role's permissions in the
+/// channel.
 #[derive(Debug, Clone, Copy)]
 pub struct GetChannelRolePermissions {
     pub channel_id: ChannelId,
     pub role_id: RoleId,
-    /// 暗黙の権限 (ほかの権限から導かれるもの) を入れるか。
+    /// Whether to include implicit permissions (those derived from other permissions).
     pub implicit: Option<bool>,
 }
 
@@ -271,8 +274,9 @@ impl Request for GetChannelRolePermissions {
     }
 }
 
-/// `PUT /channels/{channel_id}/permissions/{overwrite_id}`: 権限の上書きを作る・変える
-/// (`MANAGE_ROLES`)。`overwrite_id` はロールかユーザーの ID。
+/// `PUT /channels/{channel_id}/permissions/{overwrite_id}`: Creates or updates a permission
+/// overwrite
+/// (requires `MANAGE_ROLES`). `overwrite_id` is a role or user ID.
 #[derive(Debug, Clone)]
 pub struct SetChannelPermissionOverwrite {
     pub channel_id: ChannelId,
@@ -319,7 +323,8 @@ impl Request for SetChannelPermissionOverwrite {
     }
 }
 
-/// `DELETE /channels/{channel_id}/permissions/{overwrite_id}`: 権限の上書きを消す (`MANAGE_ROLES`)。
+/// `DELETE /channels/{channel_id}/permissions/{overwrite_id}`: Deletes a permission overwrite
+/// (requires `MANAGE_ROLES`).
 #[derive(Debug, Clone)]
 pub struct DeleteChannelPermissionOverwrite {
     pub channel_id: ChannelId,
@@ -356,8 +361,8 @@ impl Request for DeleteChannelPermissionOverwrite {
     }
 }
 
-/// `POST /channels/{channel_id}/followers`: アナウンスチャンネルをフォローし、
-/// 別のチャンネルに写す (写し先で `MANAGE_WEBHOOKS`)。
+/// `POST /channels/{channel_id}/followers`: Follows an announcement channel, crossposting to
+/// another channel (requires `MANAGE_WEBHOOKS` in the target channel).
 #[derive(Debug, Clone)]
 pub struct FollowChannel {
     pub channel_id: ChannelId,
@@ -394,10 +399,10 @@ impl Request for FollowChannel {
     }
 }
 
-/// `POST /channels/{channel_id}/typing`: 入力中の表示を出す (10 秒ほど、またはメッセージを
-/// 送るまで)。
+/// `POST /channels/{channel_id}/typing`: Shows the typing indicator (for about 10 seconds, or
+/// until a message is sent).
 ///
-/// 返ってくる本文は空 (204 か、項目のない JSON) なので、読み捨てる。
+/// The response body is empty (204, or JSON with no fields), so it is discarded.
 #[derive(Debug, Clone, Copy)]
 pub struct TriggerTypingIndicator {
     pub channel_id: ChannelId,
@@ -418,9 +423,9 @@ impl Request for TriggerTypingIndicator {
     }
 }
 
-/// `PUT /channels/{channel_id}/recipients/{user_id}`: グループ DM にユーザーを入れる。
+/// `PUT /channels/{channel_id}/recipients/{user_id}`: Adds a user to a group DM.
 ///
-/// 入れたら `Some(チャンネル)`、すでに入っていたら None (204)。
+/// Returns `Some(channel)` if the user was added, or `None` (204) if they were already in it.
 #[derive(Debug, Clone)]
 pub struct AddGroupDmUser {
     pub channel_id: ChannelId,
@@ -455,7 +460,7 @@ impl Request for AddGroupDmUser {
     }
 }
 
-/// `DELETE /channels/{channel_id}/recipients/{user_id}`: グループ DM からユーザーを外す。
+/// `DELETE /channels/{channel_id}/recipients/{user_id}`: Removes a user from a group DM.
 #[derive(Debug, Clone, Copy)]
 pub struct DeleteGroupDmUser {
     pub channel_id: ChannelId,
@@ -484,7 +489,7 @@ impl Request for DeleteGroupDmUser {
     }
 }
 
-/// `PUT /channels/{channel_id}/voice-status`: ボイスチャンネルの状態の文を変える。
+/// `PUT /channels/{channel_id}/voice-status`: Sets the status text of a voice channel.
 #[derive(Debug, Clone)]
 pub struct UpdateVoiceChannelStatus {
     pub channel_id: ChannelId,
