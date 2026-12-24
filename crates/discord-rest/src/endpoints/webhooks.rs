@@ -363,7 +363,8 @@ impl Request for ExecuteWebhook {
 /// `POST /webhooks/{webhook_id}/{webhook_token}/slack`: Slack と同じ形の本文で Webhook に送る。
 ///
 /// 仕様は応答を JSON の文字列 (か null) と書いているが、Discord は `ok` を JSON でない形
-/// (`text/html` など) で返すことがある。どちらでも読めるように、本文はそのまま受け取る。
+/// (`text/html` など) で返すことがあると言われている (確かめてはいない)。どちらでも
+/// 読めるように、本文はそのまま受け取る。
 #[derive(Debug, Clone)]
 pub struct ExecuteSlackCompatibleWebhook {
     pub webhook_id: WebhookId,

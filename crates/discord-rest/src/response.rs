@@ -38,7 +38,7 @@ impl FromResponse for RawResponse {
     }
 }
 
-// 本文は大きいことがあるので、長さだけを出す。
+// 本文は大きいことがあるので、長さだけを出す
 impl fmt::Debug for RawResponse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RawResponse")

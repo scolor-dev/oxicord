@@ -110,6 +110,14 @@ async fn write_reply(tcp: &mut TcpStream, reply: Reply) {
     // 204 には Content-Length を付けない
     if !reply.status.starts_with("204") {
         response += &format!("Content-Length: {}\r\n", reply.body.len());
+        // 本物の Discord と同じく、指定がなければ JSON として返す
+        if !reply
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+        {
+            response += "Content-Type: application/json\r\n";
+        }
     }
     for (name, value) in reply.headers {
         response += &format!("{name}: {value}\r\n");

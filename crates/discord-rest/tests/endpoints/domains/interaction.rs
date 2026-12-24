@@ -128,7 +128,7 @@ fn webhooks(r: &mut Registry) {
             .thread_id(s.query("thread_id"))
             .with_components(s.query("with_components"))
     });
-    // 仕様は JSON の文字列と書いているが、Discord は `ok` を JSON でない形で返すことがある
+    // 仕様は JSON の文字列と書いているが、JSON でない形で返ることもあると言われている (未確認)
     r.raw_any("execute_slack_compatible_webhook", |s| {
         ExecuteSlackCompatibleWebhook::new(s.path("webhook_id"), s.path("webhook_token"), s.body())
             .wait(s.query("wait"))

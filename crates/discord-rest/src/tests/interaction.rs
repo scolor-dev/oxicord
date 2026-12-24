@@ -187,7 +187,7 @@ async fn webhook_tokens_never_appear_in_errors_or_debug() {
 
 #[tokio::test]
 async fn reads_a_non_json_reply_from_the_slack_compatible_webhook() {
-    // 仕様は JSON の文字列と書いているが、Discord は `ok` を JSON でない形で返すことがある
+    // 仕様は JSON の文字列と書いているが、JSON でない形で返ることもあると言われている (未確認)
     let server = Server::start(vec![
         reply("200 OK", "ok").header("content-type", "text/plain; charset=utf-8"),
         reply("200 OK", r#""ok""#).header("content-type", "application/json"),

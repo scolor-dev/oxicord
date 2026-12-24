@@ -115,7 +115,7 @@ fn major_of(template: &str, path: &str) -> String {
         .join("/")
 }
 
-// path にトークンが入ることがあるので、template だけを出す。
+// path にトークンが入ることがあるので、template だけを出す
 impl fmt::Debug for Route {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} {}", self.method, self.template)

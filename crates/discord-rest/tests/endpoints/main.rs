@@ -26,7 +26,10 @@
 //! 仕様の例は discord-model の `tests/coverage/spec.rs` で作る (同じファイルを読みこむ)。
 
 #[path = "../../../discord-model/tests/coverage/spec.rs"]
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "only part of the shared spec helpers is used here"
+)]
 mod spec;
 
 mod docs;
@@ -378,7 +381,7 @@ mod self_test {
     /// 応答の型が項目を読み落とす。
     #[derive(Debug, Deserialize)]
     struct OnlyId {
-        #[allow(dead_code)]
+        #[expect(dead_code, reason = "the field exists only to be deserialized")]
         id: GuildId,
     }
 

@@ -76,7 +76,7 @@ impl File {
     }
 }
 
-// 中身はログに出さない (大きく、秘密のこともある)。
+// 中身はログに出さない (大きく、秘密のこともある)
 impl fmt::Debug for File {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("File")
@@ -106,7 +106,7 @@ pub struct Part {
     pub data: Vec<u8>,
 }
 
-// 中身はログに出さない (大きく、秘密のこともある)。
+// 中身はログに出さない (大きく、秘密のこともある)
 impl fmt::Debug for Part {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Part")
@@ -286,7 +286,7 @@ impl UrlEncoded {
     }
 }
 
-// 値は秘密のことがあるので出さない。
+// 値は秘密のことがあるので出さない
 impl fmt::Debug for UrlEncoded {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("UrlEncoded")
