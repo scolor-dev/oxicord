@@ -407,14 +407,24 @@ impl<'a> Reader<'a> {
                 let n = i32::from_be_bytes(self.array()?);
                 self.string(&n.to_string())
             }
+            // big の整数は、値のときと同じく両方の形を読む
             tag::SMALL_BIG => {
                 let len = usize::from(self.u8()?);
-                let (negative, magnitude) = self.big(len)?;
-                let sign = if negative && magnitude != 0 { "-" } else { "" };
-                self.string(&format!("{sign}{magnitude}"))
+                self.big_key(len)
+            }
+            tag::LARGE_BIG => {
+                let len = self.u32()?;
+                self.big_key(len)
             }
             _ => Err(EtfError::MapKey),
         }
+    }
+
+    /// big の整数のキーを読み、JSON のキー (文字列) として書く。
+    fn big_key(&mut self, len: usize) -> Result<(), EtfError> {
+        let (negative, magnitude) = self.big(len)?;
+        let sign = if negative && magnitude != 0 { "-" } else { "" };
+        self.string(&format!("{sign}{magnitude}"))
     }
 }
 
@@ -780,6 +790,13 @@ mod tests {
             97, 7, 115, 3, b'n', b'i', b'l',
         ]);
         assert_eq!(json(&data), json!({"a": 1, "b": [], "7": null}));
+        // big の整数のキーは、SMALL_BIG_EXT でも LARGE_BIG_EXT でも読む (値と同じ扱い)
+        let data = etf(&[
+            116, 0, 0, 0, 2, //
+            110, 1, 1, 9, 97, 1, //
+            111, 0, 0, 0, 2, 0, 0x01, 0x01, 97, 2,
+        ]);
+        assert_eq!(json(&data), json!({"-9": 1, "257": 2}));
         // map をキーにはできない
         assert_eq!(
             to_json(&etf(&[116, 0, 0, 0, 1, 116, 0, 0, 0, 0, 97, 1])),
