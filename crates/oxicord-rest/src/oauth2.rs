@@ -495,7 +495,7 @@ pub enum RedirectError {
     Denied {
         /// `error` (`access_denied`, etc.).
         error: String,
-        /// `error_description`。
+        /// `error_description`.
         description: Option<String>,
     },
     /// `state` differs from the one sent (possible CSRF).

@@ -140,21 +140,21 @@ webhook_events! {
     ApplicationDeauthorized(Box<ApplicationDeauthorized>),
     /// `ENTITLEMENT_CREATE`. A SKU was purchased (or granted).
     EntitlementCreate(Box<Entitlement>),
-    /// `ENTITLEMENT_UPDATE`。
+    /// `ENTITLEMENT_UPDATE`.
     EntitlementUpdate(Box<Entitlement>),
-    /// `ENTITLEMENT_DELETE`。
+    /// `ENTITLEMENT_DELETE`.
     EntitlementDelete(Box<Entitlement>),
     /// `LOBBY_MESSAGE_CREATE`. A message was sent in a lobby.
     LobbyMessageCreate(Box<LobbyMessage>),
     /// `LOBBY_MESSAGE_UPDATE` (includes `timestamp` and `edited_timestamp`).
     LobbyMessageUpdate(Box<LobbyMessage>),
-    /// `LOBBY_MESSAGE_DELETE`。
+    /// `LOBBY_MESSAGE_DELETE`.
     LobbyMessageDelete(LobbyMessageDelete),
     /// `GAME_DIRECT_MESSAGE_CREATE`. A DM was sent while using the Social SDK.
     GameDirectMessageCreate(Box<GameDirectMessage>),
-    /// `GAME_DIRECT_MESSAGE_UPDATE`。
+    /// `GAME_DIRECT_MESSAGE_UPDATE`.
     GameDirectMessageUpdate(Box<GameDirectMessage>),
-    /// `GAME_DIRECT_MESSAGE_DELETE`。
+    /// `GAME_DIRECT_MESSAGE_DELETE`.
     GameDirectMessageDelete(Box<GameDirectMessage>),
 }
 
