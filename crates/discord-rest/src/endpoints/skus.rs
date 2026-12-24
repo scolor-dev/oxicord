@@ -1,3 +1,5 @@
+//! アプリの SKU。
+
 use discord_model::{ApplicationId, Sku};
 
 use crate::route::route;
@@ -5,7 +7,7 @@ use crate::{Request, Route};
 
 /// `GET /applications/{application_id}/skus`: アプリの SKU の一覧。
 ///
-/// 仕様 (`OpenAPI`) にはなく、公式ドキュメント (sku.mdx の List SKUs) から作る。
+/// 仕様 (`OpenAPI`) になく、公式ドキュメント (sku.mdx の List SKUs) から作る。
 /// サブスクリプションには 2 つの SKU が見える。エンタイトルメントのテストなどには
 /// `type` が `Subscription` (5) の方を使う。
 #[derive(Debug, Clone, Copy)]

@@ -1,3 +1,5 @@
+//! ユーザーと、自分 (`/users/@me`) の情報・DM・サーバー。
+
 use discord_model::{
     Channel, Connection, CreatePrivateChannel, CurrentUserGuild, GuildId, Member,
     UpdateCurrentUser, User, UserId,

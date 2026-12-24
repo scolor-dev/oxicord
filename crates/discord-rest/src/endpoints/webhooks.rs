@@ -1,3 +1,5 @@
+//! Webhook と、その実行・メッセージ (interaction の followup も)。
+
 use discord_model::{
     self as model, ChannelId, EditMessage, EditWebhook, GithubWebhook, GuildId, Message, MessageId,
     SlackWebhook, Webhook, WebhookId, WebhookToken,
@@ -417,7 +419,7 @@ impl Request for ExecuteSlackCompatibleWebhook {
 }
 
 /// `POST /webhooks/{webhook_id}/{webhook_token}/github`: GitHub の Webhook と同じ形の本文で Webhook に送る
-/// (返ってくる本文は使わない)。
+/// (返ってくる本文は読み捨てる)。
 #[derive(Debug, Clone)]
 pub struct ExecuteGithubCompatibleWebhook {
     pub webhook_id: WebhookId,

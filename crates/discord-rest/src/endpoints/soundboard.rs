@@ -1,3 +1,5 @@
+//! サウンドボードの音。
+
 use discord_model::{
     self as model, ChannelId, CreateSoundboardSound, EditSoundboardSound, GuildId, SoundboardSound,
     SoundboardSoundId, SoundboardSounds,

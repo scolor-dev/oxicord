@@ -1,3 +1,5 @@
+//! サーバーのテンプレート。
+
 use discord_model::{self as model, GuildId, GuildTemplate};
 
 use crate::request::percent_encode;

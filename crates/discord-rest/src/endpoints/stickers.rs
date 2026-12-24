@@ -1,3 +1,5 @@
+//! スタンプとスタンプのパック。
+
 use discord_model::{
     CreateSticker, EditSticker, GuildId, Sticker, StickerId, StickerPack, StickerPackId,
     StickerPacks,

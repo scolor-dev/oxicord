@@ -1,3 +1,5 @@
+//! サーバーのイベントと、その例外・参加者。
+
 use discord_model::{
     CreateScheduledEvent, CreateScheduledEventException, EditScheduledEvent,
     EditScheduledEventException, GuildId, ScheduledEvent, ScheduledEventException,
@@ -327,7 +329,9 @@ pub struct ListGuildScheduledEventUsers {
     pub with_member: Option<bool>,
     /// 何人まで (1-100。省くと 100)。
     pub limit: Option<u32>,
+    /// このユーザーより前。
     pub before: Option<UserId>,
+    /// このユーザーより後。
     pub after: Option<UserId>,
 }
 
@@ -426,7 +430,9 @@ pub struct ListGuildScheduledEventExceptionUsers {
     pub with_member: Option<bool>,
     /// 何人まで (1-100)。
     pub limit: Option<u32>,
+    /// このユーザーより前。
     pub before: Option<UserId>,
+    /// このユーザーより後。
     pub after: Option<UserId>,
 }
 

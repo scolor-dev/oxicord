@@ -1,3 +1,5 @@
+//! SKU のサブスクリプション。
+
 use discord_model::{SkuId, Subscription, SubscriptionId, UserId};
 
 use crate::route::route;

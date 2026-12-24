@@ -1,3 +1,5 @@
+//! サーバーのロール。
+
 use std::collections::HashMap;
 
 use discord_model::{EditRole, GuildId, Role, RoleId, UpdateRolePosition};

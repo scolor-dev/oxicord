@@ -1,3 +1,5 @@
+//! サーバーのウィジェット。
+
 use discord_model::{EditWidgetSettings, GuildId, Widget, WidgetSettings, WidgetStyle};
 
 use crate::route::route;

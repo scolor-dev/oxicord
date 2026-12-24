@@ -1,3 +1,5 @@
+//! ようこそ画面・新しいメンバー向けのホーム・バニティ URL。
+
 use discord_model::{EditWelcomeScreen, GuildHomeSettings, GuildId, VanityUrl, WelcomeScreen};
 
 use crate::route::route;

@@ -1,3 +1,5 @@
+//! ロールの連携 (アプリの条件と、ユーザーごとの値)。
+
 use discord_model::{ApplicationId, ApplicationRoleConnection, ApplicationRoleConnectionMetadata};
 
 use crate::route::route;
@@ -98,7 +100,7 @@ impl Request for GetApplicationUserRoleConnection {
 }
 
 /// `PUT /users/@me/applications/{application_id}/role-connection`: ユーザーのアプリとの
-/// ロールの連携を書きかえる (`role_connections.write` スコープ。bot では呼べない)。
+/// ロールの連携を書き換える (`role_connections.write` スコープ。bot では呼べない)。
 #[derive(Debug, Clone)]
 pub struct UpdateApplicationUserRoleConnection {
     pub application_id: ApplicationId,

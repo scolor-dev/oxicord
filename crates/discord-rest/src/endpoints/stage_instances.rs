@@ -1,3 +1,5 @@
+//! ステージ。
+
 use discord_model::{self as model, ChannelId, EditStageInstance, StageInstance};
 
 use crate::route::route;

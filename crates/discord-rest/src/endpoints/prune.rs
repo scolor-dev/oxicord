@@ -1,3 +1,5 @@
+//! 動きのないメンバーの一括の除外。
+
 use discord_model::{BeginPrune, GuildId, PruneCount, RoleId};
 
 use crate::route::route;
@@ -39,7 +41,7 @@ impl Request for PreviewPruneGuild {
 
     fn query(&self, query: &mut Query) {
         query.push("days", &self.days);
-        // 公式ドキュメントでは、カンマでつないだ 1 つの値
+        // 公式ドキュメントでは、カンマで繋いだ 1 つの値
         query.push_joined("include_roles", self.include_roles.as_deref());
     }
 }

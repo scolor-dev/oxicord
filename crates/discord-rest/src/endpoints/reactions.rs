@@ -1,3 +1,5 @@
+//! メッセージのリアクション。
+
 use std::fmt;
 
 use discord_model::{ChannelId, EmojiId, MessageId, PartialEmoji, ReactionType, User, UserId};
@@ -9,7 +11,8 @@ use crate::{Query, Request, Route};
 
 /// リアクションの絵文字 (パスの `{emoji_name}`)。パスに入れるときに URL エンコードする。
 ///
-/// 文字列から作ると、`name:id` の形ならカスタム絵文字、それ以外は Unicode の絵文字になる。
+/// 文字列から作ると、`name:id` の形ならカスタム絵文字、それ以外は Unicode の絵文字になる
+/// (Deserialize も同じ。パスの値を文字列で受け取るときのため)。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
 #[serde(from = "String")]
 #[non_exhaustive]

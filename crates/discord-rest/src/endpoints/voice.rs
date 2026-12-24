@@ -1,3 +1,5 @@
+//! ボイスの地域と、ボイスの状態。
+
 use discord_model::{self as model, GuildId, UserId, VoiceRegion, VoiceState};
 
 use crate::route::route;

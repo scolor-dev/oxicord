@@ -1,3 +1,5 @@
+//! 投票。
+
 use discord_model::{ChannelId, Message, MessageId, PollAnswerVoters, UserId};
 
 use crate::route::route;

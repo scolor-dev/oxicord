@@ -1,3 +1,5 @@
+//! スレッドと、そのメンバー。
+
 use discord_model::{
     self as model, Channel, ChannelId, GuildId, MessageId, SearchResult, SortingOrder, ThreadList,
     ThreadMember, ThreadSearchTagSetting, ThreadSearchTags, ThreadSortingMode, Timestamp, UserId,
@@ -426,6 +428,7 @@ pub struct ThreadSearch {
     pub archived: Option<bool>,
     /// 並べ方。
     pub sort_by: Option<ThreadSortingMode>,
+    /// 昇順か降順か。
     pub sort_order: Option<SortingOrder>,
     /// 数 (1-25)。
     pub limit: Option<u32>,
