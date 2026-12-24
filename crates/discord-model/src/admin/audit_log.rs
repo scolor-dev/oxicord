@@ -85,9 +85,9 @@ pub struct AuditLogChange {
     /// 変わった項目の名前。
     pub key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub new_value: Option<serde_json::Value>,
+    pub new_value: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub old_value: Option<serde_json::Value>,
+    pub old_value: Option<Value>,
 }
 
 /// 監査ログの、操作の種類ごとの追加の情報。

@@ -8,6 +8,7 @@ use std::fmt;
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 
 use crate::{
     ApplicationId, AttachmentId, AuthorizingIntegrationOwners, Channel, ChannelId, CommandId,
@@ -138,18 +139,16 @@ pub enum InteractionData {
     /// モーダル (`MODAL_SUBMIT`)。
     ModalSubmit(ModalSubmitData),
     /// まだ知らない形。受け取った JSON をそのまま持つ。
-    Unknown(serde_json::Value),
+    Unknown(Value),
 }
 
 impl<'de> Deserialize<'de> for InteractionData {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        fn read<T: serde::de::DeserializeOwned, E: serde::de::Error>(
-            value: serde_json::Value,
-        ) -> Result<T, E> {
+        fn read<T: serde::de::DeserializeOwned, E: serde::de::Error>(value: Value) -> Result<T, E> {
             T::deserialize(value).map_err(E::custom)
         }
 
-        let value = serde_json::Value::deserialize(deserializer)?;
+        let value = Value::deserialize(deserializer)?;
         let Some(object) = value.as_object() else {
             return Err(D::Error::custom("interaction data is not an object"));
         };

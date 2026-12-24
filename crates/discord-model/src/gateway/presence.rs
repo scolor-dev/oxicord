@@ -3,6 +3,8 @@
 //! bot が設定するとき (op 3 Update Presence / Identify の `presence`) と、ほかのユーザーの
 //! 状態を受け取るとき (`PRESENCE_UPDATE`、`GUILD_CREATE` の `presences` など) の両方で使う。
 
+use std::fmt;
+
 use serde::de::{self, Deserializer, MapAccess, Visitor};
 use serde::ser::{SerializeStruct, Serializer};
 use serde::{Deserialize, Serialize};
@@ -269,8 +271,8 @@ pub struct ActivitySecrets {
 }
 
 // 参加に使う秘密の値なので、ログに出さない
-impl std::fmt::Debug for ActivitySecrets {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Debug for ActivitySecrets {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let hide = |v: &Option<String>| v.as_ref().map(|_| "<redacted>");
         f.debug_struct("ActivitySecrets")
             .field("join", &hide(&self.join))
@@ -328,7 +330,7 @@ impl<'de> Deserialize<'de> for ActivityButton {
         impl<'de> Visitor<'de> for ButtonVisitor {
             type Value = ActivityButton;
 
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 f.write_str("a button label or an object with label and url")
             }
 

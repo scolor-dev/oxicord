@@ -183,7 +183,7 @@ impl VoiceCloseCode {
             Self::AuthenticationFailed => "authentication failed",
             Self::AlreadyAuthenticated => "already authenticated",
             Self::SessionNoLongerValid => "session no longer valid",
-            Self::SessionTimeout => "session timeout",
+            Self::SessionTimeout => "session timed out",
             Self::ServerNotFound => "server not found",
             Self::UnknownProtocol => "unknown protocol",
             Self::Disconnected => "disconnected",

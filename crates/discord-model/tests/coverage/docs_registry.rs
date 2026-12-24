@@ -307,7 +307,7 @@ impl DocsRegistry {
         self.excluded_tables.push((table, reason));
     }
 
-    #[allow(dead_code)] // いまは除外するイベントがない
+    #[expect(dead_code, reason = "いまは除外するイベントがない")]
     pub fn exclude_event(&mut self, title: &'static str, reason: &'static str) {
         self.excluded_events.push((title, reason));
     }

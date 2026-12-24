@@ -4,6 +4,7 @@
 //! ここでも 1 つの型 [`Channel`] にまとめ、種類によって入る項目を `Option` にする。
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
@@ -540,8 +541,8 @@ pub struct AddGroupDmRecipient {
 }
 
 // アクセストークンを出さない
-impl std::fmt::Debug for AddGroupDmRecipient {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Debug for AddGroupDmRecipient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AddGroupDmRecipient")
             .field(
                 "access_token",

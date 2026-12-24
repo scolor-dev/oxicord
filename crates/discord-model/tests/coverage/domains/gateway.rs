@@ -11,13 +11,19 @@ use crate::docs_registry::{DocsRegistry, SampleFn};
 use crate::registry::check_enum_values;
 
 /// 仕様の型のサンプル (`|s| schema(s, "UserResponse")` のように使う)。
-#[allow(clippy::unnecessary_wraps)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "登録する関数の形 (`Result` を返す) に合わせる"
+)]
 fn schema(s: &Sampler, name: &str) -> Result<Value, String> {
     Ok(s.schema(name))
 }
 
 /// 一部の項目だけの絵文字 (リアクションなど。`id`, `name`, `animated`)。
-#[allow(clippy::unnecessary_wraps)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "登録する関数の形 (`Result` を返す) に合わせる"
+)]
 fn partial_emoji(_: &Sampler) -> Result<Value, String> {
     Ok(json!({"id": SNOWFLAKE, "name": "1", "animated": true}))
 }
@@ -133,7 +139,7 @@ fn send(r: &mut DocsRegistry) {
 }
 
 /// 受け取るもの (Receive Events)。
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines, reason = "公式ドキュメントの表を順に登録する")]
 fn receive(r: &mut DocsRegistry) {
     // 接続まわり
     r.object::<Hello>("Hello Structure");

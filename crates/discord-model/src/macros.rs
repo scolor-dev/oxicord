@@ -39,7 +39,7 @@ macro_rules! int_enum {
 
         impl $name {
             /// この crate が知っている値の一覧 (`Unknown` は含まない)。
-            #[allow(dead_code)]
+            #[allow(dead_code, reason = "使わない列挙もある (マクロの展開ごとに変わる)")]
             pub const VALUES: &'static [$repr] = &[ $( $value, )* ];
 
             /// JSON での値。
@@ -106,7 +106,7 @@ macro_rules! str_enum {
 
         impl $name {
             /// この crate が知っている値の一覧 (`Unknown` は含まない)。
-            #[allow(dead_code)]
+            #[allow(dead_code, reason = "使わない列挙もある (マクロの展開ごとに変わる)")]
             pub const VALUES: &'static [&'static str] = &[ $( $value, )* ];
 
             /// JSON での値。
@@ -181,7 +181,11 @@ macro_rules! flags {
         #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
         $vis struct $name($repr);
 
-        #[allow(clippy::unreadable_literal, dead_code)]
+        #[allow(
+            clippy::unreadable_literal,
+            dead_code,
+            reason = "ビットの書き方と使う定数は、マクロの展開ごとに変わる"
+        )]
         impl $name {
             $( $(#[$fmeta])* pub const $flag: Self = Self($value); )*
 
@@ -317,7 +321,11 @@ macro_rules! flags {
             fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
                 struct BitsVisitor;
 
-                #[allow(clippy::useless_conversion, clippy::unnecessary_fallible_conversions)]
+                #[allow(
+                    clippy::useless_conversion,
+                    clippy::unnecessary_fallible_conversions,
+                    reason = "`$repr` が u64 のときだけ変換が要らなくなる"
+                )]
                 impl ::serde::de::Visitor<'_> for BitsVisitor {
                     type Value = $name;
 
