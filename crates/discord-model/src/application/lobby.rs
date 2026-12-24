@@ -127,6 +127,21 @@ pub struct CreateOrJoinLobby {
     pub name: Option<String>,
 }
 
+impl CreateOrJoinLobby {
+    /// 秘密の文字列だけを入れて作る (ほかの項目は `None`)。
+    #[must_use]
+    pub fn new(secret: impl Into<LobbySecret>) -> Self {
+        Self {
+            secret: secret.into(),
+            idle_timeout_seconds: None,
+            lobby_metadata: None,
+            member_metadata: None,
+            flags: None,
+            name: None,
+        }
+    }
+}
+
 /// ロビーにチャンネルを繋ぐ・外す (`PATCH /lobbies/{id}/channel-linking`)。
 ///
 /// `channel_id` がなければ (空の本文)、繋いでいるチャンネルを外す。
@@ -301,5 +316,15 @@ mod tests {
         assert_eq!(message.lobby_id, LobbyId::new(2));
         assert_eq!(message.kind, MessageType::Default);
         assert_eq!(message.lobby_member.unwrap().additional_name, "Knight");
+    }
+
+    #[test]
+    fn hides_the_secret_of_create_or_join_lobby() {
+        let lobby = CreateOrJoinLobby::new("secret-lobby");
+        assert!(!format!("{lobby:?}").contains("secret-"), "{lobby:?}");
+        assert_eq!(
+            serde_json::to_value(&lobby).unwrap(),
+            serde_json::json!({"secret": "secret-lobby"})
+        );
     }
 }

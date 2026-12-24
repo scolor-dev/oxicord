@@ -108,6 +108,21 @@ pub struct AddGuildMember {
     pub flags: Option<MemberFlags>,
 }
 
+impl AddGuildMember {
+    /// アクセストークンだけを入れて作る (ほかの項目は `None`)。
+    #[must_use]
+    pub fn new(access_token: impl Into<BearerToken>) -> Self {
+        Self {
+            access_token: access_token.into(),
+            nick: None,
+            roles: None,
+            mute: None,
+            deaf: None,
+            flags: None,
+        }
+    }
+}
+
 /// メンバーを変える (`PATCH /guilds/{id}/members/{user_id}`)。
 ///
 /// 送った項目だけが変わる。項目ごとに書いた権限が要る。
@@ -208,6 +223,16 @@ mod tests {
             member
                 .flags
                 .contains(MemberFlags::DID_REJOIN | MemberFlags::COMPLETED_ONBOARDING)
+        );
+    }
+
+    #[test]
+    fn hides_the_access_token_of_add_guild_member() {
+        let member = AddGuildMember::new("secret-access");
+        assert!(!format!("{member:?}").contains("secret-"), "{member:?}");
+        assert_eq!(
+            serde_json::to_value(&member).unwrap(),
+            serde_json::json!({"access_token": "secret-access"})
         );
     }
 }

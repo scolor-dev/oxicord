@@ -176,22 +176,6 @@ mod tests {
     }
 
     #[test]
-    fn hides_secrets_in_request_bodies() {
-        let member: crate::AddGuildMember =
-            serde_json::from_str(r#"{"access_token":"secret-access"}"#).unwrap();
-        let recipient: crate::AddGroupDmRecipient =
-            serde_json::from_str(r#"{"access_token":"secret-access"}"#).unwrap();
-        let lobby: crate::CreateOrJoinLobby =
-            serde_json::from_str(r#"{"secret":"secret-lobby"}"#).unwrap();
-        let shown = format!("{member:?} {recipient:?} {lobby:?}");
-        assert!(!shown.contains("secret-"), "{shown}");
-        assert_eq!(
-            serde_json::to_value(&lobby).unwrap()["secret"],
-            "secret-lobby"
-        );
-    }
-
-    #[test]
     fn keeps_voice_session_id_as_is_and_hides_it() {
         let id: VoiceSessionId = serde_json::from_str(r#""session-1""#).unwrap();
         assert_eq!(id.expose(), "session-1");

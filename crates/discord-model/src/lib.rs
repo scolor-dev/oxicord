@@ -35,9 +35,13 @@
 //!   / `Vec::is_empty`) を付ける。必ずある項目に付けるのは `default` だけ。
 //!
 //! 送る型 (リクエストの本文。`Create*` / `Edit*` など):
-//! - 項目はすべて `Option` (配列も `Option<Vec<_>>`) にし、`skip_serializing_if = "Option::is_none"`
-//!   を付けて、入れなかった項目を送らない。
+//! - 省ける項目はすべて `Option` (配列も `Option<Vec<_>>`) にし、`skip_serializing_if = "Option::is_none"`
+//!   を付けて、入れなかった項目を送らない。必ず送る項目は `Option` にしない
+//!   (`AddGuildMember::access_token` など。そういう型は `Default` を持てないので、必ず送る
+//!   項目を受け取る `new` を置く)。
 //! - 「触らない (送らない)」と「消す (null)」を区別する項目は [`Nullable`] にする。
+//!   例外として、いつも送り `None` を null として送る項目もある
+//!   (`EditVoiceChannelStatus::status`。省くことがないので [`Nullable`] にしない)。
 //!
 //! そのほか:
 //! - serde に渡す補助の関数は `serde_helpers` にまとめ、`crate::serde_helpers::x` で参照する。

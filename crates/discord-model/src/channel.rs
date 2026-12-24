@@ -656,4 +656,14 @@ mod tests {
             r#"{"id":"1","type":0,"allow":"1024","deny":"0"}"#
         );
     }
+
+    #[test]
+    fn hides_the_access_token_of_add_group_dm_recipient() {
+        let recipient: AddGroupDmRecipient =
+            serde_json::from_str(r#"{"access_token":"secret-access"}"#).unwrap();
+        assert!(
+            !format!("{recipient:?}").contains("secret-"),
+            "{recipient:?}"
+        );
+    }
 }
