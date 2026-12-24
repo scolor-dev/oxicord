@@ -211,7 +211,7 @@ async fn reads_search_results_and_index_not_ready() {
         reply("202 Accepted", r#"{"message":"Index not yet available. Try again later","code":110000,"documents_indexed":0,"retry_after":2}"#),
     ]).await;
     let rest = rest(&server.base);
-    let search = ThreadSearch::new(ChannelId::new(1)).name("rikka".into());
+    let search = ThreadSearch::new(ChannelId::new(1)).name("rikka");
     let done = send(&rest, &search).await;
     assert!(
         matches!(&done, SearchResult::Done(list) if list.total_results == Some(0)),

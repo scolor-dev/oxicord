@@ -136,14 +136,14 @@ async fn finds_and_deletes_identities() {
     assert_eq!(found.identities[1].provider_id, None);
     let none = send(
         &rest,
-        &GetApplicationIdentitiesByExternalId::new(APP, "STEAM", "ext 1").provider_id("p q".into()),
+        &GetApplicationIdentitiesByExternalId::new(APP, "STEAM", "ext 1").provider_id("p q"),
     )
     .await
     .unwrap();
     assert!(none.identities.is_empty());
     let delete = DeleteApplicationIdentity::new(USER, APP, "STEAM", "ext 1");
     send(&rest, &delete).await.unwrap();
-    send(&rest, &delete.provider_id("p".into())).await.unwrap();
+    send(&rest, &delete.provider_id("p")).await.unwrap();
 
     let requests = server.requests_with_bodies().await;
     bot_head(

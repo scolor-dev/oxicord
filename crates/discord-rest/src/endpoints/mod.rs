@@ -73,18 +73,32 @@
 /// 任意の項目 (クエリや、本文の任意の項目) に値を入れるメソッドを作る
 /// (項目と同じ名前。`Option` の項目に値を入れる)。
 ///
+/// `name: into String` と書くと、`impl Into<String>` を受け取る (文字列の項目に使う。
+/// 数の項目に使うと `limit(10)` の型が決まらなくなるので使わない)。
+///
 /// 1 行にするかどうかは rustfmt に任せる。複数行になるときは、終わりにカンマを付ける。
 macro_rules! optional_setters {
-    ($ty:ty { $($field:ident: $value:ty),* $(,)? }) => {
+    ($ty:ty { $($fields:tt)* }) => {
         impl $ty {
-            $(
-                #[must_use]
-                pub fn $field(mut self, value: $value) -> Self {
-                    self.$field = Some(value);
-                    self
-                }
-            )*
+            optional_setters!(@fields $($fields)*);
         }
+    };
+    (@fields) => {};
+    (@fields $field:ident: into $value:ty $(, $($rest:tt)*)?) => {
+        #[must_use]
+        pub fn $field(mut self, value: impl Into<$value>) -> Self {
+            self.$field = Some(value.into());
+            self
+        }
+        optional_setters!(@fields $($($rest)*)?);
+    };
+    (@fields $field:ident: $value:ty $(, $($rest:tt)*)?) => {
+        #[must_use]
+        pub fn $field(mut self, value: $value) -> Self {
+            self.$field = Some(value);
+            self
+        }
+        optional_setters!(@fields $($($rest)*)?);
     };
 }
 

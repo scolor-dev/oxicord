@@ -568,7 +568,7 @@ impl GuildSearch {
 optional_setters!(GuildSearch {
     sort_by: SortingMode,
     sort_order: SortingOrder,
-    content: String,
+    content: into String,
     slop: u32,
     author_id: Vec<UserId>,
     author_type: Vec<AuthorType>,

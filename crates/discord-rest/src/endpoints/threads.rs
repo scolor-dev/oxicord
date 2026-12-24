@@ -457,7 +457,7 @@ impl ThreadSearch {
 }
 
 optional_setters!(ThreadSearch {
-    name: String,
+    name: into String,
     slop: u32,
     min_id: ChannelId,
     max_id: ChannelId,

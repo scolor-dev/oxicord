@@ -42,7 +42,7 @@ fn messages(r: &mut Registry) {
         GuildSearch::new(s.path("guild_id"))
             .sort_by(s.query("sort_by"))
             .sort_order(s.query("sort_order"))
-            .content(s.query("content"))
+            .content(s.query::<String>("content"))
             .slop(s.query("slop"))
             .author_id(s.query("author_id"))
             .author_type(s.query("author_type"))
@@ -181,7 +181,7 @@ fn threads(r: &mut Registry) {
     });
     r.op("thread_search", |s| {
         ThreadSearch::new(s.path("channel_id"))
-            .name(s.query("name"))
+            .name(s.query::<String>("name"))
             .slop(s.query("slop"))
             .min_id(s.query("min_id"))
             .max_id(s.query("max_id"))

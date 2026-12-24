@@ -222,7 +222,7 @@ fn identities(r: &mut Registry) {
     r.docs_only(
         "GET /applications/{}/application-identities/{}/{}",
         DocsAuth::Bot,
-        || GetApplicationIdentitiesByExternalId::new(APP, "STEAM", "ext").provider_id("p".into()),
+        || GetApplicationIdentitiesByExternalId::new(APP, "STEAM", "ext").provider_id("p"),
     );
     r.docs_only(
         "POST /users/{}/application-identities/{}/{}/{}/delete",

@@ -159,7 +159,7 @@ impl GetApplicationIdentitiesByExternalId {
 }
 
 optional_setters!(GetApplicationIdentitiesByExternalId {
-    provider_id: String,
+    provider_id: into String,
 });
 
 impl Request for GetApplicationIdentitiesByExternalId {
@@ -212,7 +212,7 @@ impl DeleteApplicationIdentity {
 }
 
 optional_setters!(DeleteApplicationIdentity {
-    provider_id: String,
+    provider_id: into String,
 });
 
 impl Request for DeleteApplicationIdentity {
