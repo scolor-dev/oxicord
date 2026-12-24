@@ -3,38 +3,66 @@
 //!
 //!     DISCORD_TOKEN=... GUILD_ID=... VOICE_CHANNEL_ID=... cargo run -p discord --example voice_echo
 //!
-//! `ECHO_SECS` (既定 60 秒) たつか Ctrl-C で VC から抜けて終わる。
-//! `SHARDS` (数か `recommended`。既定は 1 つの接続) でシャードを使うと、`GUILD_ID` の
+//! `ECHO_SECS` たつか Ctrl-C で VC から抜けて終わる。シャードを使うと、`GUILD_ID` の
 //! シャードを通って VC に入る。
 //! 受け取った人ごとのフレームの数、E2EE (DAVE) のバージョンとプライバシーコードを表示する。
-//! ログは `RUST_LOG` で細かさを変えられる (既定は info)。
+//!
+//! 環境変数:
+//! - `DISCORD_TOKEN` (必須): bot のトークン。
+//! - `GUILD_ID` (必須): 入る VC のサーバーの ID。
+//! - `VOICE_CHANNEL_ID` (必須): 入る VC の ID。
+//! - `ECHO_SECS` (任意。既定は 60): オウム返しを続ける秒数。
+//! - `SHARDS` (任意。既定は 1 つの接続): シャードの数 (`2` など) か `recommended` (Discord の推奨の数)。
+//! - `RUST_LOG` (任意。既定は `info`): ログの細かさ (`discord_voice=debug` などで細かくできる)。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use discord::model::{ChannelId, GuildId, UserId};
 use discord::{Intents, Shards, VoiceEvent};
 
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// 必須の環境変数を読む。
+fn env(name: &str) -> Result<String> {
+    std::env::var(name).map_err(|_| format!("set {name}").into())
+}
+
+/// `SHARDS` を読む。なければ 1 つの接続。
+fn shards_from_env() -> Result<Shards> {
+    Ok(match std::env::var("SHARDS").as_deref() {
+        Err(_) | Ok("") => Shards::Single,
+        Ok("recommended") => Shards::Recommended,
+        Ok(n) => Shards::Fixed(n.parse().map_err(|_| format!("invalid SHARDS: {n}"))?),
+    })
+}
+
+/// `ECHO_SECS` を読む。なければ 60 秒。
+fn echo_secs_from_env() -> Result<u64> {
+    Ok(match std::env::var("ECHO_SECS").as_deref() {
+        Err(_) | Ok("") => 60,
+        Ok(n) => n.parse().map_err(|_| format!("invalid ECHO_SECS: {n}"))?,
+    })
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // ログ (既定は info。`RUST_LOG=discord_voice=debug` などで細かくできる)
+async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
-    let token = std::env::var("DISCORD_TOKEN")?;
-    let guild_id: GuildId = std::env::var("GUILD_ID")?.parse()?;
-    let channel_id: ChannelId = std::env::var("VOICE_CHANNEL_ID")?.parse()?;
-    let secs: u64 = std::env::var("ECHO_SECS")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(60);
-    let shards = match std::env::var("SHARDS").as_deref() {
-        Err(_) | Ok("") => Shards::Single,
-        Ok("recommended") => Shards::Recommended,
-        Ok(n) => Shards::Fixed(n.parse().map_err(|_| format!("invalid SHARDS: {n}"))?),
-    };
+    let token = env("DISCORD_TOKEN")?;
+    let guild_id = env("GUILD_ID")?;
+    let guild_id: GuildId = guild_id
+        .parse()
+        .map_err(|_| format!("invalid GUILD_ID: {guild_id}"))?;
+    let channel_id = env("VOICE_CHANNEL_ID")?;
+    let channel_id: ChannelId = channel_id
+        .parse()
+        .map_err(|_| format!("invalid VOICE_CHANNEL_ID: {channel_id}"))?;
+    let secs = echo_secs_from_env()?;
+    let shards = shards_from_env()?;
 
     let discord::Bot {
         discord,
@@ -47,7 +75,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
     // すべてのシャードの Ready を待つ (シャードの Identify は間隔が空くので、
     // 入るサーバーのシャードがまだ繋がっていないことがある)
-    let mut ready = std::collections::BTreeSet::new();
+    let mut ready = BTreeSet::new();
     while ready.len() < discord.shards().total() as usize {
         match events.recv_with_shard().await {
             Some(e) if matches!(e.event, discord::Event::Ready(_)) => {
@@ -102,7 +130,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::select! {
         () = echo => println!("voice connection ended"),
         () = tokio::time::sleep(Duration::from_secs(secs)) => println!("time is up"),
-        _ = tokio::signal::ctrl_c() => println!("interrupted"),
+        result = tokio::signal::ctrl_c() => {
+            result?;
+            println!("interrupted");
+        }
     }
 
     for (user, n) in &frames {

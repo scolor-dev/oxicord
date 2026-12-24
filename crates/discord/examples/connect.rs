@@ -4,29 +4,34 @@
 //!
 //! 起動の段取り (トークンと Identify の残り回数の確認 → Gateway の起動) を通し、
 //! Ready と最初のいくつかのイベント (型にしたもの)、REST での自分の情報、ハートビートの往復時間を
-//! 表示してから閉じる。
-//!
-//! `SHARDS` でシャードの数を選べる。数 (`2` など) か `recommended` (Discord の推奨の数)。
-//! 既定は 1 つの接続。イベントには届いたシャードの番号を付けて表示し、すべてのシャードの
-//! ハートビートが返るまで待つ。
-//!
-//!     DISCORD_TOKEN=... SHARDS=2 cargo run -p discord --example connect
-//!
-//! `GATEWAY_ENCODING` (`json` か `etf`) でペイロードの形を、`GATEWAY_COMPRESS`
-//! (`zlib-stream` か `zstd-stream`) で通信の圧縮を選べる。既定は JSON で圧縮しない。
+//! 表示してから閉じる。シャードを使うときは、イベントに届いたシャードの番号を付けて表示し、
+//! すべてのシャードのハートビートが返るまで待つ。
 //!
 //!     DISCORD_TOKEN=... GATEWAY_ENCODING=etf GATEWAY_COMPRESS=zlib-stream SHARDS=2 \
 //!         cargo run -p discord --example connect
 //!
-//! ログは `RUST_LOG` で細かさを変えられる (既定は info。シャードの番号もログに出る)。
+//! 環境変数:
+//! - `DISCORD_TOKEN` (必須): bot のトークン。
+//! - `SHARDS` (任意。既定は 1 つの接続): シャードの数 (`2` など) か `recommended` (Discord の推奨の数)。
+//! - `GATEWAY_ENCODING` (任意。既定は `json`): ペイロードの形。`json` か `etf`。
+//! - `GATEWAY_COMPRESS` (任意。既定は圧縮しない): 通信の圧縮。`zlib-stream` か `zstd-stream`。
+//! - `RUST_LOG` (任意。既定は `info`): ログの細かさ。シャードの番号もログに出る。
 
+use std::cell::Cell;
 use std::time::Duration;
 
 use discord::endpoints::GetMyUser;
 use discord::{Compression, DispatchEvent, Encoding, Event, Intents, Shards};
 
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// 必須の環境変数を読む。
+fn env(name: &str) -> Result<String> {
+    std::env::var(name).map_err(|_| format!("set {name}").into())
+}
+
 /// `SHARDS` を読む。なければ 1 つの接続。
-fn shards_from_env() -> Result<Shards, Box<dyn std::error::Error>> {
+fn shards_from_env() -> Result<Shards> {
     Ok(match std::env::var("SHARDS").as_deref() {
         Err(_) | Ok("") => Shards::Single,
         Ok("recommended") => Shards::Recommended,
@@ -35,32 +40,32 @@ fn shards_from_env() -> Result<Shards, Box<dyn std::error::Error>> {
 }
 
 /// `GATEWAY_ENCODING` を読む。なければ JSON。
-fn encoding_from_env() -> Result<Encoding, Box<dyn std::error::Error>> {
+fn encoding_from_env() -> Result<Encoding> {
     Ok(match std::env::var("GATEWAY_ENCODING").as_deref() {
         Err(_) | Ok("" | "json") => Encoding::Json,
         Ok("etf") => Encoding::Etf,
-        Ok(other) => return Err(format!("unknown GATEWAY_ENCODING: {other}").into()),
+        Ok(other) => return Err(format!("invalid GATEWAY_ENCODING: {other}").into()),
     })
 }
 
 /// `GATEWAY_COMPRESS` を読む。なければ圧縮しない。
-fn compression_from_env() -> Result<Compression, Box<dyn std::error::Error>> {
+fn compression_from_env() -> Result<Compression> {
     Ok(match std::env::var("GATEWAY_COMPRESS").as_deref() {
         Err(_) | Ok("") => Compression::None,
         Ok("zlib-stream") => Compression::ZlibStream,
         Ok("zstd-stream") => Compression::ZstdStream,
-        Ok(other) => return Err(format!("unknown GATEWAY_COMPRESS: {other}").into()),
+        Ok(other) => return Err(format!("invalid GATEWAY_COMPRESS: {other}").into()),
     })
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
-    let token = std::env::var("DISCORD_TOKEN")?;
+    let token = env("DISCORD_TOKEN")?;
     let shards = shards_from_env()?;
     let encoding = encoding_from_env()?;
     let compression = compression_from_env()?;
@@ -83,7 +88,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("rest: {} (id {})", me.display_name(), me.id);
 
     // Ready が届いたシャードの数
-    let ready_shards = std::cell::Cell::new(0u32);
+    let ready_shards = Cell::new(0u32);
     let watch = async {
         while let Some(discord::ShardEvent { shard, event }) = events.recv_with_shard().await {
             match event {
