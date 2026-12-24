@@ -1,55 +1,89 @@
-# Discord の公式仕様
+# Discord's official specifications
 
-oxicord-model の型が、Discord が公式に提供している型を取りこぼしていないかを
-確かめるための「正解の一覧」。手で書き換えない。
+These files are the "answer key" that the oxicord tests compare the types and endpoints
+against, so that nothing Discord publishes is missed. They are vendored **unmodified**;
+do not edit them by hand.
 
-| ファイル | 取得元 | 版 |
-|---|---|---|
-| `discord-openapi.json` | <https://github.com/discord/discord-api-spec> の `specs/openapi.json` | commit `1d9e9cc2ed93` (2026-12-17) |
-| `discord-docs/gateway-events.mdx` | <https://github.com/discord/discord-api-docs> の `developers/events/gateway-events.mdx` | commit `f97af6638fef` (2026-12-18) |
-| `discord-docs/gateway.mdx` | <https://github.com/discord/discord-api-docs> の `developers/events/gateway.mdx` | commit `f97af6638fef` (2026-12-18) |
-| `discord-docs/opcodes-and-status-codes.mdx` | <https://github.com/discord/discord-api-docs> の `developers/topics/opcodes-and-status-codes.mdx` | commit `f97af6638fef` (2026-12-18) |
-| `discord-docs/voice-connections.mdx` | <https://github.com/discord/discord-api-docs> の `developers/topics/voice-connections.mdx` | commit `f97af6638fef` (2026-12-18) |
-| `discord-docs/webhook-events.mdx` | <https://github.com/discord/discord-api-docs> の `developers/events/webhook-events.mdx` | commit `f97af6638fef` (2026-12-18) |
-| `dave-protocol/protocol.md` | <https://github.com/discord/dave-protocol> の `protocol.md` (DAVE の whitepaper、プロトコル 1.1.4) | commit `1b2b706ad4a5` (2025-08-14) |
-| `discord-docs/` のそのほかの `*.mdx` (`guild.mdx` など 26 個) | <https://github.com/discord/discord-api-docs> の `developers/resources/*.mdx`、`developers/interactions/application-commands.mdx`、`developers/interactions/receiving-and-responding.mdx`、`developers/topics/oauth2.mdx` | commit `f97af6638fef` (2026-12-18) |
+None of these files is part of a crate package: `spec/` lies outside every crate directory,
+so it is never published to crates.io. They are used only by the tests in this repository.
 
-仕様 (`OpenAPI`) には Gateway の型がないので、Gateway の型は公式ドキュメントの表と突き合わせる。
-Webhook Events (HTTP で届くイベント) の型も同じで、webhook-events.mdx の表と `json` の例をすべて突き合わせる。
-Voice Gateway の型も同じで、voice-connections.mdx と opcodes-and-status-codes.mdx の Voice の表に加え、
-voice-connections.mdx と DAVE の whitepaper の `json` の例をすべて突き合わせる
-(DAVE の op コードの正確な形は whitepaper にしか書かれていない)。
+## Sources and licenses
 
-DAVE の whitepaper のライセンスは CC BY-NC-SA 4.0 (営利目的の利用は不可・改変したものは同じライセンス)。
-ここには手を加えずに置いている。
+| File | Source | Version | License |
+|---|---|---|---|
+| `discord-openapi.json` | [discord/discord-api-spec](https://github.com/discord/discord-api-spec), `specs/openapi.json` | commit `1d9e9cc2ed93` (2026-12-17) | MIT, see [`LICENSE-discord-api-spec`](LICENSE-discord-api-spec) |
+| `discord-docs/gateway-events.mdx` | [discord/discord-api-docs](https://github.com/discord/discord-api-docs), `developers/events/gateway-events.mdx` | commit `f97af6638fef` (2026-12-18) | CC BY-SA 4.0, see [`discord-docs/LICENSE.md`](discord-docs/LICENSE.md) |
+| `discord-docs/gateway.mdx` | discord/discord-api-docs, `developers/events/gateway.mdx` | commit `f97af6638fef` (2026-12-18) | CC BY-SA 4.0 |
+| `discord-docs/opcodes-and-status-codes.mdx` | discord/discord-api-docs, `developers/topics/opcodes-and-status-codes.mdx` | commit `f97af6638fef` (2026-12-18) | CC BY-SA 4.0 |
+| `discord-docs/voice-connections.mdx` | discord/discord-api-docs, `developers/topics/voice-connections.mdx` | commit `f97af6638fef` (2026-12-18) | CC BY-SA 4.0 |
+| `discord-docs/webhook-events.mdx` | discord/discord-api-docs, `developers/events/webhook-events.mdx` | commit `f97af6638fef` (2026-12-18) | CC BY-SA 4.0 |
+| the other `discord-docs/*.mdx` (26 files, such as `guild.mdx`) | discord/discord-api-docs, `developers/resources/*.mdx`, `developers/interactions/application-commands.mdx`, `developers/interactions/receiving-and-responding.mdx`, `developers/topics/oauth2.mdx` | commit `f97af6638fef` (2026-12-18) | CC BY-SA 4.0 |
+| `dave-protocol/protocol.md` | [discord/dave-protocol](https://github.com/discord/dave-protocol), `protocol.md` (the DAVE whitepaper, protocol 1.1.4) | commit `1b2b706ad4a5` (2025-08-14) | CC BY-NC-SA 4.0, see [`dave-protocol/LICENSE.md`](dave-protocol/LICENSE.md) |
 
-仕様はどのエンドポイントが監査ログの理由 (`X-Audit-Log-Reason` ヘッダ) に対応するかを
-書いていないので、oxicord-rest のテスト (`crates/oxicord-rest/tests/endpoints`) は、
-エンドポイントの節 (`<Route>` のあるもの) の「This endpoint supports the
-`X-Audit-Log-Reason` header.」で決める。
+### Attribution
 
-## 更新するとき
+- `discord-openapi.json`: Copyright 2023 Discord, from discord/discord-api-spec, under the
+  MIT License.
+- `discord-docs/*.mdx`: the Discord API documentation by Discord, from
+  discord/discord-api-docs, under the
+  [Creative Commons Attribution-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-sa/4.0/).
+  The files are copied without changes.
+- `dave-protocol/protocol.md`: the DAVE protocol whitepaper by Discord, from
+  discord/dave-protocol, under the
+  [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+  The file is copied without changes.
 
-1. 新しい `specs/openapi.json` で置き換え、上の版を書き換える。
-2. `cargo test -p oxicord-model --test coverage` を実行し、増えた・変わった型を直す。
-3. `cargo test -p oxicord-rest --test endpoints` を実行し、増えた・変わったエンドポイントを直す
-   (増えたものは「どこにも入っていない」と出るので、`tests/endpoints/pending/<分野>.txt` に書く)。
+These licenses cover only the files named above. They do not apply to the oxicord code,
+which is licensed under MIT OR Apache-2.0 (see the repository root). In particular, the
+non-commercial term of the DAVE whitepaper applies to that document alone: the code
+implements the protocol it describes but does not include its text, and the tests only
+read the file at test time.
 
-公式ドキュメント (`discord-docs/`) も同じ。
+## What the tests check
 
-1. discord-api-docs の同じ commit のファイルで置き換え、上の版を書き換える
-   (`https://raw.githubusercontent.com/discord/discord-api-docs/<commit>/<パス>`)。
-2. `cargo test -p oxicord-model --test coverage` を実行する。増えた表・イベントは
-   「どこにも入っていない」と出るので、`tests/coverage/domains/gateway.rs` に登録する
-   (作業中は `tests/coverage/pending/docs/gateway.txt` に `table: 名前` / `event: 名前` で書く)。
-   変わった項目は「not read」などと出るので、型を直す。
-   Voice のもの (voice-connections.mdx の表と例、opcodes-and-status-codes.mdx の Voice の表) は
-   `tests/coverage/domains/voice.rs` に登録する (作業中は `tests/coverage/pending/docs/voice.txt` に
-   `table: 名前` / `example: 見出し` で書く)。
-   Webhook Events のもの (webhook-events.mdx の表と例) は `tests/coverage/domains/webhook.rs` に
-   登録する (名前の前に `Webhook Events: ` が付く。作業中は `tests/coverage/pending/docs/webhook.txt` に書く)。
-3. DAVE の whitepaper も、同じく commit を決めて
-   `https://raw.githubusercontent.com/discord/dave-protocol/<commit>/protocol.md` で置き換え、上の版を書き換えて
-   `cargo test -p oxicord-model --test coverage` を実行する (例と op コードの節を確かめる)。
-4. `cargo test -p oxicord-rest --test endpoints` を実行する。監査ログの理由に対応する
-   エンドポイントが変わったら、そのエンドポイントを直す。
+The OpenAPI specification has no Gateway types, so the Gateway types are checked against
+the tables in the official documentation. The same goes for Webhook Events (events sent
+over HTTP): every table and every `json` example in `webhook-events.mdx` is checked. The
+Voice Gateway types are checked against the Voice tables in `voice-connections.mdx` and
+`opcodes-and-status-codes.mdx`, and against every `json` example in `voice-connections.mdx`
+and the DAVE whitepaper (the exact shape of the DAVE opcodes is written only in the
+whitepaper).
+
+The OpenAPI specification does not say which endpoints accept an audit log reason (the
+`X-Audit-Log-Reason` header), so the oxicord-rest tests (`crates/oxicord-rest/tests/endpoints`)
+decide it from the endpoint sections of the documentation (those with a `<Route>`) that say
+"This endpoint supports the `X-Audit-Log-Reason` header."
+
+## Updating
+
+The OpenAPI specification:
+
+1. Replace the file with a newer `specs/openapi.json` and update the version above.
+2. Run `cargo test -p oxicord-model --test coverage` and fix the types that were added or
+   changed.
+3. Run `cargo test -p oxicord-rest --test endpoints` and fix the endpoints that were added or
+   changed (new ones are reported as not listed anywhere; list them in
+   `tests/endpoints/pending/<domain>.txt` while working on them).
+
+The official documentation (`discord-docs/`):
+
+1. Replace the files with the ones from a single discord-api-docs commit and update the
+   version above
+   (`https://raw.githubusercontent.com/discord/discord-api-docs/<commit>/<path>`).
+2. Run `cargo test -p oxicord-model --test coverage`. New tables and events are reported as
+   not listed anywhere; register them in `tests/coverage/domains/gateway.rs` (while working
+   on them, list them in `tests/coverage/pending/docs/gateway.txt` as `table: <name>` /
+   `event: <name>`). Changed fields are reported as "not read" and the like; fix the types.
+   Voice items (the tables and examples in `voice-connections.mdx` and the Voice tables in
+   `opcodes-and-status-codes.mdx`) go in `tests/coverage/domains/voice.rs` (while working on
+   them, in `tests/coverage/pending/docs/voice.txt` as `table: <name>` /
+   `example: <heading>`). Webhook Events items (the tables and examples in
+   `webhook-events.mdx`) go in `tests/coverage/domains/webhook.rs` (their names start with
+   `Webhook Events: `; while working on them, list them in
+   `tests/coverage/pending/docs/webhook.txt`).
+3. For the DAVE whitepaper, likewise pick a commit, replace the file with
+   `https://raw.githubusercontent.com/discord/dave-protocol/<commit>/protocol.md`, update
+   the version above, and run `cargo test -p oxicord-model --test coverage` (it checks the
+   examples and the opcode sections).
+4. Run `cargo test -p oxicord-rest --test endpoints`. If the endpoints that accept an audit
+   log reason changed, fix those endpoints.
