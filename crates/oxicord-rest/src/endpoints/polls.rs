@@ -1,20 +1,21 @@
-//! 投票。
+//! Polls.
 
 use oxicord_model::{ChannelId, Message, MessageId, PollAnswerVoters, UserId};
 
 use crate::route::route;
 use crate::{Query, Request, Route};
 
-/// `GET /channels/{channel_id}/polls/{message_id}/answers/{answer_id}`: 投票の答えに入れた人。
+/// `GET /channels/{channel_id}/polls/{message_id}/answers/{answer_id}`: Lists the users who voted
+/// for a poll answer.
 #[derive(Debug, Clone, Copy)]
 pub struct GetAnswerVoters {
     pub channel_id: ChannelId,
     pub message_id: MessageId,
-    /// 答えの番号 (1 から)。
+    /// The answer ID (starting at 1).
     pub answer_id: u32,
-    /// このユーザーより後。
+    /// Users after this user.
     pub after: Option<UserId>,
-    /// 数 (1-100。既定は 25)。
+    /// Number of results (1-100, default 25).
     pub limit: Option<u32>,
 }
 
@@ -54,7 +55,8 @@ impl Request for GetAnswerVoters {
     }
 }
 
-/// `POST /channels/{channel_id}/polls/{message_id}/expire`: 自分の投票をすぐに締め切る。
+/// `POST /channels/{channel_id}/polls/{message_id}/expire`: Immediately ends the current user's
+/// poll.
 #[derive(Debug, Clone, Copy)]
 pub struct PollExpire {
     pub channel_id: ChannelId,

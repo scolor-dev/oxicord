@@ -1,4 +1,4 @@
-//! メッセージのリアクション。
+//! Message reactions.
 
 use std::fmt;
 
@@ -9,21 +9,21 @@ use crate::request::percent_encode;
 use crate::route::route;
 use crate::{Query, Request, Route};
 
-/// リアクションの絵文字 (パスの `{emoji_name}`)。パスに入れるときに URL エンコードする。
+/// The emoji of a reaction (`{emoji_name}` in the path). Percent-encoded when put into the path.
 ///
-/// 文字列から作ると、`name:id` の形ならカスタム絵文字、それ以外は Unicode の絵文字になる
-/// (Deserialize も同じ。パスの値を文字列で受け取るときのため)。
+/// When built from a string, the `name:id` form becomes a custom emoji and anything else a
+/// Unicode emoji (the same for `Deserialize`, for receiving path values as strings).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
 #[serde(from = "String")]
 #[non_exhaustive]
 pub enum ReactionEmoji {
-    /// Unicode の絵文字 (`👍` など)。
+    /// A Unicode emoji (`👍` and so on).
     Unicode(String),
-    /// カスタム絵文字。
+    /// A custom emoji.
     Custom {
-        /// 絵文字の名前。
+        /// The emoji's name.
         name: String,
-        /// 絵文字の ID。
+        /// The emoji's ID.
         id: EmojiId,
     },
 }
@@ -60,7 +60,7 @@ impl From<&str> for ReactionEmoji {
     }
 }
 
-/// リアクションやメッセージの絵文字から作る。名前も ID もなければ None。
+/// Builds it from the emoji of a reaction or message. `None` if there is neither a name nor an ID.
 impl TryFrom<&PartialEmoji> for ReactionEmoji {
     type Error = ();
 
@@ -73,7 +73,7 @@ impl TryFrom<&PartialEmoji> for ReactionEmoji {
     }
 }
 
-/// パスに入れる形 (URL エンコードしたもの)。
+/// The form put into the path (percent-encoded).
 impl fmt::Display for ReactionEmoji {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -84,17 +84,17 @@ impl fmt::Display for ReactionEmoji {
 }
 
 /// `GET /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}`:
-/// その絵文字でリアクションした人。
+/// Lists the users who reacted with the emoji.
 #[derive(Debug, Clone)]
 pub struct ListMessageReactionsByEmoji {
     pub channel_id: ChannelId,
     pub message_id: MessageId,
     pub emoji_name: ReactionEmoji,
-    /// このユーザーより後。
+    /// Users after this user.
     pub after: Option<UserId>,
-    /// 数 (1-100。既定は 25)。
+    /// Number of results (1-100, default 25).
     pub limit: Option<u32>,
-    /// 通常のリアクションか、スーパーリアクションか (`type`。既定は通常)。
+    /// Normal reactions or super reactions (`type`; default normal).
     pub kind: Option<ReactionType>,
 }
 
@@ -138,7 +138,7 @@ impl Request for ListMessageReactionsByEmoji {
 }
 
 /// `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me`:
-/// 自分のリアクションを付ける。
+/// Adds a reaction as the current user.
 #[derive(Debug, Clone)]
 pub struct AddMyMessageReaction {
     pub channel_id: ChannelId,
@@ -171,7 +171,7 @@ impl Request for AddMyMessageReaction {
 }
 
 /// `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me`:
-/// 自分のリアクションを外す。
+/// Removes the current user's reaction.
 #[derive(Debug, Clone)]
 pub struct DeleteMyMessageReaction {
     pub channel_id: ChannelId,
@@ -204,7 +204,7 @@ impl Request for DeleteMyMessageReaction {
 }
 
 /// `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/{user_id}`:
-/// ほかの人のリアクションを外す (`MANAGE_MESSAGES`)。
+/// Removes another user's reaction (requires `MANAGE_MESSAGES`).
 #[derive(Debug, Clone)]
 pub struct DeleteUserMessageReaction {
     pub channel_id: ChannelId,
@@ -245,7 +245,7 @@ impl Request for DeleteUserMessageReaction {
 }
 
 /// `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}`:
-/// その絵文字のリアクションをすべて外す (`MANAGE_MESSAGES`)。
+/// Removes all reactions with the emoji (requires `MANAGE_MESSAGES`).
 #[derive(Debug, Clone)]
 pub struct DeleteAllMessageReactionsByEmoji {
     pub channel_id: ChannelId,
@@ -277,8 +277,8 @@ impl Request for DeleteAllMessageReactionsByEmoji {
     }
 }
 
-/// `DELETE /channels/{channel_id}/messages/{message_id}/reactions`: リアクションをすべて外す
-/// (`MANAGE_MESSAGES`)。
+/// `DELETE /channels/{channel_id}/messages/{message_id}/reactions`: Removes all reactions
+/// (requires `MANAGE_MESSAGES`).
 #[derive(Debug, Clone, Copy)]
 pub struct DeleteAllMessageReactions {
     pub channel_id: ChannelId,

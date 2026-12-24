@@ -1,82 +1,97 @@
-//! エンドポイントの定義。1 エンドポイント = 1 構造体。
+//! Endpoint definitions. One endpoint = one struct.
 //!
-//! Discord の公式仕様 (spec/discord-openapi.json) のすべての操作を、ここに置くか、
-//! 置かない理由を書くか、未着手として書く (`tests/endpoints` が確かめる)。
-//! 仕様になく公式ドキュメント (spec/discord-docs/*.mdx) にだけあるエンドポイント
-//! (`OAuth2` のトークンの URL など) も、同じように置くか未着手として書く。
+//! Every operation in Discord's official `OpenAPI` spec (spec/discord-openapi.json) is either
+//! defined here, documented with a reason for not defining it, or listed as pending (checked by
+//! `tests/endpoints`). Endpoints that are not in the spec and only appear in the official docs
+//! (spec/discord-docs/*.mdx), such as the `OAuth2` token URL, are likewise defined or listed as
+//! pending.
 //!
-//! 仕様と公式ドキュメントが食い違うときは、公式ドキュメントに従う。そのときは、何が
-//! 食い違っていてどちらに従ったかを構造体の doc に書き、`tests/endpoints` の確かめる側にも
-//! 例外として書く (`SetGuildApplicationCommandPermissions` の認証など)。
+//! When the spec and the official docs disagree, follow the official docs. In that case, the
+//! struct's doc states what disagrees and which one was followed, and the checking side of
+//! `tests/endpoints` lists it as an exception (for example, the authentication of
+//! `SetGuildApplicationCommandPermissions`).
 //!
-//! # 構造体の書き方
-//! - 名前は仕様の `operationId` を Rust の書き方にしたもの (`get_guild` → `GetGuild`)。
-//!   仕様にないものは、同じ形で名前を付ける (`ListSkus`、`CreateOauth2Token`)。
-//! - doc comment は `` `METHOD /path`: 説明 ``。仕様にないものは
-//!   「仕様 (`OpenAPI`) になく、公式ドキュメント (x.mdx) から作る。」、公式ドキュメントにないものは
-//!   「(仕様にだけある)」と書く。ファイル全体に当てはまる注意は、ファイルの頭の `//!` に書く。
-//! - 項目はすべて `pub` (直接書いても、書き換えてもよい)。
-//!   - パスの値 (`guild_id` など) は仕様のパラメータと同じ名前。
-//!   - 本文は oxicord-model の型をそのまま `body` に持つ (項目を写さない)。
-//!     ただし、本文が任意の項目だけのもの (`DeleteApplicationIdentity`、`RevokeOauth2Token`) は
-//!     `body` を持たず、項目を `Option` で持って `body` で組み立てる。
-//!   - 任意のクエリは仕様と同じ名前の `Option` の項目。
-//!   - 監査ログの理由は `reason`。
-//!   - `OAuth2` のアクセストークンでしか呼べないものは `token`。
-//!   - 送るファイルは、必須なら `new` で受け取る [`crate::File`]、任意で 1 つなら
-//!     `Option<File>`、いくつでもよいなら `files: Vec<File>`。
-//! - 必須のもの (パスの値・本文・必須のクエリ・必須のファイル・`token`) は `new` で受け取る。
-//!   任意のもの (クエリ・本文の任意の項目・ファイル・監査ログの理由) は、項目と同じ名前の
-//!   メソッドで足す (`optional_setters!`、`audit_log_reason!`。ファイルは手で書く)。
-//!   受け取るものがなければ、項目のない構造体 (`GetMyUser`) にする。
-//! - 作り方がいくつもあって `new` だけでは分かりにくいものは、`new` のほかに名前の付いた
-//!   コンストラクタを置く (`CreateOauth2Token::authorization_code`、`CreateDm::to`)。
-//! - コンストラクタとメソッドには、generic かどうかによらず `#[must_use]` を付ける。
+//! # Writing a struct
+//! - The name is the spec's `operationId` in Rust style (`get_guild` → `GetGuild`).
+//!   Endpoints not in the spec are named the same way (`ListSkus`, `CreateOauth2Token`).
+//! - The doc comment follows one template:
+//!   - The summary line is `` `METHOD /path`: Summary. `` The summary is a third-person sentence
+//!     ("Gets a guild.", "Lists ...", "Creates ...", "Updates ...", "Deletes ..."). Short notes go
+//!     in parentheses after it, separated by `;`: required permissions as "requires `PERM`",
+//!     and "only in the `OpenAPI` spec" for endpoints that the official docs do not have. If the
+//!     path is too long, it goes alone on the first line and the summary on the next.
+//!   - Endpoints not in the spec get the paragraph "Not in the `OpenAPI` spec; built from the
+//!     official docs (x.mdx)."
+//!   - Notes on the response go in their own paragraph starting with "Returns ..." (for example,
+//!     when `None` is returned for 204).
+//!   - Notes that apply to the whole file go in the `//!` at the top of the file.
+//! - All fields are `pub` (they may be set directly or modified).
+//!   - Path values (`guild_id` and so on) have the same names as the spec's parameters.
+//!   - The body holds the oxicord-model type as is in `body` (fields are not copied).
+//!     However, endpoints whose body has only optional fields (`DeleteApplicationIdentity`,
+//!     `RevokeOauth2Token`) have no `body` field; they hold the fields as `Option` and build the
+//!     body in `body`.
+//!   - Optional query parameters are `Option` fields with the same names as in the spec.
+//!   - The audit log reason is `reason`.
+//!   - Endpoints that can only be called with an `OAuth2` access token have `token`.
+//!   - Files to send: a required file is a [`crate::File`] taken by `new`, a single optional
+//!     file is `Option<File>`, and any number of files is `files: Vec<File>`.
+//! - Required values (path values, the body, required query parameters, required files,
+//!   `token`) are taken by `new`. Optional values (query parameters, optional body fields, files,
+//!   the audit log reason) are added with methods named after the fields (`optional_setters!`,
+//!   `audit_log_reason!`; file methods are written by hand). If nothing is taken, the struct has
+//!   no fields (`GetMyUser`).
+//! - When there are several ways to build a request and `new` alone would be unclear, add
+//!   named constructors besides `new` (`CreateOauth2Token::authorization_code`, `CreateDm::to`).
+//! - Constructors and methods get `#[must_use]`, whether or not they are generic.
 //!
 //! ```ignore
 //! GetGuild::new(guild_id).with_counts(true)
-//! UpdateGuildMember::new(guild_id, user_id, body).reason("荒らし")
+//! UpdateGuildMember::new(guild_id, user_id, body).reason("spam")
 //! ```
 //!
-//! oxicord-model に同じ名前の型 (本文の型など) があるときは、`use oxicord_model::{self as model}`
-//! と書いて `model::EditGuild` のように区別する。
+//! When oxicord-model has a type with the same name (such as a body type), write
+//! `use oxicord_model::{self as model}` and refer to it as `model::EditGuild` to tell them apart.
 //!
-//! # 足し方
-//! 1. API のまとまりごとのファイル (`channels.rs` など) に構造体を書き、
-//!    [`crate::Request`] を実装する。
-//!    - `Response`: 成功したときに返ってくる型。本文がない (204) なら `()`、
-//!      本文がないこともある (200 と 204) なら `Option<T>` (その理由は構造体の doc に書く)、
-//!      JSON でない (ことがある) なら [`crate::RawResponse`]。本文が JSON でも中身を使わないなら
-//!      [`serde::de::IgnoredAny`] で読み捨てる。
-//!    - `route`: `route!` で、メソッドとパスの形 (template) を 1 回だけ書く。
-//!      template は仕様のパスと同じ文字列にする。主要パラメータ (`{channel_id}` /
+//! # Adding an endpoint
+//! 1. Write the struct in the file for its API area (`channels.rs` and so on) and implement
+//!    [`crate::Request`].
+//!    - `Response`: the type returned on success. `()` if there is no body (204);
+//!      `Option<T>` if there may be no body (200 and 204; the reason goes in the struct's doc);
+//!      [`crate::RawResponse`] if the body is (sometimes) not JSON. If the body is JSON but its
+//!      content is not used, discard it with [`serde::de::IgnoredAny`].
+//!    - `route`: write the method and the path template once with `route!`.
+//!      The template is the same string as the spec's path. The major parameters (`{channel_id}` /
 //!      `{guild_id}` / `{webhook_id}` / `{webhook_token}` / `{interaction_id}` /
-//!      `{interaction_token}`) は template から自動で決まる。
-//!    - `query`: クエリがあるときだけ。[`crate::Query::push`] に仕様と同じ名前で渡す。
-//!    - `body`: 本文があるときだけ。[`crate::Body::json`]、ファイルも送れるものは
-//!      [`crate::Body::json_with_files`]、JSON を使わない multipart は [`crate::Form`]、
-//!      `application/x-www-form-urlencoded` は [`crate::UrlEncoded`]。
-//!    - `auth`: URL の token で認証するもの (Webhook や interaction への返答) は
-//!      [`crate::Auth::None`]、`OAuth2` だけのものは [`crate::Auth::Bearer`]。
-//!      アプリがクライアントの ID と秘密で名乗るもの (トークンの URL) は [`crate::Auth::Basic`]。
-//!      bot と `OAuth2` のどちらでも使えるものは既定 (bot) のまま
-//!      (ユーザーとして呼ぶときは使う側が [`crate::Bearer`] で包む)。
-//!    - `audit_log_reason`: 公式ドキュメントが `X-Audit-Log-Reason` に対応すると
-//!      書いているものだけ。`audit_log_reason!` で `reason` メソッドも作る。
-//! 2. ここで `pub use` する。
-//! 3. `tests/endpoints/domains/<分野>.rs` に登録し、`tests/endpoints/pending/<分野>.txt`
-//!    から消す。仕様にないものは `Registry::docs_only` で登録し、
-//!    `tests/endpoints/docs_only_pending.txt` から消す。
+//!      `{interaction_token}`) are derived from the template automatically.
+//!    - `query`: only when there are query parameters. Pass them to [`crate::Query::push`] with the
+//!      same names as in the spec.
+//!    - `body`: only when there is a body. [`crate::Body::json`]; [`crate::Body::json_with_files`]
+//!      for endpoints that can also send files; [`crate::Form`] for multipart without JSON;
+//!      [`crate::UrlEncoded`] for `application/x-www-form-urlencoded`.
+//!    - `auth`: [`crate::Auth::None`] for endpoints authenticated by the token in the URL
+//!      (webhooks and interaction responses); [`crate::Auth::Bearer`] for `OAuth2`-only
+//!      endpoints; [`crate::Auth::Basic`] for endpoints where the application identifies itself
+//!      with its client ID and secret (the token URL). Endpoints usable with both a bot and
+//!      `OAuth2` keep the default (bot) (to call one as a user, the caller wraps it in
+//!      [`crate::Bearer`]).
+//!    - `audit_log_reason`: only for endpoints the official docs say support
+//!      `X-Audit-Log-Reason`. Also generate the `reason` method with `audit_log_reason!`.
+//! 2. `pub use` it here.
+//! 3. Register it in `tests/endpoints/domains/<area>.rs` and remove it from
+//!    `tests/endpoints/pending/<area>.txt`. Endpoints not in the spec are registered with
+//!    `Registry::docs_only` and removed from `tests/endpoints/docs_only_pending.txt`.
 //!
-//! 送信・レート制限・エラー処理 ([`crate::Rest::send`]) には手を入れない。
+//! Do not modify sending, rate limiting, or error handling ([`crate::Rest::send`]).
 
-/// 任意の項目 (クエリや、本文の任意の項目) に値を入れるメソッドを作る
-/// (項目と同じ名前。`Option` の項目に値を入れる)。
+/// Generates methods that set optional fields (query parameters and optional body fields)
+/// (named after the field; they set the `Option` field).
 ///
-/// `name: into String` と書くと、`impl Into<String>` を受け取る (文字列の項目に使う。
-/// 数の項目に使うと `limit(10)` の型が決まらなくなるので使わない)。
+/// Writing `name: into String` makes the method take `impl Into<String>` (use it for string
+/// fields; do not use it for number fields, because the type of `limit(10)` could not be inferred).
 ///
-/// 1 行にするかどうかは rustfmt に任せる。複数行になるときは、終わりにカンマを付ける。
+/// Whether it fits on one line is left to rustfmt. When it spans several lines, end it with a
+/// trailing comma.
 macro_rules! optional_setters {
     ($ty:ty { $($fields:tt)* }) => {
         impl $ty {
@@ -102,11 +117,12 @@ macro_rules! optional_setters {
     };
 }
 
-/// 監査ログの理由を足すメソッド (`reason`) を作る。構造体に `reason: Option<String>` が要る。
+/// Generates the method that adds the audit log reason (`reason`). The struct needs
+/// `reason: Option<String>`.
 macro_rules! audit_log_reason {
     ($($ty:ty),* $(,)?) => {$(
         impl $ty {
-            /// 監査ログに残す理由 (`X-Audit-Log-Reason`)。
+            /// Audit log reason (`X-Audit-Log-Reason`).
             #[must_use]
             pub fn reason(mut self, reason: impl Into<String>) -> Self {
                 self.reason = Some(reason.into());

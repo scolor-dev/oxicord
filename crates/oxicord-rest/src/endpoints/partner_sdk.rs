@@ -1,4 +1,4 @@
-//! Social SDK のパートナー向けのエンドポイント (仮アカウント・外部のモデレーション)。
+//! Social SDK endpoints for partners (provisional accounts and external moderation).
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use crate::route::route;
 use crate::{Auth, Body, Request, Route};
 
 /// `PUT /partner-sdk/dms/{user_id_1}/{user_id_2}/messages/{message_id}/moderation-metadata`:
-/// Social SDK の DM のメッセージにモデレーションの情報を付ける (5 つまで)。
+/// Sets moderation metadata on a Social SDK DM message (up to 5 entries).
 #[derive(Debug, Clone)]
 pub struct UpdateUserMessageExternalModerationMetadata {
     pub user_id_1: UserId,
@@ -54,8 +54,9 @@ impl Request for UpdateUserMessageExternalModerationMetadata {
     }
 }
 
-/// `POST /partner-sdk/provisional-accounts/unmerge`: 外部の認証で、仮アカウントを
-/// Discord のアカウントから切り離す (本文のクライアントの情報で認証する。bot のトークンは送らない)。
+/// `POST /partner-sdk/provisional-accounts/unmerge`: Unmerges a provisional account from a
+/// Discord account using external authentication (authenticated by the client information in the
+/// body; the bot token is not sent).
 #[derive(Debug, Clone)]
 pub struct PartnerSdkUnmergeProvisionalAccount {
     pub body: ProvisionalAccountToken,
@@ -84,8 +85,8 @@ impl Request for PartnerSdkUnmergeProvisionalAccount {
     }
 }
 
-/// `POST /partner-sdk/provisional-accounts/unmerge/bot`: bot のトークンで、仮アカウントを
-/// Discord のアカウントから切り離す。
+/// `POST /partner-sdk/provisional-accounts/unmerge/bot`: Unmerges a provisional account from a
+/// Discord account using the bot token.
 #[derive(Debug, Clone)]
 pub struct BotPartnerSdkUnmergeProvisionalAccount {
     pub body: BotUnmergeProvisionalAccount,
@@ -110,8 +111,9 @@ impl Request for BotPartnerSdkUnmergeProvisionalAccount {
     }
 }
 
-/// `POST /partner-sdk/token`: 外部の認証で、仮アカウントのアクセストークンを得る
-/// (本文のクライアントの情報で認証する。bot のトークンは送らない)。
+/// `POST /partner-sdk/token`: Obtains an access token for a provisional account using
+/// external authentication (authenticated by the client information in the body; the bot token
+/// is not sent).
 #[derive(Debug, Clone)]
 pub struct PartnerSdkToken {
     pub body: ProvisionalAccountToken,
@@ -140,7 +142,8 @@ impl Request for PartnerSdkToken {
     }
 }
 
-/// `POST /partner-sdk/token/bot`: bot のトークンで、仮アカウントのアクセストークンを得る。
+/// `POST /partner-sdk/token/bot`: Obtains an access token for a provisional account using the bot
+/// token.
 #[derive(Debug, Clone)]
 pub struct BotPartnerSdkToken {
     pub body: BotProvisionalAccountToken,

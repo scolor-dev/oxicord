@@ -1,4 +1,4 @@
-//! `OAuth2` (認可の情報・トークンの URL・`OpenID` Connect)。
+//! `OAuth2` (authorization information, the token URL, and `OpenID` Connect).
 
 use oxicord_model::{
     AccessToken, Application, AuthorizationCode, BearerToken, CodeVerifier, CurrentAuthorization,
@@ -10,7 +10,8 @@ use crate::oauth2::{ClientCredential, OAuth2Client, Pkce};
 use crate::route::route;
 use crate::{Auth, Body, Request, Route, UrlEncoded};
 
-/// `GET /oauth2/@me`: 今の認可の情報 (ふつうは [`crate::Bearer`] で包んでユーザーとして呼ぶ)。
+/// `GET /oauth2/@me`: Gets the current authorization information (usually called as a user by
+/// wrapping with [`crate::Bearer`]).
 #[derive(Debug, Clone, Copy)]
 pub struct GetMyOauth2Authorization;
 
@@ -22,7 +23,7 @@ impl Request for GetMyOauth2Authorization {
     }
 }
 
-/// `GET /oauth2/applications/@me`: bot のアプリの情報。
+/// `GET /oauth2/applications/@me`: Gets the bot's application.
 #[derive(Debug, Clone, Copy)]
 pub struct GetMyOauth2Application;
 
@@ -34,7 +35,8 @@ impl Request for GetMyOauth2Application {
     }
 }
 
-/// `GET /oauth2/keys`: `OpenID` Connect の ID トークンを確かめる公開鍵 (認証なし)。
+/// `GET /oauth2/keys`: Gets the public keys for verifying `OpenID` Connect ID tokens (no
+/// authentication).
 #[derive(Debug, Clone, Copy)]
 pub struct GetPublicKeys;
 
@@ -50,8 +52,8 @@ impl Request for GetPublicKeys {
     }
 }
 
-/// `GET /oauth2/userinfo`: `OpenID` Connect のユーザー情報 (`openid` スコープ。
-/// [`crate::Bearer`] で包んでユーザーとして呼ぶ)。
+/// `GET /oauth2/userinfo`: Gets the `OpenID` Connect user info (`openid` scope; called as a
+/// user by wrapping with [`crate::Bearer`]).
 #[derive(Debug, Clone, Copy)]
 pub struct GetOpenidConnectUserinfo;
 
@@ -63,12 +65,13 @@ impl Request for GetOpenidConnectUserinfo {
     }
 }
 
-/// `POST /oauth2/token`: アクセストークンを得る (認可コードの交換・リフレッシュ・
-/// client credentials grant)。
+/// `POST /oauth2/token`: Obtains an access token (authorization code exchange, refresh, or
+/// client credentials grant).
 ///
-/// 仕様 (`OpenAPI`) になく、公式ドキュメント (oauth2.mdx) の `OAuth2` URLs の表と例から作る。
-/// 本文は `application/x-www-form-urlencoded` (JSON は受け付けられない)。bot のトークンは送らず、
-/// アプリはクライアントの ID と秘密で名乗る ([`OAuth2Client`])。
+/// Not in the `OpenAPI` spec; built from the `OAuth2` URLs table and examples in the official docs
+/// (oauth2.mdx). The body is `application/x-www-form-urlencoded` (JSON is not accepted). The bot
+/// token is not sent; the application identifies itself with its client ID and secret
+/// ([`OAuth2Client`]).
 ///
 /// ```no_run
 /// # async fn f(rest: oxicord_rest::Rest) -> Result<(), oxicord_rest::Error> {
@@ -93,30 +96,30 @@ pub struct CreateOauth2Token {
     pub grant: TokenGrant,
 }
 
-/// トークンの得方 (`grant_type`)。
+/// How to obtain the token (`grant_type`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TokenGrant {
-    /// `authorization_code`: 戻り先に付いてきた認可コードを交換する。
+    /// `authorization_code`: Exchanges the authorization code passed to the redirect URI.
     AuthorizationCode {
         code: AuthorizationCode,
-        /// 認可の URL に付けたものと同じ戻り先。
+        /// The same redirect URI as the one in the authorization URL.
         redirect_uri: String,
-        /// PKCE の `code_verifier` (認可の URL に `code_challenge` を付けたとき)。
+        /// The PKCE `code_verifier` (when `code_challenge` was added to the authorization URL).
         code_verifier: Option<CodeVerifier>,
     },
-    /// `refresh_token`: リフレッシュトークンで作り直す。
+    /// `refresh_token`: Obtains a new token with a refresh token.
     RefreshToken { refresh_token: RefreshToken },
-    /// `client_credentials`: bot の持ち主 (チームのアプリならチーム) のトークンを得る。
-    /// クライアントの秘密が要る。
+    /// `client_credentials`: Obtains a token for the bot's owner (the team, for a team's
+    /// application). Requires the client secret.
     ClientCredentials {
-        /// 空なら送らない。
+        /// Not sent if empty.
         scopes: Vec<OAuth2Scope>,
     },
 }
 
 impl TokenGrant {
-    /// `grant_type` に入れる値。
+    /// The value sent as `grant_type`.
     #[must_use]
     pub fn grant_type(&self) -> &'static str {
         match self {
@@ -133,7 +136,7 @@ impl CreateOauth2Token {
         Self { client, grant }
     }
 
-    /// 認可コードを交換する。コードの前後の空白は取り除く。
+    /// Exchanges an authorization code. Leading and trailing whitespace in the code is trimmed.
     #[must_use]
     pub fn authorization_code(
         client: OAuth2Client,
@@ -151,7 +154,7 @@ impl CreateOauth2Token {
         )
     }
 
-    /// リフレッシュトークンで作り直す。
+    /// Obtains a new token with a refresh token.
     #[must_use]
     pub fn refresh_token(client: OAuth2Client, refresh_token: impl Into<RefreshToken>) -> Self {
         Self::new(
@@ -162,7 +165,7 @@ impl CreateOauth2Token {
         )
     }
 
-    /// client credentials grant。
+    /// Client credentials grant.
     #[must_use]
     pub fn client_credentials(
         client: OAuth2Client,
@@ -176,7 +179,8 @@ impl CreateOauth2Token {
         )
     }
 
-    /// PKCE の `code_verifier` を足す (認可コードの交換のときだけ。ほかでは何もしない)。
+    /// Adds the PKCE `code_verifier` (only for the authorization code exchange; does nothing
+    /// otherwise).
     #[must_use]
     pub fn code_verifier(mut self, pkce: &Pkce) -> Self {
         if let TokenGrant::AuthorizationCode { code_verifier, .. } = &mut self.grant {
@@ -212,7 +216,8 @@ impl Request for CreateOauth2Token {
                 form = form.field("refresh_token", refresh_token.expose());
             }
             TokenGrant::ClientCredentials { scopes } => {
-                // 公式ドキュメントのとおり、client credentials grant はクライアントの認証が要る
+                // As the official docs say, the client credentials grant requires client
+                // authentication
                 if self.client.credential == ClientCredential::None {
                     return Err(<serde_json::Error as serde::ser::Error>::custom(
                         "the client credentials grant needs a client secret",
@@ -232,18 +237,18 @@ impl Request for CreateOauth2Token {
     }
 }
 
-/// トークンの種類の手がかり (`token_type_hint`)。
+/// Hint about the token type (`token_type_hint`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TokenTypeHint {
-    /// `access_token`。
+    /// `access_token`.
     AccessToken,
-    /// `refresh_token`。
+    /// `refresh_token`.
     RefreshToken,
 }
 
 impl TokenTypeHint {
-    /// `token_type_hint` に入れる値。
+    /// The value sent as `token_type_hint`.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -253,33 +258,33 @@ impl TokenTypeHint {
     }
 }
 
-/// `POST /oauth2/token/revoke`: アクセストークンかリフレッシュトークンを無効にする (RFC 7009)。
+/// `POST /oauth2/token/revoke`: Revokes an access token or a refresh token (RFC 7009).
 ///
-/// その認可のトークンは、渡したものの種類によらず、すべて無効になる。
-/// 仕様 (`OpenAPI`) になく、公式ドキュメント (oauth2.mdx) から作る。
-/// 成功したときの本文は読み捨てる。
+/// All tokens of that authorization are revoked, whichever kind is passed. Not in the
+/// `OpenAPI` spec; built from the official docs (oauth2.mdx). The body of a successful response is
+/// discarded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RevokeOauth2Token {
     pub client: OAuth2Client,
-    /// 無効にするトークン。
+    /// The token to revoke.
     pub token: RevocableToken,
-    /// 渡したトークンの種類 (本文の `token_type_hint`。`None` なら送らない)。
-    /// コンストラクタが `token` に合わせて入れる。
+    /// The kind of the passed token (`token_type_hint` in the body; not sent if `None`).
+    /// The constructors set it to match `token`.
     pub token_type_hint: Option<TokenTypeHint>,
 }
 
-/// 無効にできるトークン ([`RevokeOauth2Token`])。
+/// A token that can be revoked ([`RevokeOauth2Token`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RevocableToken {
-    /// アクセストークン。
+    /// An access token.
     AccessToken(BearerToken),
-    /// リフレッシュトークン。
+    /// A refresh token.
     RefreshToken(RefreshToken),
 }
 
 impl RevocableToken {
-    /// トークンそのもの。送るときだけ使い、ログには出さない。
+    /// The raw token. Used only when sending; never logged.
     #[must_use]
     pub fn expose(&self) -> &str {
         match self {
@@ -288,7 +293,7 @@ impl RevocableToken {
         }
     }
 
-    /// 種類の手がかり (`token_type_hint`)。
+    /// Hint about the kind (`token_type_hint`).
     #[must_use]
     pub fn hint(&self) -> TokenTypeHint {
         match self {
@@ -299,13 +304,13 @@ impl RevocableToken {
 }
 
 impl RevokeOauth2Token {
-    /// アクセストークンを無効にする (`token_type_hint=access_token`)。
+    /// Revokes an access token (`token_type_hint=access_token`).
     #[must_use]
     pub fn access_token(client: OAuth2Client, token: impl Into<BearerToken>) -> Self {
         Self::revoke(client, RevocableToken::AccessToken(token.into()))
     }
 
-    /// リフレッシュトークンを無効にする (`token_type_hint=refresh_token`)。
+    /// Revokes a refresh token (`token_type_hint=refresh_token`).
     #[must_use]
     pub fn refresh_token(client: OAuth2Client, token: impl Into<RefreshToken>) -> Self {
         Self::revoke(client, RevocableToken::RefreshToken(token.into()))
@@ -344,7 +349,8 @@ impl Request for RevokeOauth2Token {
     }
 }
 
-/// クライアントの秘密を HTTP の Basic 認証で送るときの認証。それ以外は何も付けない。
+/// Authentication for sending the client secret with HTTP Basic authentication. Adds nothing
+/// otherwise.
 fn client_auth(client: &OAuth2Client) -> Auth<'_> {
     match &client.credential {
         ClientCredential::Basic(secret) => Auth::Basic {
@@ -355,7 +361,7 @@ fn client_auth(client: &OAuth2Client) -> Auth<'_> {
     }
 }
 
-/// 本文で名乗るときの `client_id` (と `client_secret`) を足す。
+/// Adds the `client_id` (and `client_secret`) when the client identifies itself in the body.
 fn client_fields(form: UrlEncoded, client: &OAuth2Client) -> UrlEncoded {
     match &client.credential {
         ClientCredential::Basic(_) => form,

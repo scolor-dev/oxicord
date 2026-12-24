@@ -1,18 +1,18 @@
-//! 動きのないメンバーの一括の除外。
+//! Bulk removal (pruning) of inactive members.
 
 use oxicord_model::{BeginPrune, GuildId, PruneCount, RoleId};
 
 use crate::route::route;
 use crate::{Body, Query, Request, Route};
 
-/// `GET /guilds/{guild_id}/prune`: 一括で外すと何人外れるかを数える
-/// (`MANAGE_GUILD` と `KICK_MEMBERS`)。
+/// `GET /guilds/{guild_id}/prune`: Counts how many members a prune would remove
+/// (requires `MANAGE_GUILD` and `KICK_MEMBERS`).
 #[derive(Debug, Clone)]
 pub struct PreviewPruneGuild {
     pub guild_id: GuildId,
-    /// 何日動きのない人を数えるか (1-30。既定は 7)。
+    /// Number of days of inactivity to count (1-30, default 7).
     pub days: Option<u8>,
-    /// 対象に含めるロール (省くとロールのある人は数えない)。
+    /// Roles to include (if omitted, members with roles are not counted).
     pub include_roles: Option<Vec<RoleId>>,
 }
 
@@ -41,13 +41,13 @@ impl Request for PreviewPruneGuild {
 
     fn query(&self, query: &mut Query) {
         query.push("days", &self.days);
-        // 公式ドキュメントでは、カンマで繋いだ 1 つの値
+        // In the official docs, this is a single comma-separated value
         query.push_joined("include_roles", self.include_roles.as_deref());
     }
 }
 
-/// `POST /guilds/{guild_id}/prune`: 動きのないメンバーを一括で外す
-/// (`MANAGE_GUILD` と `KICK_MEMBERS`)。
+/// `POST /guilds/{guild_id}/prune`: Removes inactive members in bulk
+/// (requires `MANAGE_GUILD` and `KICK_MEMBERS`).
 #[derive(Debug, Clone)]
 pub struct PruneGuild {
     pub guild_id: GuildId,

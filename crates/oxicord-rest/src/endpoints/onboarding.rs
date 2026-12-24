@@ -1,11 +1,11 @@
-//! サーバーのオンボーディング。
+//! Guild onboarding.
 
 use oxicord_model::{EditOnboarding, GuildId, Onboarding};
 
 use crate::route::route;
 use crate::{Body, Request, Route};
 
-/// `GET /guilds/{guild_id}/onboarding`: オンボーディングの設定。
+/// `GET /guilds/{guild_id}/onboarding`: Gets the onboarding settings.
 #[derive(Debug, Clone, Copy)]
 pub struct GetGuildsOnboarding {
     pub guild_id: GuildId,
@@ -26,7 +26,8 @@ impl Request for GetGuildsOnboarding {
     }
 }
 
-/// `PUT /guilds/{guild_id}/onboarding`: オンボーディングを変える (`MANAGE_GUILD` と `MANAGE_ROLES`)。
+/// `PUT /guilds/{guild_id}/onboarding`: Updates onboarding (requires `MANAGE_GUILD` and
+/// `MANAGE_ROLES`).
 #[derive(Debug, Clone)]
 pub struct PutGuildsOnboarding {
     pub guild_id: GuildId,
