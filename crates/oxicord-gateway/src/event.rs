@@ -5,6 +5,8 @@
 //! The consumer turns them into oxicord-model types with [`Dispatch::event`] (picks the type by event name) or
 //! [`Dispatch::decode`] (with an explicit type), so unused events are never parsed.
 
+use std::fmt;
+
 use oxicord_model::{DispatchEvent, Ready};
 use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
@@ -38,14 +40,23 @@ pub struct GatewayDisconnected {
     pub resume: bool,
 }
 
-/// An untyped Dispatch event.
-#[derive(Debug, Clone)]
+/// An untyped Dispatch event. Its debug output omits the raw body.
+#[derive(Clone)]
 pub struct Dispatch {
     /// The event name (`MESSAGE_CREATE`, etc.).
     pub name: String,
     /// The sequence number.
     pub seq: u64,
     data: Box<RawValue>,
+}
+
+impl fmt::Debug for Dispatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Dispatch")
+            .field("name", &self.name)
+            .field("seq", &self.seq)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Dispatch {

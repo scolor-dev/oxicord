@@ -103,7 +103,10 @@ async fn starts_gateway_at_the_url_from_rest() {
         ("TYPING_START", typing),
         ("SOMETHING_NEW", json!({"x":1})),
         // A known event name whose body does not fit the type
-        ("TYPING_START", json!({"channel_id":"not a number"})),
+        (
+            "TYPING_START",
+            json!({"channel_id":"not a number","token":"private-dispatch-token"}),
+        ),
     ]) {
         conn.dispatch(name, seq, d).await;
     }
@@ -124,6 +127,10 @@ async fn starts_gateway_at_the_url_from_rest() {
     assert_eq!(u.dispatch.name, "TYPING_START");
     assert_eq!(u.dispatch.seq, 4);
     assert!(u.dispatch.raw().contains("not a number"));
+    assert!(u.dispatch.raw().contains("private-dispatch-token"));
+    let debug = format!("{u:?}");
+    assert!(debug.contains(r#"Dispatch { name: "TYPING_START", seq: 4, .. }"#));
+    assert!(!debug.contains("private-dispatch-token"));
     assert!(!u.error.is_empty());
     assert_eq!(events.pending(), 0);
 
