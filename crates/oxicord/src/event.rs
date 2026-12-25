@@ -148,9 +148,18 @@ impl Events {
     /// Waits for the next event together with the number of the shard it arrived on.
     pub async fn recv_with_shard(&mut self) -> Option<ShardEvent> {
         let event = self.rx.recv().await?;
-        let _ = self
-            .backlog
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
+        // Never decrement below 0, just in case. A loop instead of fetch_update,
+        // which newer Rust deprecates; its replacement try_update is newer than the MSRV
+        let mut n = self.backlog.load(Ordering::Relaxed);
+        while n > 0 {
+            match self
+                .backlog
+                .compare_exchange_weak(n, n - 1, Ordering::Relaxed, Ordering::Relaxed)
+            {
+                Ok(_) => break,
+                Err(actual) => n = actual,
+            }
+        }
         Some(event)
     }
 
