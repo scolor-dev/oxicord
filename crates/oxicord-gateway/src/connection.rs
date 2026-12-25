@@ -56,6 +56,9 @@ const CLOSE_NORMAL: u16 = 1000;
 /// `v` in the connection URL (the Gateway API version).
 const API_VERSION: u8 = 10;
 
+/// After this many consecutive failures to connect to the Resume URL, resume at the initial URL once.
+const MAX_RESUME_CONNECT_FAILURES: u8 = 3;
+
 /// The cap on how many times the reconnection delay is doubled (unit × 2^16). The attempt count keeps growing
 /// even after reaching the cap (`backoff_max`), so the shift is capped to avoid overflow.
 const MAX_BACKOFF_SHIFT: u32 = 16;
@@ -148,6 +151,7 @@ impl Shutdown {
 pub(crate) struct Runner {
     config: GatewayConfig,
     session: Session,
+    resume_connect_failures: u8,
     events: EventSender,
     commands: mpsc::Receiver<Command>,
     shutdown: Shutdown,
@@ -176,6 +180,7 @@ impl Runner {
         Self {
             config,
             session: Session::default(),
+            resume_connect_failures: 0,
             events,
             commands,
             shutdown: Shutdown(shutdown),
@@ -256,7 +261,8 @@ impl Runner {
 
     /// Connects once and receives until disconnected. Closing happens only here.
     async fn connect_once(&mut self) -> Attempt {
-        let ws = match self.connect().await {
+        let connection = self.connect_for_session().await;
+        let ws = match connection {
             Ok(Some(ws)) => ws,
             // A shutdown request (`Ok(None)`) or a connection failure. Nothing to close yet
             other => {
@@ -307,12 +313,39 @@ impl Runner {
         }
     }
 
-    /// Connects over WebSocket. Returns `None` on a shutdown request.
-    async fn connect(&self) -> Result<Option<Ws>, ConnectionError> {
-        let base = match (&self.session.resume_url, self.session.can_resume()) {
-            (Some(url), true) => url.as_str(),
-            _ => self.config.url.as_str(),
+    /// Connects to the URL the session needs: the Resume URL while the session can be resumed,
+    /// otherwise the initial URL.
+    ///
+    /// After repeated failures to reach the Resume URL, connects once to the initial URL instead,
+    /// keeping the session: that connection still sends Resume. The session is never dropped here,
+    /// so a network outage loses nothing. If Discord refuses the Resume (Invalid Session), the usual
+    /// handling identifies. Discord asks for the Resume URL, so the count starts over and the next
+    /// attempt goes back to it.
+    async fn connect_for_session(&mut self) -> Result<Option<Ws>, ConnectionError> {
+        let resume_url = match (&self.session.resume_url, self.session.can_resume()) {
+            (Some(url), true) => url.clone(),
+            _ => {
+                self.resume_connect_failures = 0;
+                return self.connect(&self.config.url).await;
+            }
         };
+        if self.resume_connect_failures < MAX_RESUME_CONNECT_FAILURES {
+            let connection = self.connect(&resume_url).await;
+            if connection.is_err() {
+                self.resume_connect_failures += 1;
+            } else {
+                self.resume_connect_failures = 0;
+            }
+            return connection;
+        }
+
+        self.resume_connect_failures = 0;
+        tracing::warn!("the resume gateway is unreachable; resuming at the initial one");
+        self.connect(&self.config.url).await
+    }
+
+    /// Connects over WebSocket. Returns `None` on a shutdown request.
+    async fn connect(&self, base: &str) -> Result<Option<Ws>, ConnectionError> {
         let mut url = format!(
             "{}/?v={API_VERSION}&encoding={}",
             base.trim_end_matches('/'),

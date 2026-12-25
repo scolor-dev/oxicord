@@ -42,6 +42,70 @@ async fn resumes_after_resumable_close() {
 }
 
 #[tokio::test]
+async fn resumes_at_the_initial_url_after_resume_connection_failures() {
+    let server = FakeGateway::new().await;
+    let resume_server = FakeGateway::new().await;
+    let Gateway {
+        handle,
+        mut events,
+        task,
+    } = Gateway::spawn(server.config());
+
+    let (mut conn, _) = server.accept().await;
+    conn.expect_identify().await;
+    let mut ready = server.ready(1);
+    ready["d"]["resume_gateway_url"] = json!(resume_server.url);
+    conn.send(ready).await;
+    assert!(matches!(next(&mut events).await, GatewayEvent::Ready(_)));
+    conn.close(4000).await;
+    assert!(next_disconnected(&mut events).await.resume);
+
+    for _ in 0..3 {
+        // Drop the transport before the WebSocket handshake completes.
+        drop(resume_server.accept_tcp().await);
+    }
+    // The session is kept: the initial URL gets Resume, not Identify
+    let (mut conn, _) = server.accept().await;
+    assert_eq!(conn.expect_resume().await["d"]["seq"], 1);
+    conn.dispatch("RESUMED", 2, json!({})).await;
+    assert!(matches!(next(&mut events).await, GatewayEvent::Resumed));
+
+    stop(&handle, task).await;
+}
+
+#[tokio::test]
+async fn keeps_the_session_when_the_initial_url_is_unreachable_too() {
+    let server = FakeGateway::new().await;
+    let resume_server = FakeGateway::new().await;
+    let Gateway {
+        handle,
+        mut events,
+        task,
+    } = Gateway::spawn(server.config());
+
+    let (mut conn, _) = server.accept().await;
+    conn.expect_identify().await;
+    let mut ready = server.ready(1);
+    ready["d"]["resume_gateway_url"] = json!(resume_server.url);
+    conn.send(ready).await;
+    assert!(matches!(next(&mut events).await, GatewayEvent::Ready(_)));
+    conn.close(4000).await;
+    assert!(next_disconnected(&mut events).await.resume);
+
+    // A network outage: both URLs fail. Drop the transport before the WebSocket handshake
+    for _ in 0..3 {
+        drop(resume_server.accept_tcp().await);
+    }
+    drop(server.accept_tcp().await);
+
+    // The network is back: the session was kept, so it resumes at the Resume URL
+    let (mut conn, _) = resume_server.accept().await;
+    assert_eq!(conn.expect_resume().await["d"]["seq"], 1);
+
+    stop(&handle, task).await;
+}
+
+#[tokio::test]
 async fn resumes_after_reconnect_request() {
     let server = FakeGateway::new().await;
     let Gateway {
