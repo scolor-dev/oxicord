@@ -312,6 +312,49 @@ async fn moves_to_a_new_server() {
 }
 
 #[tokio::test]
+async fn drops_audio_until_dave_has_a_key() {
+    let (server, mut conn, voice) = connect(1).await;
+    let ClientMessage::Binary(DaveBinaryMessage::KeyPackage(_)) = conn.recv().await else {
+        panic!("expected a key package");
+    };
+
+    voice.handle.send_opus(vec![1, 2, 3]).await.unwrap();
+    assert_eq!(conn.expect(Op::Speaking).await["speaking"], 1);
+    assert_eq!(conn.expect(Op::Speaking).await["speaking"], 0);
+    // Speaking has stopped, so all ticks for this frame and its trailing silence have run.
+    let mut packet = [0; 2048];
+    let err = server.udp.try_recv_from(&mut packet).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::WouldBlock);
+    voice.handle.shutdown();
+    join(voice).await.unwrap();
+}
+
+#[tokio::test]
+async fn sends_audio_while_preparing_to_enable_dave() {
+    let (server, mut conn, voice) = connect(0).await;
+    conn.send_json(
+        Op::DavePrepareEpoch,
+        json!({"protocol_version": 1, "epoch": 1}),
+        None,
+    )
+    .await;
+    let ClientMessage::Binary(DaveBinaryMessage::KeyPackage(_)) = conn.recv().await else {
+        panic!("expected a key package");
+    };
+
+    voice.handle.send_opus(vec![1, 2, 3]).await.unwrap();
+    assert_eq!(conn.expect(Op::Speaking).await["speaking"], 1);
+    let (packet, _) = server.recv_udp().await;
+    let cipher = FakeVoiceServer::cipher(&EncryptionMode::AeadAes256GcmRtpsize);
+    let Incoming::Audio(audio) = open(&cipher, &packet).unwrap() else {
+        panic!("not audio");
+    };
+    assert_eq!(audio.frame, [1, 2, 3]);
+    voice.handle.shutdown();
+    join(voice).await.unwrap();
+}
+
+#[tokio::test]
 async fn sends_a_dave_key_package_and_recovers_from_an_invalid_commit() {
     let (_server, mut conn, mut voice) = connect(1).await;
     // After Session Description, it sends a key package (op 26)

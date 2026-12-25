@@ -73,6 +73,8 @@ pub(crate) struct Dave {
     session: Option<DaveSession>,
     /// The protocol version in use (0 means no E2EE).
     protocol_version: u16,
+    /// The version of a group being prepared before the transition executes.
+    epoch_protocol_version: Option<u16>,
     /// Prepared transitions (ID -> version after the transition).
     pending: HashMap<u16, u16>,
     /// The external sender (op 25). Also used when the session is recreated.
@@ -96,6 +98,7 @@ impl Dave {
             channel_id,
             session: None,
             protocol_version: 0,
+            epoch_protocol_version: None,
             pending: HashMap::new(),
             external_sender: None,
         }
@@ -122,7 +125,8 @@ impl Dave {
     /// op 4 Session Description's `dave_protocol_version`.
     pub(crate) fn on_session_description(&mut self, protocol_version: u16) -> Vec<DaveReply> {
         self.protocol_version = protocol_version;
-        self.reinit()
+        self.epoch_protocol_version = None;
+        self.reinit(protocol_version)
     }
 
     /// op 25: the external sender's (Voice Gateway's) public key and credential.
@@ -141,8 +145,8 @@ impl Dave {
     /// op 24: the protocol version or group changes. With `epoch` 1, a new group is created.
     pub(crate) fn on_prepare_epoch(&mut self, epoch: DavePrepareEpoch) -> Vec<DaveReply> {
         if epoch.epoch == 1 {
-            self.protocol_version = epoch.protocol_version;
-            return self.reinit();
+            self.epoch_protocol_version = Some(epoch.protocol_version);
+            return self.reinit(epoch.protocol_version);
         }
         Vec::new()
     }
@@ -261,13 +265,13 @@ impl Dave {
     /// Encrypts an outgoing Opus frame. Unchanged if E2EE is not in use.
     /// Returns `None` (do not send) if encryption fails.
     pub(crate) fn encrypt<'a>(&mut self, frame: &'a [u8]) -> Option<Cow<'a, [u8]>> {
-        if self.protocol_version == 0 || frame == SILENCE_FRAME {
+        if self.protocol_version == 0 {
             return Some(Cow::Borrowed(frame));
         }
-        let Some(session) = self.session.as_mut().filter(|s| s.is_ready()) else {
-            // Not in the group yet (no key). Send unencrypted
+        let session = self.session.as_mut().filter(|s| s.is_ready())?;
+        if frame == SILENCE_FRAME {
             return Some(Cow::Borrowed(frame));
-        };
+        }
         match session.encrypt_opus(frame) {
             Ok(encrypted) => Some(encrypted),
             Err(e) => {
@@ -337,6 +341,7 @@ impl Dave {
         if transition_id == 0 {
             // A transition ID of 0 means (re)initialization, and davey already uses the new key
             self.protocol_version = version;
+            self.epoch_protocol_version = None;
             Vec::new()
         } else {
             self.pending.insert(transition_id, version);
@@ -358,6 +363,7 @@ impl Dave {
             );
         }
         self.protocol_version = version;
+        self.epoch_protocol_version = None;
         if version != 0
             && let Some(session) = &mut self.session
             && session.is_ready()
@@ -374,13 +380,14 @@ impl Dave {
         let mut replies = vec![DaveReply::InvalidCommitWelcome(
             DaveMlsInvalidCommitWelcome { transition_id },
         )];
-        replies.extend(self.reinit());
+        let version = self.epoch_protocol_version.unwrap_or(self.protocol_version);
+        replies.extend(self.reinit(version));
         replies
     }
 
     /// (Re)creates the session and returns the key package. With version 0, stops the session.
-    fn reinit(&mut self) -> Vec<DaveReply> {
-        let Some(version) = NonZeroU16::new(self.protocol_version) else {
+    fn reinit(&mut self, protocol_version: u16) -> Vec<DaveReply> {
+        let Some(version) = NonZeroU16::new(protocol_version) else {
             if let Some(session) = &mut self.session {
                 if let Err(e) = session.reset() {
                     tracing::warn!(
@@ -726,8 +733,8 @@ pub(crate) mod tests {
             epoch: 1,
         });
         let _ = key_package(&replies);
-        assert_eq!(d.protocol_version(), 1);
-        // If not in the group yet, send unencrypted
+        assert_eq!(d.protocol_version(), 0);
+        // Keep sending unencrypted until the upgrade executes
         assert_eq!(d.encrypt(&frame).unwrap().as_ref(), frame);
     }
 }
