@@ -134,6 +134,9 @@ impl VoiceRouter {
         }
         let mut guilds = self.lock();
         let g = guilds.get_mut(&guild_id)?;
+        if g.waiter.is_some() && (state.channel_id.is_none() || state.channel_id != g.channel_id) {
+            return None;
+        }
         let changed = g.session_id.as_ref().map(VoiceSessionId::expose)
             != Some(state.session_id.as_str())
             || g.channel_id != state.channel_id;

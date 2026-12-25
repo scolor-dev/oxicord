@@ -390,6 +390,50 @@ async fn joins_moves_and_leaves_a_voice_channel() {
 }
 
 #[tokio::test]
+async fn joins_only_after_a_voice_state_for_the_requested_channel() {
+    use oxicord_voice::testing::FakeVoiceServer;
+
+    let (bot, mut gw) = ready_bot().await;
+    let server = FakeVoiceServer::new().await;
+    let discord = bot.discord.clone();
+    let mut joining = tokio::spawn(async move {
+        discord
+            .join(model::GuildId::new(5), model::ChannelId::new(6))
+            .await
+    });
+    assert_eq!(next_op(&mut gw, 4).await["channel_id"], "6");
+    gw.dispatch(
+        "VOICE_SERVER_UPDATE",
+        2,
+        json!({"token":"voice-token","guild_id":"5","endpoint":server.endpoint}),
+    )
+    .await;
+    let state = |channel: Option<&str>, session: &str| {
+        json!({"guild_id":"5","channel_id":channel,"user_id":"1","session_id":session,
+               "deaf":false,"mute":false,"self_deaf":false,"self_mute":false,
+               "self_video":false,"suppress":false,"request_to_speak_timestamp":null})
+    };
+    for (seq, channel) in [(3, None), (4, Some("7"))] {
+        gw.dispatch("VOICE_STATE_UPDATE", seq, state(channel, "stale"))
+            .await;
+        assert!(
+            timeout(Duration::from_millis(100), &mut joining)
+                .await
+                .is_err()
+        );
+    }
+    gw.dispatch("VOICE_STATE_UPDATE", 5, state(Some("6"), "current"))
+        .await;
+
+    let voice = timeout(WAIT, joining).await.unwrap().unwrap().unwrap();
+    let mut conn = server.accept().await;
+    let identify = conn.handshake(&server, 42, 0).await;
+    assert_eq!(identify["session_id"], "current");
+    voice.handle.shutdown();
+    bot.discord.shutdown();
+}
+
+#[tokio::test]
 async fn times_out_joining_without_a_voice_server() {
     let (bot, mut gw) = ready_bot().await;
     let guild = model::GuildId::new(5);
