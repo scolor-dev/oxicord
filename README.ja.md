@@ -52,6 +52,8 @@ Gateway ではなく HTTP で interaction を受け取るときは、直接依�
 英語の [README](https://github.com/scolor-dev/oxicord/blob/main/README.md#example) と同じ。`Cargo.toml` には `oxicord = "0.1"` と、
 `tokio` (`macros` と `rt-multi-thread`) を加える。
 
+この例で使う `MESSAGE_CONTENT` は特権 Intent なので、Discord Developer Portal の Bot 設定で有効にしてください。
+
 ```rust
 use oxicord::endpoints::CreateMessage;
 use oxicord::model;

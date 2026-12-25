@@ -22,6 +22,8 @@ oxicord = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
+This example uses the privileged `MESSAGE_CONTENT` intent. Enable it in the Bot settings of the Discord Developer Portal.
+
 ```rust,no_run
 use oxicord::endpoints::CreateMessage;
 use oxicord::model;

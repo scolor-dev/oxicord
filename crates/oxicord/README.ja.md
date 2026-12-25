@@ -22,6 +22,8 @@ oxicord = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
+この例で使う `MESSAGE_CONTENT` は特権 Intent なので、Discord Developer Portal の Bot 設定で有効にしてください。
+
 ```rust,no_run
 use oxicord::endpoints::CreateMessage;
 use oxicord::model;
