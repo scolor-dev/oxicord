@@ -26,8 +26,12 @@ of this crate.
 
 ## Feature flags
 
-Only `testing` (off by default): a mock voice server for tests that stands in for Discord on
-localhost.
+| Feature | Default | Description |
+|---|---|---|
+| `aws-lc-rs` | yes | The rustls crypto provider for TLS. To use another one (such as `ring`), turn it off and install that one with `rustls::crypto::CryptoProvider::install_default` first. |
+
+For tests, the `testing` feature (off by default) adds a mock voice server that stands in for
+Discord on localhost.
 
 ## Example
 

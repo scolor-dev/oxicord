@@ -69,7 +69,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 [`examples/`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord/examples) の
 `connect` と `voice_echo` (例: `DISCORD_TOKEN=... cargo run -p oxicord --example connect`)。
 
-この crate 自身の feature はない。
+## feature
+
+| feature | 既定 | 説明 |
+|---|---|---|
+| `voice` | 入る | ボイスチャンネルへの参加 (`Discord::join` / `leave` と音声の型)。外すと `oxicord-voice` とその依存をビルドしない。 |
+| `zlib-stream` / `zstd-stream` | 入る | `Builder::compression` の通信の圧縮。 |
+| `etf` | 入る | `Builder::encoding` の `Encoding::Etf`。 |
+| `aws-lc-rs` | 入る | TLS が使う rustls の暗号の実装。ほかの実装 (`ring` など) を使うときは、外して `rustls::crypto::CryptoProvider::install_default` で先に入れておく。 |
+| `oauth2` | 入る | `endpoints` の OAuth2 のトークン URL のエンドポイント (`CreateOauth2Token`、`RevokeOauth2Token`)。 |
+
+どれも下の crate にそのまま渡る。使わないものは `default-features = false` で外せる
+(例: `oxicord = { version = "0.1", default-features = false, features = ["aws-lc-rs"] }`)。
 
 ## リンク
 

@@ -33,7 +33,7 @@
 //! Anything else goes in a lower crate or in the app.
 //!
 //! # Voice channels
-//! [`Discord::join`] joins a voice channel. It sends Voice State Update to the Gateway, waits until
+//! With the `voice` feature (on by default), [`Discord::join`] joins a voice channel. It sends Voice State Update to the Gateway, waits until
 //! its own `VOICE_STATE_UPDATE` and `VOICE_SERVER_UPDATE` have both arrived, then connects with
 //! oxicord-voice. The returned [`Voice`] sends and receives audio (Opus). If the voice server
 //! changes after connecting (`VOICE_SERVER_UPDATE` arrives again), the connection is told and
@@ -58,6 +58,21 @@
 //! [`Builder::compression`] selects transport compression (zlib-stream / zstd-stream), and
 //! [`Builder::encoding`] selects the payload format (JSON / ETF). Whichever is chosen, the events
 //! that arrive are the same. Payload compression (Identify's `compress`) is not supported.
+//!
+//! # Features
+//! All are on by default. Each passes through to the lower crates; turn off what is
+//! unused with `default-features = false`.
+//! - `voice`: joining voice channels ([`Discord::join`] / [`Discord::leave`] and the
+//!   oxicord-voice types). Without it, oxicord-voice and its dependencies are not built.
+//! - `zlib-stream` / `zstd-stream`: the transport compressions of [`Compression`].
+//! - `etf`: [`Encoding::Etf`].
+//! - `aws-lc-rs`: the rustls crypto provider used by TLS. It is installed as the process-wide
+//!   default on start, unless one is installed already (whoever installs first wins). To use
+//!   another provider (such as ring), turn it off and install that one with
+//!   `rustls::crypto::CryptoProvider::install_default` before starting (otherwise
+//!   [`Builder::start`] fails with [`StartError::Build`]).
+//! - `oauth2`: the `OAuth2` token URL endpoints in [`endpoints`]
+//!   (`CreateOauth2Token`, `RevokeOauth2Token`).
 //!
 //! # Usage
 //! ```no_run
@@ -106,6 +121,16 @@
 //! ```
 
 #![warn(missing_docs)]
+// The crate docs link to the voice and transport items, which are absent without their features
+#![cfg_attr(
+    not(all(
+        feature = "voice",
+        feature = "zlib-stream",
+        feature = "zstd-stream",
+        feature = "etf"
+    )),
+    allow(rustdoc::broken_intra_doc_links)
+)]
 
 // Compiles the examples in the README files as doctests.
 #[cfg(doctest)]
@@ -119,12 +144,15 @@ use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
 use oxicord_gateway::{GatewayConfig, ShardGroup, Sharding};
-use oxicord_model::{ChannelId, GuildId, Token};
+#[cfg(feature = "voice")]
+use oxicord_model::ChannelId;
+use oxicord_model::{GuildId, Token};
 use oxicord_rest::endpoints::GetBotGateway;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 mod event;
+#[cfg(feature = "voice")]
 mod voice;
 
 pub use event::{Event, Events, ShardEvent, Undecodable};
@@ -140,8 +168,10 @@ pub use oxicord_model as model;
 // available from here
 pub use oxicord_model::{DispatchEvent, DispatchEventName};
 
+#[cfg(feature = "voice")]
 pub use voice::JoinError;
 // The voice connection exposes the oxicord-voice types as they are
+#[cfg(feature = "voice")]
 pub use oxicord_voice::{
     Error as VoiceError, Voice, VoiceAudio, VoiceClientDisconnect, VoiceClientsConnect,
     VoiceDaveProtocolChanged, VoiceDisconnected, VoiceEvent, VoiceEvents, VoiceHandle,
@@ -336,15 +366,23 @@ impl Builder {
             task,
         } = ShardGroup::spawn(config, sharding).map_err(StartError::Shards)?;
 
+        #[cfg(feature = "voice")]
         let voice = Arc::new(voice::VoiceRouter::new());
         let (tx, rx) = mpsc::unbounded_channel();
         let backlog = Arc::new(AtomicUsize::new(0));
-        tokio::spawn(event::pump(events, tx, backlog.clone(), voice.clone()));
+        tokio::spawn(event::pump(
+            events,
+            tx,
+            backlog.clone(),
+            #[cfg(feature = "voice")]
+            voice.clone(),
+        ));
 
         Ok(Bot {
             discord: Discord {
                 rest,
                 shards: handle,
+                #[cfg(feature = "voice")]
                 voice,
             },
             events: Events::new(rx, backlog),
@@ -371,6 +409,7 @@ pub struct Bot {
 pub struct Discord {
     rest: Rest,
     shards: ShardGroupHandle,
+    #[cfg(feature = "voice")]
     voice: Arc<voice::VoiceRouter>,
 }
 
@@ -415,13 +454,14 @@ impl Discord {
         &self.shards
     }
 
-    /// Joins a voice channel. If already in a voice channel of the same guild, that connection is
+    /// Joins a voice channel (the `voice` feature). If already in a voice channel of the same guild, that connection is
     /// closed and the channel is joined again.
     ///
     /// Waits until Discord assigns a voice server (up to 10 seconds), then starts connecting and
     /// returns. It is not yet connected when this returns; [`VoiceEvent::Ready`] arrives once it
     /// is.
     /// If the connection task ends unrecoverably (kicked, etc.), call `join` again to rejoin.
+    #[cfg(feature = "voice")]
     pub async fn join(&self, guild_id: GuildId, channel_id: ChannelId) -> Result<Voice, JoinError> {
         self.voice
             .join(
@@ -434,7 +474,8 @@ impl Discord {
     }
 
     /// Leaves the voice channel (closes the connection and sends Voice State Update to the
-    /// Gateway).
+    /// Gateway). The `voice` feature.
+    #[cfg(feature = "voice")]
     pub async fn leave(&self, guild_id: GuildId) -> Result<(), GatewayHandleError> {
         self.voice.leave(self.gateway_for(guild_id), guild_id).await
     }

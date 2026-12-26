@@ -99,11 +99,20 @@
 //! - `zstd-stream` (enabled by default): enables [`Compression::ZstdStream`] (zstd).
 //! - `etf` (enabled by default): enables [`Encoding::Etf`]. ETF reading and writing are written in this crate,
 //!   so no dependencies are added (a small implementation handling only the terms Discord uses).
+//! - `aws-lc-rs` (enabled by default): the rustls crypto provider used by TLS. It is installed
+//!   as the process-wide default before connecting, unless one is installed already (whoever
+//!   installs first wins). To use another provider (such as ring), turn it off and install that
+//!   one with `rustls::crypto::CryptoProvider::install_default` before connecting.
 //! - `testing`: a fake Gateway for tests (the `testing` module). Used by the tests of the oxicord crate.
 //!
 //! Unused features can be disabled with `default-features = false`.
 
 #![warn(missing_docs)]
+// The docs link to the compression and ETF items, which are absent without their features
+#![cfg_attr(
+    not(all(feature = "zlib-stream", feature = "zstd-stream", feature = "etf")),
+    allow(rustdoc::broken_intra_doc_links)
+)]
 
 // Compiles the examples in the README files as doctests.
 #[cfg(doctest)]
@@ -133,6 +142,7 @@ mod shard;
 pub mod testing;
 #[cfg(test)]
 mod tests;
+mod tls;
 
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;

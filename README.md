@@ -38,12 +38,25 @@ when you receive interactions over HTTP instead of the Gateway.
 
 | Crate | Feature | Default | Description |
 |---|---|---|---|
-| `oxicord-gateway` | `zlib-stream` | yes | zlib-stream transport compression (pure Rust, via `flate2`). |
-| `oxicord-gateway` | `zstd-stream` | yes | zstd-stream transport compression (builds `libzstd`). |
-| `oxicord-gateway` | `etf` | yes | ETF encoding of Gateway payloads (no extra dependencies). |
+| `oxicord` | `voice` | yes | Joining voice channels (`Discord::join` / `leave` and the `oxicord-voice` types). Without it, `oxicord-voice` and its dependencies (DAVE, MLS) are not built. |
+| `oxicord`, `oxicord-gateway` | `zlib-stream` | yes | zlib-stream transport compression (pure Rust, via `flate2`). |
+| `oxicord`, `oxicord-gateway` | `zstd-stream` | yes | zstd-stream transport compression (builds `libzstd`). |
+| `oxicord`, `oxicord-gateway` | `etf` | yes | ETF encoding of Gateway payloads (no extra dependencies). |
+| `oxicord`, `oxicord-gateway`, `oxicord-rest`, `oxicord-voice` | `aws-lc-rs` | yes | The rustls crypto provider for TLS. |
+| `oxicord`, `oxicord-rest` | `oauth2` | yes | The `OAuth2` flow: the `oxicord_rest::oauth2` module and the token URL endpoints (`CreateOauth2Token`, `RevokeOauth2Token`). |
 | `oxicord-webhook-server` | `server` | yes | A small HTTP server (hyper) running as a tokio task. Turn it off to plug verification and typing into another server such as axum. |
 
-With the `oxicord` facade, the default features of `oxicord-gateway` are always on.
+The `oxicord` features pass through to the lower crates. To trim the build, turn off the
+defaults and pick what you use, for example
+`oxicord = { version = "0.1", default-features = false, features = ["aws-lc-rs"] }` for a bot
+without voice, compression or ETF.
+
+The TLS provider is rustls's process-wide default, so one provider serves the whole process.
+The crates install theirs when they first need TLS, unless one is installed already: whoever
+installs first wins, and a provider the app installs beforehand is kept. To use another
+provider (such as `ring`), turn off `aws-lc-rs` and install that one with
+`rustls::crypto::CryptoProvider::install_default` before starting the bot or creating a
+`Rest` client (otherwise the start fails with an error).
 
 For tests, `oxicord-gateway` and `oxicord-voice` have a `testing` feature (off by default)
 with mock servers that stand in for Discord on localhost.

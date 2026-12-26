@@ -2,12 +2,14 @@
 
 use std::time::Duration;
 
+#[cfg(feature = "etf")]
 use futures_util::StreamExt;
 use oxicord_gateway::testing::{FakeGateway, FakeGatewayConn, WAIT};
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::time::timeout;
+#[cfg(feature = "etf")]
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 use crate::*;
@@ -139,6 +141,7 @@ async fn starts_gateway_at_the_url_from_rest() {
     timeout(WAIT, task).await.unwrap().unwrap().unwrap();
 }
 
+#[cfg(feature = "zstd-stream")]
 #[tokio::test]
 async fn passes_compression_to_gateway() {
     let gw = FakeGateway::new().await;
@@ -165,6 +168,7 @@ async fn passes_compression_to_gateway() {
 
 /// Choosing ETF connects with `encoding=etf`, and Dispatch received as ETF is also typed and handed
 /// over.
+#[cfg(feature = "etf")]
 #[tokio::test]
 async fn passes_etf_encoding_and_types_etf_dispatches() {
     const SNOWFLAKE: u64 = 1_100_000_000_000_000_001;
@@ -283,6 +287,7 @@ fn hides_token_in_debug() {
     assert!(!format!("{:?}", builder(TOKEN)).contains(TOKEN));
 }
 
+#[cfg(feature = "voice")]
 /// Starts against the fake REST and Gateway and proceeds up to Ready.
 async fn ready_bot() -> (Bot, FakeGatewayConn) {
     let gw = FakeGateway::new().await;
@@ -299,10 +304,12 @@ async fn ready_bot() -> (Bot, FakeGatewayConn) {
 
 /// On the fake Gateway, returns the `d` of the next message with the opcode (answers heartbeats
 /// with ACK).
-async fn next_op(conn: &mut FakeGatewayConn, op: u8) -> Value {
+#[cfg(feature = "voice")]
+async fn next_op(conn: &mut FakeGatewayConn, op: u8) -> serde_json::Value {
     conn.recv_op(op).await["d"].take()
 }
 
+#[cfg(feature = "voice")]
 #[tokio::test]
 async fn joins_moves_and_leaves_a_voice_channel() {
     use oxicord_voice::testing::FakeVoiceServer;
@@ -396,6 +403,7 @@ async fn joins_moves_and_leaves_a_voice_channel() {
     timeout(WAIT, bot.task).await.unwrap().unwrap().unwrap();
 }
 
+#[cfg(feature = "voice")]
 #[tokio::test]
 async fn joins_only_after_a_voice_state_for_the_requested_channel() {
     use oxicord_voice::testing::FakeVoiceServer;
@@ -440,6 +448,7 @@ async fn joins_only_after_a_voice_state_for_the_requested_channel() {
     bot.discord.shutdown();
 }
 
+#[cfg(feature = "voice")]
 #[tokio::test]
 async fn times_out_joining_without_a_voice_server() {
     let (bot, mut gw) = ready_bot().await;
@@ -462,6 +471,7 @@ async fn times_out_joining_without_a_voice_server() {
 
 /// Even when timing out while waiting for our own ID (Ready) after the assignment arrived,
 /// no partial state is left behind.
+#[cfg(feature = "voice")]
 #[tokio::test]
 async fn leaves_no_state_when_join_times_out_after_the_assignment() {
     let (bot, mut gw) = ready_bot().await;
@@ -491,6 +501,7 @@ async fn leaves_no_state_when_join_times_out_after_the_assignment() {
     bot.discord.shutdown();
 }
 
+#[cfg(feature = "voice")]
 /// Starts a `join` with voice steps that have not seen Ready yet and completes the assignment
 /// (the `join` stops while waiting for our own ID).
 async fn join_waiting_for_me(
@@ -514,6 +525,7 @@ async fn join_waiting_for_me(
 }
 
 /// If leaving while waiting for our own ID after the assignment, that `join` leaves no connection.
+#[cfg(feature = "voice")]
 #[tokio::test]
 async fn cancels_join_when_left_before_it_finishes() {
     let (bot, mut gw) = ready_bot().await;
@@ -531,6 +543,7 @@ async fn cancels_join_when_left_before_it_finishes() {
 
 /// If a later `join` reaches the assignment while waiting for our own ID after the assignment,
 /// the old `join` loses and only the later `join`'s connection remains.
+#[cfg(feature = "voice")]
 #[tokio::test]
 async fn cancels_stale_join_superseded_after_its_assignment() {
     let (bot, mut gw) = ready_bot().await;
@@ -550,6 +563,7 @@ async fn cancels_stale_join_superseded_after_its_assignment() {
 
 // ---- Shards ----
 
+#[cfg(feature = "voice")]
 /// A guild ID whose shard-determining part (`>> 22`) is `n`.
 fn guild(n: u64) -> model::GuildId {
     model::GuildId::new(n << 22)
@@ -601,6 +615,7 @@ async fn ready_sharded_bot(
     (bot, conns)
 }
 
+#[cfg(feature = "voice")]
 #[tokio::test]
 async fn joins_through_the_shard_of_the_guild() {
     use oxicord_voice::testing::FakeVoiceServer;
@@ -659,7 +674,7 @@ async fn joins_through_the_shard_of_the_guild() {
 
     // Leaving also goes through the same shard
     bot.discord.leave(guild(3)).await.unwrap();
-    assert_eq!(next_op(gw1, 4).await["channel_id"], Value::Null);
+    assert_eq!(next_op(gw1, 4).await["channel_id"], serde_json::Value::Null);
     assert_eq!(conn.wait_closed().await, Some(1000));
     drop(voice);
 

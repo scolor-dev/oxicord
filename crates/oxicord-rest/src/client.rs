@@ -8,7 +8,7 @@ use oxicord_model::Token;
 use reqwest::StatusCode;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
 
-use crate::oauth2::basic_credentials;
+use crate::base64::basic_credentials;
 use crate::ratelimit::RateLimiter;
 use crate::request::percent_encode;
 use crate::{Auth, Body, Error, FromResponse, Query, Request, Route};
@@ -67,6 +67,10 @@ pub enum BuildError {
     /// The bot token contains characters not allowed in a header (newlines, etc.).
     #[error("token contains characters that cannot be sent in a header")]
     InvalidToken,
+    /// No rustls crypto provider is installed: the `aws-lc-rs` feature is off, and the app has
+    /// not installed one with `rustls::crypto::CryptoProvider::install_default`.
+    #[error("no TLS crypto provider is installed")]
+    NoCryptoProvider,
     /// The HTTP client could not be built.
     #[error("failed to build HTTP client")]
     Http(#[from] reqwest::Error),
@@ -102,7 +106,14 @@ impl Rest {
     }
 
     fn build(authorization: Option<HeaderValue>, base: String) -> Result<Self, BuildError> {
+        // Without a provider, reqwest panics while building the client
+        if !crate::tls::install_crypto_provider() {
+            return Err(BuildError::NoCryptoProvider);
+        }
+        // Always rustls (even if another dependency turns on reqwest's native-tls), so that the
+        // aws-lc-rs feature (or the app's own provider) decides the crypto
         let http = reqwest::Client::builder()
+            .tls_backend_rustls()
             .user_agent(USER_AGENT)
             .timeout(TIMEOUT)
             .build()?;
@@ -410,6 +421,17 @@ fn backoff(base: Duration, attempt: u32) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Without a provider, building fails with an error instead of reqwest's panic.
+    /// The other tests build a client, so CI runs this one alone (`no_crypto_provider`).
+    #[test]
+    #[cfg(not(feature = "aws-lc-rs"))]
+    fn no_crypto_provider_is_an_error() {
+        assert!(matches!(
+            Rest::new("token"),
+            Err(BuildError::NoCryptoProvider)
+        ));
+    }
 
     #[test]
     fn normalizes_token_and_hides_it_from_debug() {

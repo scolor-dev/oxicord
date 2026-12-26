@@ -13,11 +13,32 @@ categories = ["api-bindings", "asynchronous"]
 [lints]
 workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
+# All are on by default. Each passes through to the lower crates, so turn off
+# what is unused with default-features = false
+[features]
+default = ["voice", "zlib-stream", "zstd-stream", "etf", "aws-lc-rs", "oauth2"]
+# Joining voice channels (Discord::join / leave and the oxicord-voice types). Without it,
+# oxicord-voice and its dependencies (DAVE, MLS, audio encryption) are not built
+voice = ["dep:oxicord-voice"]
+# Gateway transport compression and ETF (Builder::compression / Builder::encoding)
+zlib-stream = ["oxicord-gateway/zlib-stream"]
+zstd-stream = ["oxicord-gateway/zstd-stream"]
+etf = ["oxicord-gateway/etf"]
+# The rustls crypto provider for TLS (aws-lc-rs, as the process-wide default; whoever installs
+# first wins). To use another provider (such as ring), turn it off and install that one
+# yourself (rustls::crypto::CryptoProvider::install_default) before starting
+aws-lc-rs = ["oxicord-gateway/aws-lc-rs", "oxicord-rest/aws-lc-rs", "oxicord-voice?/aws-lc-rs"]
+# The OAuth2 token URL endpoints in `endpoints` (CreateOauth2Token, RevokeOauth2Token)
+oauth2 = ["oxicord-rest/oauth2"]
+
 [dependencies]
 oxicord-gateway.workspace = true
 oxicord-model.workspace = true
 oxicord-rest.workspace = true
-oxicord-voice.workspace = true
+oxicord-voice = { workspace = true, optional = true }
 thiserror.workspace = true
 # rt: runs the task that types events with tokio::spawn
 tokio = { workspace = true, features = ["rt"] }
@@ -34,3 +55,12 @@ tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-th
 tokio-tungstenite.workspace = true
 # Logging in the examples
 tracing-subscriber.workspace = true
+
+[[example]]
+name = "connect"
+# Because GATEWAY_COMPRESS selects either compression and GATEWAY_ENCODING selects ETF
+required-features = ["zlib-stream", "zstd-stream", "etf"]
+
+[[example]]
+name = "voice_echo"
+required-features = ["voice"]

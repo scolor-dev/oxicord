@@ -21,7 +21,12 @@ REST だけを呼ぶツールや、OAuth2 だけを使うアプリでは、`oxic
   リフレッシュ、client credentials、無効化。
 - トークン、client secret、認可の code は、ログ、エラー、`Debug` に出さない。
 
-feature はない。
+## feature
+
+| feature | 既定 | 説明 |
+|---|---|---|
+| `aws-lc-rs` | 入る | TLS が使う rustls の暗号の実装。ほかの実装 (`ring` など) を使うときは、外して `rustls::crypto::CryptoProvider::install_default` で先に入れておく。 |
+| `oauth2` | 入る | OAuth2 の流れ。`oauth2` モジュールと、トークン URL のエンドポイント (`CreateOauth2Token`、`RevokeOauth2Token`)。bot のトークンだけを使う bot なら外せる。 |
 
 ## 例
 

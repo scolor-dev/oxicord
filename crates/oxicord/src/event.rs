@@ -3,7 +3,8 @@
 //! oxicord-gateway passes Dispatch on as "name and raw JSON" (so that unused events need not be
 //! parsed). The app wants every event typed, so here they are turned into [`DispatchEvent`] when
 //! received, then handed over.
-//! A background task ([`pump`]) does the receiving and also shows events to the voice join steps.
+//! A background task ([`pump`]) does the receiving and also shows events to the voice join steps
+//! (with the `voice` feature).
 //!
 //! Which shard an event came from is omitted by [`Events::recv`] and available from
 //! [`Events::recv_with_shard`] (always shard 0 with a single connection).
@@ -15,6 +16,7 @@ use oxicord_gateway::{Dispatch, GatewayDisconnected, GatewayEvent, ShardEvents};
 use oxicord_model::{DispatchEvent, Ready};
 use tokio::sync::mpsc;
 
+#[cfg(feature = "voice")]
 use crate::voice::VoiceRouter;
 
 /// An event from the Gateway.
@@ -104,12 +106,13 @@ pub(crate) async fn pump(
     mut gateway: ShardEvents,
     tx: mpsc::UnboundedSender<ShardEvent>,
     backlog: Arc<AtomicUsize>,
-    voice: Arc<VoiceRouter>,
+    #[cfg(feature = "voice")] voice: Arc<VoiceRouter>,
 ) {
     while let Some(oxicord_gateway::ShardEvent { shard, event }) = gateway.recv().await {
         let Some(event) = Event::from_gateway(event) else {
             continue;
         };
+        #[cfg(feature = "voice")]
         voice.observe(&event).await;
         let pending = backlog.fetch_add(1, Ordering::Relaxed) + 1;
         if tx.send(ShardEvent { shard, event }).is_err() {

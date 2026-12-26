@@ -22,3 +22,6 @@ First release, extracted from the bot it was written for.
 - `oxicord-voice`: voice connections, with transport encryption and DAVE E2EE.
 - `oxicord-webhook-server`: Ed25519 verification and typed bodies for HTTP interactions and
   Webhook Events, with an optional HTTP server.
+- Feature flags to trim the build: `voice` on the facade, the Gateway compressions and ETF
+  passed through the facade, `aws-lc-rs` for the TLS crypto provider (turn it off to install another), and `oauth2`
+  on the REST client.

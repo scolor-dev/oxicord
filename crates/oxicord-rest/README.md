@@ -22,7 +22,12 @@ app that uses only OAuth2.
   exchange, refresh, client credentials and revocation.
 - Tokens, client secrets and authorization codes never appear in logs, errors or `Debug`.
 
-This crate has no feature flags.
+## Feature flags
+
+| Feature | Default | Description |
+|---|---|---|
+| `aws-lc-rs` | yes | The rustls crypto provider for TLS. To use another one (such as `ring`), turn it off and install that one with `rustls::crypto::CryptoProvider::install_default` first. |
+| `oauth2` | yes | The OAuth2 flow: the `oauth2` module and the token URL endpoints (`CreateOauth2Token`, `RevokeOauth2Token`). A bot that only uses its bot token can turn it off. |
 
 ## Example
 

@@ -31,6 +31,7 @@ bot を作るなら、たいていは窓口の [`oxicord`](https://crates.io/cra
 | `zlib-stream` | 入る | zlib-stream の通信の圧縮 (純 Rust。`flate2`)。 |
 | `zstd-stream` | 入る | zstd-stream の通信の圧縮 (`libzstd` をビルドする)。 |
 | `etf` | 入る | ペイロードを ETF にする (依存は増えない)。 |
+| `aws-lc-rs` | 入る | TLS が使う rustls の暗号の実装。ほかの実装 (`ring` など) を使うときは、外して `rustls::crypto::CryptoProvider::install_default` で先に入れておく。 |
 
 使わないものは `default-features = false` で外せる。テスト用に、本物の Discord の代わりに
 localhost で動く模擬 Gateway がある (`testing` feature。既定では入らない)。

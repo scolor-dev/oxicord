@@ -6,6 +6,7 @@ mod docs_only;
 mod guild_admin;
 mod guild_event;
 mod interaction;
+#[cfg(feature = "oauth2")]
 mod oauth2;
 
 use std::net::SocketAddr;

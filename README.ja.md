@@ -35,12 +35,21 @@ Gateway ではなく HTTP で interaction を受け取るときは、直接依�
 
 | crate | feature | 既定 | 説明 |
 |---|---|---|---|
-| `oxicord-gateway` | `zlib-stream` | 入る | zlib-stream の通信の圧縮 (純 Rust。`flate2`)。 |
-| `oxicord-gateway` | `zstd-stream` | 入る | zstd-stream の通信の圧縮 (`libzstd` をビルドする)。 |
-| `oxicord-gateway` | `etf` | 入る | Gateway のペイロードを ETF にする (依存は増えない)。 |
+| `oxicord` | `voice` | 入る | ボイスチャンネルへの参加 (`Discord::join` / `leave` と `oxicord-voice` の型)。外すと `oxicord-voice` とその依存 (DAVE、MLS) をビルドしない。 |
+| `oxicord`、`oxicord-gateway` | `zlib-stream` | 入る | zlib-stream の通信の圧縮 (純 Rust。`flate2`)。 |
+| `oxicord`、`oxicord-gateway` | `zstd-stream` | 入る | zstd-stream の通信の圧縮 (`libzstd` をビルドする)。 |
+| `oxicord`、`oxicord-gateway` | `etf` | 入る | Gateway のペイロードを ETF にする (依存は増えない)。 |
+| `oxicord`、`oxicord-gateway`、`oxicord-rest`、`oxicord-voice` | `aws-lc-rs` | 入る | TLS が使う rustls の暗号の実装。 |
+| `oxicord`、`oxicord-rest` | `oauth2` | 入る | `OAuth2` の流れ。`oxicord_rest::oauth2` モジュールと、トークン URL のエンドポイント (`CreateOauth2Token`、`RevokeOauth2Token`)。 |
 | `oxicord-webhook-server` | `server` | 入る | 小さな HTTP サーバー (hyper) を tokio のタスクとして動かす。外すと、署名の確かめと型付けを axum などほかのサーバーに組みこめる。 |
 
-窓口の `oxicord` を使うときは、`oxicord-gateway` の既定の feature は常に入る。
+`oxicord` の feature は下の crate にそのまま渡る。ビルドを軽くしたいときは、既定を外して使うものだけを選ぶ。
+たとえば、ボイスも圧縮も ETF も使わない bot なら
+`oxicord = { version = "0.1", default-features = false, features = ["aws-lc-rs"] }`。
+TLS の暗号の実装は rustls のプロセス全体の既定なので、プロセスで一つになる。各 crate は、初めて TLS を
+使うときに、まだ入っていなければ自分の実装を入れる。先に入れたものが使われ、アプリが前もって入れた実装はそのまま残る。
+ほかの実装 (`ring` など) を使うときは、`aws-lc-rs` を外し、bot の起動や `Rest` を作る前に
+`rustls::crypto::CryptoProvider::install_default` でその実装を入れておく (入れないと起動がエラーになる)。
 
 テスト用に、`oxicord-gateway` と `oxicord-voice` には、本物の Discord の代わりに localhost で動く
 模擬サーバーがある (`testing` feature。既定では入らない)。

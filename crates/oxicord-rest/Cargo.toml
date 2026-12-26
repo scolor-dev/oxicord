@@ -11,18 +11,34 @@ exclude = ["tests/"]
 keywords = ["discord", "bot", "rest", "http", "oauth2"]
 categories = ["api-bindings", "asynchronous", "web-programming::http-client"]
 
+[package.metadata.docs.rs]
+all-features = true
+
 [lints]
 workspace = true
+
+[features]
+default = ["aws-lc-rs", "oauth2"]
+# The TLS crypto provider (rustls's aws-lc-rs), installed as the process-wide default unless
+# one is installed already. To use another provider (such as ring), turn it off and install
+# that one yourself (rustls::crypto::CryptoProvider::install_default) beforehand
+aws-lc-rs = ["rustls/aws_lc_rs"]
+# The OAuth2 flow: the oauth2 module (authorization URL, PKCE, redirects) and the token URL
+# endpoints (CreateOauth2Token, RevokeOauth2Token). A bot that uses only its bot token can
+# turn it off (sha2 and getrandom are then not pulled in)
+oauth2 = ["dep:getrandom", "dep:sha2"]
 
 [dependencies]
 oxicord-model.workspace = true
 # To generate the PKCE code_verifier. `std` makes getrandom::Error implement std::error::Error
-getrandom = { workspace = true, features = ["std"] }
+getrandom = { workspace = true, optional = true, features = ["std"] }
 reqwest.workspace = true
+# This crate installs the crypto provider used by reqwest's TLS (rustls) itself
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # To compute the PKCE code_challenge (S256)
-sha2.workspace = true
+sha2 = { workspace = true, optional = true }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -33,3 +49,12 @@ serde_ignored.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }
 # Logging in the examples
 tracing-subscriber.workspace = true
+
+# Checks every endpoint against the spec and the docs, the OAuth2 token URL included
+[[test]]
+name = "endpoints"
+required-features = ["oauth2"]
+
+[[example]]
+name = "oauth2"
+required-features = ["oauth2"]

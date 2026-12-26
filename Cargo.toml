@@ -19,13 +19,16 @@ repository = "https://github.com/scolor-dev/oxicord"
 
 [workspace.dependencies]
 oxicord-model = { version = "0.1.0", path = "crates/oxicord-model" }
-oxicord-gateway = { version = "0.1.0", path = "crates/oxicord-gateway" }
-oxicord-rest = { version = "0.1.0", path = "crates/oxicord-rest" }
+# Without default features, so that the oxicord facade can pass its features through.
+# Each crate's defaults still apply when it is used on its own
+oxicord-gateway = { version = "0.1.0", path = "crates/oxicord-gateway", default-features = false }
+oxicord-rest = { version = "0.1.0", path = "crates/oxicord-rest", default-features = false }
 oxicord-webhook-server = { version = "0.1.0", path = "crates/oxicord-webhook-server" }
 oxicord = { version = "0.1.0", path = "crates/oxicord" }
-oxicord-voice = { version = "0.1.0", path = "crates/oxicord-voice" }
+oxicord-voice = { version = "0.1.0", path = "crates/oxicord-voice", default-features = false }
 
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+# rustls without a crypto provider: each crate installs aws-lc-rs with its aws-lc-rs feature
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
 thiserror = "2.0.21"
@@ -34,8 +37,9 @@ time = { version = "0.3.55", default-features = false, features = ["std", "forma
 # Finds fields the types did not read (debug-build warnings and the spec coverage tests)
 serde_ignored = "0.1.14"
 tokio = { version = "1.54.2", features = ["sync", "time"] }
-# The TLS crypto provider (aws-lc-rs), used by the WebSocket TLS. reqwest uses the same one
-rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+# TLS for the WebSocket and reqwest. The crypto provider (aws-lc-rs) comes with the aws-lc-rs
+# feature of oxicord-gateway, oxicord-rest and oxicord-voice
+rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12"] }
 # WebSocket for the Gateway and the Voice Gateway (TLS via rustls above)
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }

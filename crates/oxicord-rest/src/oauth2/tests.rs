@@ -223,29 +223,6 @@ fn rejects_bad_redirects() {
 }
 
 #[test]
-fn encodes_base64_and_basic_credentials() {
-    for (bytes, standard, url_safe) in [
-        (&b""[..], "", ""),
-        (b"f", "Zg==", "Zg"),
-        (b"fo", "Zm8=", "Zm8"),
-        (b"foo", "Zm9v", "Zm9v"),
-        (b"foob", "Zm9vYg==", "Zm9vYg"),
-        (b"\xfb\xff", "+/8=", "-_8"),
-    ] {
-        assert_eq!(base64(bytes, STANDARD, true), standard);
-        assert_eq!(base64(bytes, URL_SAFE, false), url_safe);
-    }
-    // The ID and secret from the official docs' example (the same value as Python's requests)
-    assert_eq!(
-        basic_credentials(
-            ApplicationId::new(332_269_999_912_132_097),
-            &ClientSecret::new("937it3ow87i4ery69876wqire")
-        ),
-        "Basic MzMyMjY5OTk5OTEyMTMyMDk3OjkzN2l0M293ODdpNGVyeTY5ODc2d3FpcmU="
-    );
-}
-
-#[test]
 fn hides_secrets() {
     let secret = ClientSecret::new(" client-secret\n");
     let client = OAuth2Client::new(CLIENT_ID, secret.clone());

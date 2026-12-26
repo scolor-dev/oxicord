@@ -31,6 +31,7 @@ session start limit. The facade asks REST (`GET /gateway/bot`) for both before i
 | `zlib-stream` | yes | zlib-stream transport compression (pure Rust, via `flate2`). |
 | `zstd-stream` | yes | zstd-stream transport compression (builds `libzstd`). |
 | `etf` | yes | ETF encoding of payloads (no extra dependencies). |
+| `aws-lc-rs` | yes | The rustls crypto provider for TLS. To use another one (such as `ring`), turn it off and install that one with `rustls::crypto::CryptoProvider::install_default` first. |
 
 Turn off what you do not use with `default-features = false`. For tests, the `testing`
 feature (off by default) adds a mock Gateway that stands in for Discord on localhost.

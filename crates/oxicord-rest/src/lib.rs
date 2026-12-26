@@ -8,9 +8,10 @@
 //! - Respects rate limits (per bucket and global), and waits and retries on a 429.
 //! - Per-endpoint definitions (registering application commands, sending and receiving
 //!   messages, responding to interactions and followups, listing channels, etc.).
-//! - The `OAuth2` flow ([`oauth2`]). Builds the authorization URL, verifies what comes back
-//!   to the redirect, and exchanges, refreshes, runs the client credentials grant, and revokes
-//!   at the token URL ([`endpoints::CreateOauth2Token`], [`endpoints::RevokeOauth2Token`]).
+//! - The `OAuth2` flow ([`oauth2`], with the `oauth2` feature). Builds the authorization URL,
+//!   verifies what comes back to the redirect, and exchanges, refreshes, runs the client
+//!   credentials grant, and revokes at the token URL ([`endpoints::CreateOauth2Token`],
+//!   [`endpoints::RevokeOauth2Token`]).
 //!
 //! # Out of scope
 //! - The Gateway (the job of oxicord-gateway).
@@ -48,11 +49,23 @@
 //! An app that has no bot and uses only `OAuth2` is created with [`Rest::without_token`]
 //! (see [`oauth2`] for the whole `OAuth2` flow).
 //!
+//! # Features
+//! - `aws-lc-rs` (default): the rustls crypto provider used by TLS. It is installed as the
+//!   process-wide default when a [`Rest`] is created, unless one is installed already (whoever
+//!   installs first wins). To use another provider (such as ring), turn it off and install that
+//!   one with `rustls::crypto::CryptoProvider::install_default` before creating a [`Rest`]
+//!   (otherwise creating it gives [`BuildError::NoCryptoProvider`]).
+//! - `oauth2` (default): the [`oauth2`] module and the token URL endpoints. A bot that only
+//!   uses its bot token can turn it off.
+//!
 //! # Behavior
 //! - Checks the rate limits on every send. Only requests sent with the bot token count toward
 //!   the global limit (Bearer, Basic, and unauthenticated ones only respect the per-bucket limits).
 //! - Never puts tokens, client secrets, authorization codes, or tokens in URLs into logs,
 //!   errors, or Debug output.
+
+// The crate docs link to the oauth2 items, which are absent without the feature
+#![cfg_attr(not(feature = "oauth2"), allow(rustdoc::broken_intra_doc_links))]
 
 // Compiles the examples in the README files as doctests.
 #[cfg(doctest)]
@@ -60,10 +73,12 @@
 #[doc = include_str!("../README.ja.md")]
 struct ReadmeDoctests;
 
+mod base64;
 mod body;
 mod client;
 pub mod endpoints;
 mod error;
+#[cfg(feature = "oauth2")]
 pub mod oauth2;
 mod ratelimit;
 mod request;
@@ -71,6 +86,7 @@ mod response;
 mod route;
 #[cfg(test)]
 mod tests;
+mod tls;
 
 pub use body::{Body, File, Form, Part, UrlEncoded};
 pub use client::{BuildError, Rest};

@@ -356,6 +356,7 @@ impl Runner {
             url.push_str(compress);
         }
         tracing::debug!(%url, "connecting");
+        crate::tls::install_crypto_provider();
 
         // With an unresponsive peer, the OS default makes us wait minutes, so we set our own limit.
         // Shutdown requests are accepted while connecting too
@@ -770,17 +771,6 @@ impl Backoff {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A TLS crypto implementation is selected without relying on other crates (reqwest, etc.).
-    /// Without one, connecting panics.
-    #[test]
-    #[expect(
-        deprecated,
-        reason = "tokio-tungstenite builds its TLS config this way"
-    )]
-    fn has_a_tls_crypto_provider() {
-        let _ = rustls::ClientConfig::builder();
-    }
 
     #[test]
     fn grows_and_caps_the_backoff() {

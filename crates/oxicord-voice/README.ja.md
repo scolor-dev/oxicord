@@ -25,8 +25,12 @@ Opus はそのまま扱う。PCM との変換、映像、ジッターバッフ�
 
 ## feature
 
-`testing` だけ (既定では入らない)。テスト用に、本物の Discord の代わりに localhost で動く
-模擬の音声サーバーを足す。
+| feature | 既定 | 説明 |
+|---|---|---|
+| `aws-lc-rs` | 入る | TLS が使う rustls の暗号の実装。ほかの実装 (`ring` など) を使うときは、外して `rustls::crypto::CryptoProvider::install_default` で先に入れておく。 |
+
+テスト用に、本物の Discord の代わりに localhost で動く模擬の音声サーバーがある
+(`testing` feature。既定では入らない)。
 
 ## 例
 

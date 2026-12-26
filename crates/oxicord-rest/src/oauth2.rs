@@ -56,6 +56,7 @@ use oxicord_model::{
 };
 use sha2::{Digest, Sha256};
 
+use crate::base64::{self, URL_SAFE};
 use crate::request::percent_encode;
 
 /// The authorization URL.
@@ -131,18 +132,6 @@ fn trimmed(secret: ClientSecret) -> ClientSecret {
     } else {
         ClientSecret::new(raw.trim())
     }
-}
-
-/// The `Authorization: Basic` value. As in RFC 6749 section 2.3.1, the ID and secret are
-/// encoded as `application/x-www-form-urlencoded` and then joined with `:`
-/// (Discord IDs and secrets are alphanumerics and `-_`, so this equals the raw form).
-pub(crate) fn basic_credentials(client_id: ApplicationId, client_secret: &ClientSecret) -> String {
-    let raw = format!(
-        "{}:{}",
-        percent_encode(&client_id.to_string()),
-        percent_encode(client_secret.expose())
-    );
-    format!("Basic {}", base64(raw.as_bytes(), STANDARD, true))
 }
 
 /// `response_type` (what to get back after authorization).
@@ -426,7 +415,7 @@ impl Pkce {
     pub fn generate() -> Result<Self, PkceError> {
         let mut bytes = [0u8; 32];
         getrandom::fill(&mut bytes).map_err(PkceError::Random)?;
-        Self::from_verifier(base64(&bytes, URL_SAFE, false))
+        Self::from_verifier(base64::encode(&bytes, URL_SAFE, false))
     }
 
     /// Recreates it from a previously created `code_verifier` (the one saved when the authorization URL was issued).
@@ -442,7 +431,7 @@ impl Pkce {
         if !valid {
             return Err(PkceError::InvalidVerifier);
         }
-        let challenge = base64(&Sha256::digest(v.as_bytes()), URL_SAFE, false);
+        let challenge = base64::encode(&Sha256::digest(v.as_bytes()), URL_SAFE, false);
         Ok(Self {
             verifier,
             challenge,
@@ -619,29 +608,6 @@ fn percent_decode(s: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
-}
-
-const STANDARD: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const URL_SAFE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-/// Base64 (RFC 4648). With `pad`, pads with `=` to a multiple of 4 characters.
-fn base64(bytes: &[u8], alphabet: &[u8; 64], pad: bool) -> String {
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let n = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
-        let chars = chunk.len() + 1;
-        for i in 0..4 {
-            if i < chars {
-                out.push(char::from(alphabet[(n >> (18 - 6 * i)) as usize & 63]));
-            } else if pad {
-                out.push('=');
-            }
-        }
-    }
-    out
 }
 
 #[cfg(test)]

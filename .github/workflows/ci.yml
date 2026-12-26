@@ -32,6 +32,13 @@ jobs:
           cargo clippy -p oxicord-gateway --no-default-features --all-targets -- -D warnings
           cargo clippy -p oxicord-voice --no-default-features --all-targets -- -D warnings
           cargo clippy -p oxicord-webhook-server --no-default-features --all-targets -- -D warnings
+          cargo clippy -p oxicord-rest --no-default-features --all-targets -- -D warnings
+          cargo clippy -p oxicord --no-default-features --all-targets -- -D warnings
+      - name: Test with features turned off
+        run: |
+          cargo test -p oxicord --no-default-features --features aws-lc-rs
+          cargo test -p oxicord-rest --no-default-features --features aws-lc-rs
+          cargo test -p oxicord-rest --no-default-features --lib no_crypto_provider
       - name: Test the gateway with the testing feature
         run: cargo test -p oxicord-gateway --features testing
       - name: Format

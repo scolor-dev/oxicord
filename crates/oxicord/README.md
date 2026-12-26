@@ -68,7 +68,19 @@ The runnable examples in
 [`examples/`](https://github.com/scolor-dev/oxicord/tree/main/crates/oxicord/examples) are
 `connect` and `voice_echo`, for example `DISCORD_TOKEN=... cargo run -p oxicord --example connect`.
 
-This crate has no feature flags of its own.
+## Feature flags
+
+| Feature | Default | Description |
+|---|---|---|
+| `voice` | yes | Joining voice channels (`Discord::join` / `leave` and the voice types). Without it, `oxicord-voice` and its dependencies are not built. |
+| `zlib-stream` / `zstd-stream` | yes | The transport compressions of `Builder::compression`. |
+| `etf` | yes | `Encoding::Etf` for `Builder::encoding`. |
+| `aws-lc-rs` | yes | The rustls crypto provider for TLS. To use another one (such as `ring`), turn it off and install that one with `rustls::crypto::CryptoProvider::install_default` first. |
+| `oauth2` | yes | The OAuth2 token URL endpoints in `endpoints` (`CreateOauth2Token`, `RevokeOauth2Token`). |
+
+Each passes through to the lower crates. Turn off what you do not use with
+`default-features = false`, for example
+`oxicord = { version = "0.1", default-features = false, features = ["aws-lc-rs"] }`.
 
 ## Links
 

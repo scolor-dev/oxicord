@@ -63,6 +63,10 @@
 //! - Logs carry a `voice` span (with `guild_id`).
 //!
 //! # Features
+//! - `aws-lc-rs` (on by default): the rustls crypto provider used by TLS. It is installed
+//!   as the process-wide default before connecting, unless one is installed already (whoever
+//!   installs first wins). To use another provider (such as ring), turn it off and install that
+//!   one with `rustls::crypto::CryptoProvider::install_default` before connecting.
 //! - `testing`: a fake voice server for tests (the `testing` module). Used by the oxicord
 //!   crate's tests.
 
@@ -90,6 +94,7 @@ pub mod rtp;
 pub mod testing;
 #[cfg(test)]
 mod tests;
+mod tls;
 
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;

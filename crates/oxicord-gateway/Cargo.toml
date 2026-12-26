@@ -16,10 +16,14 @@ all-features = true
 [lints]
 workspace = true
 
-# Enables Gateway transport compression and ETF. All are on by default.
+# Gateway transport compression, ETF and the TLS crypto provider. All are on by default.
 # If unused, disable them with default-features = false (compression then pulls in no dependencies for it)
 [features]
-default = ["zlib-stream", "zstd-stream", "etf"]
+default = ["zlib-stream", "zstd-stream", "etf", "aws-lc-rs"]
+# The TLS crypto provider (rustls's aws-lc-rs), installed as the process-wide default unless
+# one is installed already. To use another provider (such as ring), turn it off and install
+# that one yourself (rustls::crypto::CryptoProvider::install_default) beforehand
+aws-lc-rs = ["rustls/aws_lc_rs"]
 zlib-stream = ["dep:flate2"]
 zstd-stream = ["dep:zstd"]
 # encoding=etf. Reading and writing are written in this crate, so no dependencies are added
@@ -31,8 +35,8 @@ testing = []
 oxicord-model.workspace = true
 flate2 = { workspace = true, optional = true }
 futures-util.workspace = true
-# This crate itself selects the crypto implementation used by tokio-tungstenite's TLS
-# (without a selection, connecting panics unless another crate selects one)
+# This crate installs the crypto provider used by tokio-tungstenite's TLS itself
+# (without one, connecting panics unless another crate installs one)
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -403,6 +403,7 @@ impl Runner {
         };
         let timings = self.config.timings;
         let url = server.url();
+        crate::tls::install_crypto_provider();
         let connecting = timeout(timings.connect_timeout, connect_async(&url));
         let ws = tokio::select! {
             r = connecting => r.map_err(|_| ConnectionError::Timeout("connecting"))??.0,
@@ -1062,17 +1063,6 @@ mod tests {
         let (_, commands) = mpsc::channel(1);
         let (_, shutdown) = watch::channel(false);
         Runner::new(config, events, frames, commands, shutdown)
-    }
-
-    /// A TLS crypto provider is selected without relying on other crates (such as reqwest).
-    /// Without one, connecting panics at the point of connecting.
-    #[test]
-    #[expect(
-        deprecated,
-        reason = "tokio-tungstenite builds its TLS config this way"
-    )]
-    fn has_a_tls_crypto_provider() {
-        let _ = rustls::ClientConfig::builder();
     }
 
     #[test]

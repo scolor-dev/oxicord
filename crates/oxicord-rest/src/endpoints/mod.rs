@@ -252,9 +252,10 @@ pub use lobbies::{
     DeleteLobby, DeleteLobbyMember, EditLobby, EditLobbyChannelLink, GetLobby, GetLobbyMessages,
     LeaveLobby, UpdateLobbyMessageExternalModerationMetadata,
 };
+#[cfg(feature = "oauth2")]
+pub use oauth2::{CreateOauth2Token, RevocableToken, RevokeOauth2Token, TokenGrant, TokenTypeHint};
 pub use oauth2::{
-    CreateOauth2Token, GetMyOauth2Application, GetMyOauth2Authorization, GetOpenidConnectUserinfo,
-    GetPublicKeys, RevocableToken, RevokeOauth2Token, TokenGrant, TokenTypeHint,
+    GetMyOauth2Application, GetMyOauth2Authorization, GetOpenidConnectUserinfo, GetPublicKeys,
 };
 pub use partner_sdk::{
     BotPartnerSdkToken, BotPartnerSdkUnmergeProvisionalAccount, PartnerSdkToken,
