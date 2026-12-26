@@ -63,7 +63,7 @@ TLS の暗号の実装は rustls のプロセス全体の既定なので、プ�
 
 この例で使う `MESSAGE_CONTENT` は特権 Intent なので、Discord Developer Portal の Bot 設定で有効にしてください。
 
-```rust
+```rust,no_run
 use oxicord::endpoints::CreateMessage;
 use oxicord::model;
 use oxicord::{DispatchEvent, Event, Intents};
