@@ -120,6 +120,10 @@
 //! # Ok(()) }
 //! ```
 
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg",
+    html_favicon_url = "https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg"
+)]
 #![warn(missing_docs)]
 // The crate docs link to the voice and transport items, which are absent without their features
 #![cfg_attr(

@@ -1,5 +1,7 @@
 # oxicord-webhook-server
 
+<img src="https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg" width="96" alt="oxicord">
+
 [日本語](https://github.com/scolor-dev/oxicord/blob/main/crates/oxicord-webhook-server/README.ja.md)
 
 The receiver for what Discord sends over HTTP, for [oxicord](https://github.com/scolor-dev/oxicord),

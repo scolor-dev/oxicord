@@ -53,6 +53,11 @@
 //!   may be omitted, instead of creating a wrapper type with `#[serde(flatten)]`. Wrapping would
 //!   make it impossible to detect fields that were missed while reading.
 
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg",
+    html_favicon_url = "https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg"
+)]
+
 // Compiles the examples in the README files as doctests.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

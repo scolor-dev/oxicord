@@ -64,6 +64,10 @@
 //! - Never puts tokens, client secrets, authorization codes, or tokens in URLs into logs,
 //!   errors, or Debug output.
 
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg",
+    html_favicon_url = "https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg"
+)]
 // The crate docs link to the oauth2 items, which are absent without the feature
 #![cfg_attr(not(feature = "oauth2"), allow(rustdoc::broken_intra_doc_links))]
 

@@ -1,5 +1,7 @@
 # oxicord-model
 
+<img src="https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg" width="96" alt="oxicord">
+
 [English](https://github.com/scolor-dev/oxicord/blob/main/crates/oxicord-model/README.md)
 
 Rust のための Discord bot ライブラリ [oxicord](https://github.com/scolor-dev/oxicord) の、

@@ -1,5 +1,7 @@
 # oxicord-gateway
 
+<img src="https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg" width="96" alt="oxicord">
+
 [日本語](https://github.com/scolor-dev/oxicord/blob/main/crates/oxicord-gateway/README.ja.md)
 
 The main Discord Gateway (WebSocket) for [oxicord](https://github.com/scolor-dev/oxicord),

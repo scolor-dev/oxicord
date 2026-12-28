@@ -107,6 +107,10 @@
 //!
 //! Unused features can be disabled with `default-features = false`.
 
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg",
+    html_favicon_url = "https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg"
+)]
 #![warn(missing_docs)]
 // The docs link to the compression and ETF items, which are absent without their features
 #![cfg_attr(

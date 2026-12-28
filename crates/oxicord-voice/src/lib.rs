@@ -70,6 +70,10 @@
 //! - `testing`: a fake voice server for tests (the `testing` module). Used by the oxicord
 //!   crate's tests.
 
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg",
+    html_favicon_url = "https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg"
+)]
 #![warn(missing_docs)]
 
 // Compiles the examples in the README files as doctests.

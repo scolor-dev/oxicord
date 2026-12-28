@@ -1,5 +1,7 @@
 # oxicord-voice
 
+<img src="https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg" width="96" alt="oxicord">
+
 [日本語](https://github.com/scolor-dev/oxicord/blob/main/crates/oxicord-voice/README.ja.md)
 
 Discord voice connections for [oxicord](https://github.com/scolor-dev/oxicord), a Discord bot

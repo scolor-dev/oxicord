@@ -1,5 +1,7 @@
 # oxicord-rest
 
+<img src="https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg" width="96" alt="oxicord">
+
 [日本語](https://github.com/scolor-dev/oxicord/blob/main/crates/oxicord-rest/README.ja.md)
 
 The Discord REST API (HTTP) and OAuth2 for [oxicord](https://github.com/scolor-dev/oxicord),

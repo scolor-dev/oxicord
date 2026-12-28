@@ -1,5 +1,7 @@
 # oxicord
 
+<img src="https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg" width="96" alt="oxicord">
+
 [English](https://github.com/scolor-dev/oxicord/blob/main/crates/oxicord/README.md)
 
 Rust のための、手で書いた Discord bot ライブラリ。この crate は窓口で、Gateway、REST、VC を

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <!-- oxicord の絵: 夜色の下地に、錆の色（oxide）の輪がつながった紐（cord）。Discord・Rust のロゴは使わない -->
+  <rect width="160" height="160" fill="#1b2436"/>
+  <g fill="none" stroke-width="9" stroke-linecap="round">
+    <rect x="22" y="62" width="50" height="36" rx="18" stroke="#e0763a"/>
+    <rect x="55" y="62" width="50" height="36" rx="18" stroke="#f3a46b"/>
+    <rect x="88" y="62" width="50" height="36" rx="18" stroke="#e0763a"/>
+  </g>
+</svg>

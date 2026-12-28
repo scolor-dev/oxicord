@@ -1,5 +1,7 @@
 # oxicord-model
 
+<img src="https://raw.githubusercontent.com/scolor-dev/oxicord/main/assets/oxicord.svg" width="96" alt="oxicord">
+
 [日本語](https://github.com/scolor-dev/oxicord/blob/main/crates/oxicord-model/README.ja.md)
 
 Discord API types for [oxicord](https://github.com/scolor-dev/oxicord), a Discord bot
